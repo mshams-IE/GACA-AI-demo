@@ -1,5 +1,5 @@
-import type { AgentRun, AgentStepId, AgentStepRun, ToolCallRecord } from '../domain/types'
-import type { OperationalSnapshot } from '../domain/types'
+import type { PlanEvaluation } from '../domain/planning'
+import type { AgentRun, AgentStepId, Bilingual, RunEvent, RunScope, StepRun, ToolOutputs } from '../domain/types'
 import {
   assessSubstationCondition,
   buildExecutiveBrief,
@@ -8,185 +8,365 @@ import {
   getIncidentContext,
   traceAffectedNetwork,
   validateRecommendation,
-  type ToolContext,
+  type ToolResult,
 } from './tools'
+import { SNAPSHOT } from '../data/snapshot'
 
+export const STEP_ORDER: AgentStepId[] = ['orchestrator', 'topology', 'diagnostics', 'customer', 'planning', 'validation', 'briefing']
+
+export const STEP_DEPS: Record<AgentStepId, AgentStepId[]> = {
+  orchestrator: [],
+  topology: ['orchestrator'],
+  diagnostics: ['orchestrator'],
+  customer: ['orchestrator'],
+  planning: ['topology', 'diagnostics', 'customer'],
+  validation: ['planning'],
+  briefing: ['validation'],
+}
+
+export const STEP_TOOL: Record<AgentStepId, string> = {
+  orchestrator: 'getIncidentContext',
+  topology: 'traceAffectedNetwork',
+  diagnostics: 'assessSubstationCondition',
+  customer: 'calculateCustomerImpact',
+  planning: 'evaluateRestorationOptions',
+  validation: 'validateRecommendation',
+  briefing: 'buildExecutiveBrief',
+}
+
+/** Relative pacing per step so parallel specialists finish at different moments. */
+const STEP_WEIGHT: Record<AgentStepId, number> = {
+  orchestrator: 0.8,
+  topology: 1.3,
+  diagnostics: 1.7,
+  customer: 1.1,
+  planning: 1.6,
+  validation: 1.0,
+  briefing: 1.0,
+}
+
+export interface FailureInjection {
+  stepId: AgentStepId
+  mode: 'transient' | 'permanent'
+}
+
+export interface RunOptions {
+  /** Base pacing per step in ms; 0 for immediate execution. */
+  paceMs: number
+  failure?: FailureInjection
+  now?: () => number
+}
+
+export interface RunSink {
+  get(runId: string): AgentRun | undefined
+  put(run: AgentRun): void
+}
+
+const L = (en: string, ar: string): Bilingual => ({ en, ar })
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 let runSeq = 0
 
-function toolRecord(
-  tool: string,
-  inputs: Record<string, unknown>,
-  outputs: Record<string, unknown>,
-  start: number,
-): ToolCallRecord {
-  return {
-    tool,
-    inputs,
-    outputs,
-    durationMs: Date.now() - start,
-    evidenceRefs: [`snap:${inputs.snapshotAt ?? 'current'}`],
-  }
+export function newRunId() {
+  runSeq += 1
+  return `RUN-${Date.now().toString(36).toUpperCase().slice(-5)}${String(runSeq).padStart(2, '0')}`
 }
 
-function baseSteps(): AgentStepRun[] {
-  const ids: AgentStepId[] = [
-    'orchestrator',
-    'topology',
-    'diagnostics',
-    'customer',
-    'planning',
-    'validation',
-    'briefing',
-  ]
-  return ids.map((id) => ({ id, state: 'queued', toolCalls: [] }))
+function clone(run: AgentRun): AgentRun {
+  return { ...run, steps: run.steps.map((s) => ({ ...s, toolCalls: [...s.toolCalls] })), events: [...run.events], outputs: { ...run.outputs } }
 }
 
-export async function runAgentPipeline(
-  snapshot: OperationalSnapshot,
-  question: string,
-  ctx: Omit<ToolContext, 'snapshot'>,
-  onEvent: (type: string, payload?: Record<string, unknown>) => void,
-  signal?: AbortSignal,
-): Promise<AgentRun> {
-  const runId = `run-${++runSeq}-${Date.now()}`
-  const toolCtx: ToolContext = { snapshot, ...ctx }
-  const steps = baseSteps()
-  const run: AgentRun = {
-    id: runId,
-    question,
-    scope: {
-      regionId: ctx.regionId,
-      substationId: ctx.substationId,
-      incidentId: ctx.incidentId,
-      budgetSarM: ctx.budgetSarM,
-      snapshotAtUtc: ctx.clockUtc,
-    },
-    state: 'running',
-    steps,
-    events: [],
+const STEP_LABEL: Record<AgentStepId, Bilingual> = {
+  orchestrator: L('Orchestrator', 'المنسق'),
+  topology: L('Network Topology', 'طوبولوجيا الشبكة'),
+  diagnostics: L('Asset Diagnostics', 'تشخيص الأصول'),
+  customer: L('Customer Impact', 'أثر العملاء'),
+  planning: L('Restoration Planning', 'تخطيط الاستعادة'),
+  validation: L('Recommendation Validation', 'التحقق من التوصية'),
+  briefing: L('Executive Briefing', 'الإحاطة التنفيذية'),
+}
+export const stepLabel = (id: AgentStepId) => STEP_LABEL[id]
+
+export class AgentRunner {
+  readonly runId: string
+  private sink: RunSink
+  private opts: RunOptions
+  private attemptsFailed = new Set<AgentStepId>()
+  private now: () => number
+
+  constructor(question: string, scope: RunScope, sink: RunSink, opts: RunOptions, runId = newRunId()) {
+    this.runId = runId
+    this.sink = sink
+    this.opts = opts
+    this.now = opts.now ?? Date.now
+    const steps: StepRun[] = STEP_ORDER.map((id) => ({ id, state: 'queued', dependsOn: STEP_DEPS[id], attempts: 0, toolCalls: [], assumptions: [] }))
+    const run: AgentRun = { id: runId, question, scope, state: 'running', startedAtMs: this.now(), steps, events: [], outputs: {} }
+    sink.put(run)
+    this.emit({ type: 'run.started', message: L(`Investigation started for ${scope.incidentId}`, `بدء التحقيق في ${scope.incidentId}`) })
   }
 
-  const emit = (type: string, payload?: Record<string, unknown>) => {
-    run.events.push({ type, at: new Date().toISOString(), payload })
-    onEvent(type, payload)
+  private run() {
+    return this.sink.get(this.runId)
   }
 
-  emit('run.started', { runId })
+  /** Late-result guard: only a run still in the running state may accept results. */
+  private alive() {
+    return this.run()?.state === 'running'
+  }
 
-  const step = (id: AgentStepId) => steps.find((s) => s.id === id)!
+  private mutate(fn: (r: AgentRun) => void) {
+    const cur = this.run()
+    if (!cur) return
+    const next = clone(cur)
+    fn(next)
+    this.sink.put(next)
+  }
 
-  const runStep = async (
-    id: AgentStepId,
-    work: () => Promise<void>,
-    deps: AgentStepId[] = [],
-  ) => {
-    if (signal?.aborted) throw new Error('cancelled')
-    for (const d of deps) {
-      if (step(d).state !== 'completed') {
-        step(id).state = 'failed'
-        step(id).error = `dependency ${d} incomplete`
-        emit('step.failed', { step: id })
-        throw new Error(step(id).error)
+  private emit(e: Omit<RunEvent, 'atMs'>) {
+    this.mutate((r) => r.events.push({ ...e, atMs: this.now() }))
+  }
+
+  private setStep(id: AgentStepId, patch: Partial<StepRun>) {
+    this.mutate((r) => {
+      r.steps = r.steps.map((s) => (s.id === id ? { ...s, ...patch } : s))
+    })
+  }
+
+  private step(id: AgentStepId) {
+    return this.run()!.steps.find((s) => s.id === id)!
+  }
+
+  async start(): Promise<AgentRun | undefined> {
+    await this.exec('orchestrator')
+    return this.run()
+  }
+
+  cancel() {
+    if (!this.alive()) return
+    this.mutate((r) => {
+      r.state = 'cancelled'
+      r.finishedAtMs = this.now()
+      r.steps = r.steps.map((s) => (s.state === 'queued' || s.state === 'running' ? { ...s, state: 'cancelled', note: L('Cancelled by user', 'أُلغي من المستخدم') } : s))
+      r.events.push({ type: 'run.cancelled', atMs: this.now(), message: L('Run cancelled; partial results retained', 'أُلغي التشغيل؛ تم الاحتفاظ بالنتائج الجزئية') })
+    })
+  }
+
+  private toolFor(id: AgentStepId): () => ToolResult<unknown> {
+    const scope = this.run()!.scope
+    const out = this.run()!.outputs as ToolOutputs
+    switch (id) {
+      case 'orchestrator':
+        return () => getIncidentContext(scope)
+      case 'topology':
+        return () => traceAffectedNetwork(scope)
+      case 'diagnostics':
+        return () => assessSubstationCondition(scope)
+      case 'customer':
+        return () => calculateCustomerImpact(scope)
+      case 'planning':
+        return () => evaluateRestorationOptions(scope)
+      case 'validation':
+        return () => validateRecommendation(scope, out.planning, out.diagnostics)
+      case 'briefing':
+        return () => buildExecutiveBrief(scope, out.context, out.customer, out.diagnostics, out.planning, out.validation, this.runId)
+    }
+  }
+
+  private async exec(id: AgentStepId): Promise<void> {
+    if (!this.alive()) return
+    const startedAt = this.now()
+    this.setStep(id, { state: 'running', startedAtMs: startedAt })
+    this.emit({ type: 'step.started', stepId: id, message: L(`${STEP_LABEL[id].en} started`, `بدأ ${STEP_LABEL[id].ar}`) })
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const callStart = this.now()
+      this.setStep(id, { attempts: attempt })
+      const delay = this.opts.paceMs * STEP_WEIGHT[id]
+      let result: ToolResult<unknown> | undefined
+      let error: Bilingual | undefined
+      try {
+        const f = this.opts.failure
+        if (f && f.stepId === id && (f.mode === 'permanent' || !this.attemptsFailed.has(id))) {
+          this.attemptsFailed.add(id)
+          if (delay) await sleep(delay * 0.6)
+          throw new Error(f.mode === 'permanent' ? 'Data source unavailable for this asset' : 'Timed out reading snapshot partition')
+        }
+        const fn = this.toolFor(id)
+        const [r] = await Promise.all([Promise.resolve().then(fn), delay ? sleep(delay) : Promise.resolve()])
+        result = r
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        error = L(msg, msg === 'Data source unavailable for this asset' ? 'مصدر البيانات غير متاح لهذا الأصل' : 'انتهت مهلة قراءة جزء اللقطة')
+      }
+      if (!this.alive()) return
+
+      if (result) {
+        this.mutate((r) => {
+          r.steps = r.steps.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  state: 'completed',
+                  finishedAtMs: this.now(),
+                  toolCalls: [...s.toolCalls, { tool: STEP_TOOL[id], startedAtMs: callStart, finishedAtMs: this.now(), attempt, inputs: result!.inputs, findings: result!.findings, evidenceRefs: result!.evidenceRefs }],
+                  summary: summarise(id, result!.data),
+                  assumptions: assumptionsFor(id, result!.data),
+                }
+              : s,
+          )
+          ;(r.outputs as Record<string, unknown>)[outputKey(id)] = result!.data
+          r.events.push({ type: 'tool.completed', atMs: this.now(), stepId: id, message: L(`${STEP_TOOL[id]} completed`, `اكتملت أداة ${STEP_TOOL[id]}`) })
+        })
+        await this.afterComplete(id)
+        return
+      }
+
+      this.mutate((r) => {
+        r.steps = r.steps.map((s) =>
+          s.id === id ? { ...s, toolCalls: [...s.toolCalls, { tool: STEP_TOOL[id], startedAtMs: callStart, finishedAtMs: this.now(), attempt, inputs: [], findings: [], evidenceRefs: [], error }] } : s,
+        )
+      })
+      if (attempt === 1 && this.opts.failure?.mode === 'transient') {
+        this.emit({ type: 'step.retrying', stepId: id, message: L(`${STEP_LABEL[id].en}: retrying after transient error`, `${STEP_LABEL[id].ar}: إعادة المحاولة بعد خطأ مؤقت`) })
+        continue
+      }
+      this.fail(id, error!)
+      return
+    }
+  }
+
+  private fail(id: AgentStepId, error: Bilingual) {
+    const blocked = descendants(id)
+    this.mutate((r) => {
+      r.steps = r.steps.map((s) => {
+        if (s.id === id) return { ...s, state: 'failed', finishedAtMs: this.now(), error }
+        if (blocked.includes(s.id) && s.state === 'queued') return { ...s, state: 'cancelled', note: L(`Not run: depends on ${STEP_LABEL[id].en}`, `لم يُنفذ: يعتمد على ${STEP_LABEL[id].ar}`) }
+        return s
+      })
+      r.events.push({ type: 'step.failed', atMs: this.now(), stepId: id, message: L(`${STEP_LABEL[id].en} failed: ${error.en}`, `فشل ${STEP_LABEL[id].ar}: ${error.ar}`) })
+      for (const b of blocked) r.events.push({ type: 'step.blocked', atMs: this.now(), stepId: b, message: L(`${STEP_LABEL[b].en} blocked`, `تم حظر ${STEP_LABEL[b].ar}`) })
+      r.events.push({ type: 'recommendation.withheld', atMs: this.now(), message: L('Recommendation withheld: required evidence is missing', 'حُجبت التوصية: الأدلة المطلوبة غير مكتملة') })
+    })
+    this.maybeFinish()
+  }
+
+  private async afterComplete(id: AgentStepId) {
+    if (id === 'validation') {
+      const out = this.run()!.outputs as ToolOutputs
+      if (out.validation.passed) {
+        this.mutate((r) => {
+          r.recommendation = buildRecommendation(out.planning, out.validation.warnings)
+          r.events.push({ type: 'recommendation.ready', atMs: this.now(), stepId: id, message: L('Recommendation validated and ready', 'التوصية جاهزة بعد التحقق') })
+        })
+      } else {
+        this.emit({ type: 'recommendation.withheld', stepId: id, message: L('Recommendation withheld: validation failed', 'حُجبت التوصية: فشل التحقق') })
       }
     }
-    step(id).state = 'running'
-    step(id).startedAt = new Date().toISOString()
-    emit('step.started', { step: id })
-    try {
-      await work()
-      step(id).state = 'completed'
-      step(id).completedAt = new Date().toISOString()
-      emit('tool.completed', { step: id })
-    } catch (e) {
-      step(id).state = 'failed'
-      step(id).error = e instanceof Error ? e.message : 'error'
-      emit('step.failed', { step: id })
-      throw e
+    const ready = STEP_ORDER.filter((s) => {
+      const st = this.step(s)
+      return st.state === 'queued' && STEP_DEPS[s].includes(id) && STEP_DEPS[s].every((d) => this.step(d).state === 'completed')
+    })
+    if (ready.length === 0) {
+      this.maybeFinish()
+      return
     }
+    await Promise.all(ready.map((s) => this.exec(s)))
   }
 
-  await runStep('orchestrator', async () => {
-    const t0 = Date.now()
-    const out = getIncidentContext(toolCtx)
-    step('orchestrator').toolCalls.push(
-      toolRecord('getIncidentContext', { clock: ctx.clockUtc }, out as unknown as Record<string, unknown>, t0),
-    )
-    step('orchestrator').summaryEn = `Scope: ${out.incident?.titleEn ?? 'national'}`
-    step('orchestrator').summaryAr = `النطاق: ${out.incident?.titleAr ?? 'وطني'}`
-  })
+  private maybeFinish() {
+    const r = this.run()
+    if (!r || r.state !== 'running') return
+    if (r.steps.some((s) => s.state === 'running' || (s.state === 'queued' && !r.steps.some((x) => x.state === 'failed')))) return
+    const failed = r.steps.some((s) => s.state === 'failed')
+    this.mutate((x) => {
+      x.state = failed ? 'failed' : 'completed'
+      x.finishedAtMs = this.now()
+      x.events.push({ type: 'run.completed', atMs: this.now(), message: failed ? L('Run finished with failures', 'انتهى التشغيل مع إخفاقات') : L('Run completed', 'اكتمل التشغيل') })
+    })
+  }
+}
 
-  await Promise.all([
-    runStep('topology', async () => {
-      const t0 = Date.now()
-      const out = traceAffectedNetwork(toolCtx)
-      step('topology').toolCalls.push(
-        toolRecord('traceAffectedNetwork', { incidentId: ctx.incidentId }, out as unknown as Record<string, unknown>, t0),
-      )
-      step('topology').summaryEn = `${out.feeders.length} feeders, ties: ${out.ties.join(',') || 'none'}`
-      step('topology').summaryAr = `${out.feeders.length} مغذيات`
-    }, ['orchestrator']),
-    runStep('diagnostics', async () => {
-      const t0 = Date.now()
-      const out = assessSubstationCondition(toolCtx)
-      step('diagnostics').toolCalls.push(
-        toolRecord('assessSubstationCondition', { substationId: ctx.substationId }, out as unknown as Record<string, unknown>, t0),
-      )
-      step('diagnostics').summaryEn = `${out.alarms.length} transformer alarm(s)`
-      step('diagnostics').summaryAr = `تنبيهات محول: ${out.alarms.length}`
-    }, ['orchestrator']),
-    runStep('customer', async () => {
-      const t0 = Date.now()
-      const out = calculateCustomerImpact(toolCtx)
-      step('customer').toolCalls.push(
-        toolRecord('calculateCustomerImpact', {}, out as unknown as Record<string, unknown>, t0),
-      )
-      step('customer').summaryEn = `${out.connections} connections interrupted`
-      step('customer').summaryAr = `${out.connections} توصيلة متأثرة`
-    }, ['orchestrator']),
-  ])
+/** Mark a run stale because its scope no longer matches the workspace. */
+export function markStale(run: AgentRun, reason: Bilingual, now = Date.now()): AgentRun {
+  if (run.state === 'stale' || run.state === 'cancelled') return run
+  return {
+    ...run,
+    state: 'stale',
+    finishedAtMs: run.finishedAtMs ?? now,
+    steps: run.steps.map((s) => (s.state === 'completed' || s.state === 'failed' ? { ...s, state: 'stale' as const, note: reason } : s.state === 'running' || s.state === 'queued' ? { ...s, state: 'stale' as const, note: reason } : s)),
+    events: [...run.events, { type: 'run.stale', atMs: now, message: reason }],
+  }
+}
 
-  let chosenOption = 'opt-transfer'
-  await runStep('planning', async () => {
-    const t0 = Date.now()
-    const out = evaluateRestorationOptions(toolCtx)
-    step('planning').toolCalls.push(
-      toolRecord('evaluateRestorationOptions', { budget: ctx.budgetSarM }, out as unknown as Record<string, unknown>, t0),
-    )
-    chosenOption = out.options[0]?.id ?? 'opt-inspect'
-    step('planning').summaryEn = `Top option under SAR ${ctx.budgetSarM}M: ${chosenOption}`
-    step('planning').summaryAr = `أفضل خيار ضمن ${ctx.budgetSarM} مليون: ${chosenOption}`
-  }, ['topology', 'diagnostics', 'customer'])
+export function descendants(id: AgentStepId): AgentStepId[] {
+  const out = new Set<AgentStepId>()
+  const visit = (x: AgentStepId) => {
+    for (const s of STEP_ORDER) if (STEP_DEPS[s].includes(x) && !out.has(s)) { out.add(s); visit(s) }
+  }
+  visit(id)
+  return [...out]
+}
 
-  await runStep('validation', async () => {
-    const t0 = Date.now()
-    const out = validateRecommendation(toolCtx, chosenOption)
-    if (!out.valid) {
-      throw new Error(out.issues.join(','))
+function outputKey(id: AgentStepId): keyof ToolOutputs {
+  return ({ orchestrator: 'context', topology: 'topology', diagnostics: 'diagnostics', customer: 'customer', planning: 'planning', validation: 'validation', briefing: 'brief' } as const)[id]
+}
+
+const n0 = (v: number) => Math.round(v).toLocaleString('en-US')
+
+function summarise(id: AgentStepId, data: unknown): Bilingual {
+  const d = data as Record<string, unknown>
+  switch (id) {
+    case 'orchestrator': {
+      const c = data as ToolOutputs['context']
+      return L(`Scoped to ${c.incidentId} at ${c.substationId}; ${c.driverConfirmed ? 'cause confirmed' : 'cause unconfirmed'}. Dispatched topology, diagnostics and customer specialists in parallel.`, `تحديد النطاق ${c.incidentId} في ${c.substationId}؛ ${c.driverConfirmed ? 'السبب مؤكد' : 'السبب غير مؤكد'}. توزيع المهام على الطوبولوجيا والتشخيص وأثر العملاء بالتوازي.`)
     }
-    step('validation').toolCalls.push(
-      toolRecord('validateRecommendation', { optionId: chosenOption }, out as unknown as Record<string, unknown>, t0),
-    )
-    step('validation').summaryEn = out.issues.length ? `Review: ${out.issues.join('; ')}` : 'Validation passed'
-    step('validation').summaryAr = 'اكتمل التحقق'
-  }, ['planning'])
-
-  await runStep('briefing', async () => {
-    const t0 = Date.now()
-    const out = buildExecutiveBrief(toolCtx, chosenOption)
-    step('briefing').toolCalls.push(
-      toolRecord('buildExecutiveBrief', { optionId: chosenOption }, out as unknown as Record<string, unknown>, t0),
-    )
-    const opt = out.option
-    run.recommendation = {
-      optionId: chosenOption,
-      narrativeEn: `Recommend ${opt?.labelEn}. Restores ~${opt?.customersRestored} connections within ${opt?.durationHoursMin}–${opt?.durationHoursMax}h. Remaining exposure ${opt?.remainingExposure}.`,
-      narrativeAr: `يوصى بـ ${opt?.labelAr}. استعادة ~${opt?.customersRestored} توصيلة خلال ${opt?.durationHoursMin}–${opt?.durationHoursMax} ساعة.`,
+    case 'topology': {
+      const t = data as ToolOutputs['topology']
+      const out = t.feeders.filter((f) => f.status !== 'energised').length
+      return L(`${out} of ${t.feeders.length} feeders interrupted; ${t.ties.length} declared ties identified.`, `${out} من ${t.feeders.length} مغذيات منقطعة؛ تم تحديد ${t.ties.length} ربط معلن.`)
     }
-    step('briefing').summaryEn = run.recommendation.narrativeEn
-    step('briefing').summaryAr = run.recommendation.narrativeAr
-  }, ['validation'])
+    case 'diagnostics': {
+      const c = data as ToolOutputs['diagnostics']
+      return c.secondTripRisk
+        ? L(`${c.secondTripRisk.transformerId} at ${c.secondTripRisk.loadPct}% with top-oil ${c.secondTripRisk.topOilC} °C — second-trip exposure. N-1 ${c.nMinus1 ? 'secure' : 'not secure'}.`, `${c.secondTripRisk.transformerId} عند ${c.secondTripRisk.loadPct}% وحرارة زيت ${c.secondTripRisk.topOilC} °م — تعرض لفصل ثانٍ. أمان N-1 ${c.nMinus1 ? 'متوفر' : 'غير متوفر'}.`)
+        : L(`Condition ${c.status}; N-1 ${c.nMinus1 ? 'secure' : 'not secure'}.`, `الحالة ${c.status}؛ أمان N-1 ${c.nMinus1 ? 'متوفر' : 'غير متوفر'}.`)
+    }
+    case 'customer': {
+      const c = data as ToolOutputs['customer']
+      return L(`${n0(c.connections)} connections interrupted after removing ${c.rawRecordConnections - c.connections} duplicate; ${c.facilities.filter((f) => f.onBackup).length} critical facility on backup.`, `${n0(c.connections)} توصيلة منقطعة بعد إزالة ${c.rawRecordConnections - c.connections} مكرر؛ ${c.facilities.filter((f) => f.onBackup).length} منشأة حرجة على الاحتياطي.`)
+    }
+    case 'planning': {
+      const p = data as PlanEvaluation
+      return L(`Best plan within SAR ${p.inputs.budgetSarM}M costs SAR ${p.plan.costSarM}M and restores ${n0(p.plan.restoredInWindow)} of ${n0(p.totalInterrupted)} within ${p.inputs.windowHours} h.`, `أفضل خطة ضمن ${p.inputs.budgetSarM} مليون ريال تكلف ${p.plan.costSarM} مليون وتستعيد ${n0(p.plan.restoredInWindow)} من ${n0(p.totalInterrupted)} خلال ${p.inputs.windowHours} ساعة.`)
+    }
+    case 'validation': {
+      const v = data as ToolOutputs['validation']
+      return v.passed ? L(`All ${v.checks.length} checks passed; ${v.warnings.length} warnings carried to the brief.`, `اجتازت جميع الفحوص (${v.checks.length})؛ ${v.warnings.length} تنبيهات منقولة للملخص.`) : L(`${v.blocking.length} blocking issue(s); recommendation withheld.`, `${v.blocking.length} مشكلة مانعة؛ حُجبت التوصية.`)
+    }
+    case 'briefing':
+      return L(`Brief ${String(d.id)} drafted in Arabic and English.`, `تمت صياغة الملخص ${String(d.id)} بالعربية والإنجليزية.`)
+  }
+}
 
-  run.state = 'completed'
-  emit('recommendation.ready', { optionId: chosenOption })
-  return run
+function assumptionsFor(id: AgentStepId, data: unknown): Bilingual[] {
+  if (id === 'planning') return [(data as PlanEvaluation).loadBasis, L('Transfer checks are indicative, not an AC power-flow study', 'فحوص النقل استرشادية وليست دراسة تدفق أحمال')]
+  if (id === 'diagnostics') return [L('Health index is a weighted heuristic, not a failure probability', 'مؤشر الصحة تقدير مرجح وليس احتمال عطل')]
+  if (id === 'customer') return [L('Connections counted once per customer group across feeders', 'تُحتسب التوصيلات مرة واحدة لكل مجموعة عبر المغذيات'), L('Energy not served = pre-fault MW × hours interrupted', 'الطاقة غير المخدومة = الحمل قبل العطل × ساعات الانقطاع')]
+  return []
+}
+
+function buildRecommendation(plan: PlanEvaluation, warnings: Bilingual[]) {
+  const opts = plan.plan.optionIds.map((id) => SNAPSHOT.options.find((o) => o.id === id)!)
+  return {
+    planOptionIds: plan.plan.optionIds,
+    headline: L(
+      `Restore ${n0(plan.plan.restoredInWindow)} connections within ${plan.inputs.windowHours} h for SAR ${plan.plan.costSarM}M`,
+      `استعادة ${n0(plan.plan.restoredInWindow)} توصيلة خلال ${plan.inputs.windowHours} ساعة بتكلفة ${plan.plan.costSarM} مليون ريال`,
+    ),
+    narrative: L(opts.map((o) => o.title.en).join(' · '), opts.map((o) => o.title.ar).join(' · ')),
+    alternatives: plan.excluded.map((e) => {
+      const o = SNAPSHOT.options.find((x) => x.id === e.optionId)!
+      return L(`${o.title.en}: ${e.detail.en}`, `${o.title.ar}: ${e.detail.ar}`)
+    }),
+    unresolved: warnings,
+  }
 }

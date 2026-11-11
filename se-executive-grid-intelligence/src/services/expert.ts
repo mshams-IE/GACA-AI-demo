@@ -1,202 +1,539 @@
-import {
-  activeIncidents,
-  feasibleOptions,
-  interruptedCustomers,
-  restorationProgress,
-  substationsNeedingAttention,
-  unservedLoadMw,
-} from '../domain/analytics'
-import type { OperationalSnapshot } from '../domain/types'
-import { calculateCustomerImpact, evaluateRestorationOptions } from './tools'
+import { SNAPSHOT } from '../data/snapshot'
+import { computeKpis, facilityStatus, incidentsInScope, isIncidentActive, regionSummaries } from '../domain/analytics'
+import { IDX, substationCondition, telemetryAt, transformerState } from '../domain/network'
+import { evaluatePlan, type PlanEvaluation } from '../domain/planning'
+import { formatTime, type TimeWindow } from '../domain/time'
+import type { AgentRun, Bilingual, KeyValue, Locale } from '../domain/types'
+
+export type Intent =
+  | 'concern_now'
+  | 'region_impact'
+  | 'attention'
+  | 'substation_status'
+  | 'cause'
+  | 'customers'
+  | 'critical_facility'
+  | 'second_trip'
+  | 'restoration_eta'
+  | 'compare_options'
+  | 'budget_change'
+  | 'demand_scenario'
+  | 'brief'
+  | 'other_option'
+  | 'why'
+  | 'unknown'
 
 export interface ExpertContext {
-  snapshot: OperationalSnapshot
-  clockUtc: string
-  locale: 'ar' | 'en'
+  clockMs: number
+  window: TimeWindow
   regionId?: string
   substationId?: string
   incidentId?: string
   budgetSarM: number
+  windowHours: number
+  demandGrowthPct: number
 }
 
-export interface ExpertReply {
-  conclusionEn: string
-  conclusionAr: string
-  metrics: { labelEn: string; labelAr: string; value: string }[]
-  nextActionEn: string
-  nextActionAr: string
-  runSuggested: boolean
+export interface ExpertTurnMemory {
+  intent: Intent
+  substationId?: string
+  incidentId?: string
+  optionIds?: string[]
+  alternativeIds?: string[]
+  budgetSarM?: number
 }
 
-function matches(q: string, terms: string[]) {
-  const l = q.toLowerCase()
-  return terms.some((t) => l.includes(t.toLowerCase()) || q.includes(t))
+export type ExpertAction =
+  | { kind: 'run_investigation'; label: Bilingual }
+  | { kind: 'open_substation'; substationId: string; label: Bilingual }
+  | { kind: 'open_planning'; budgetSarM?: number; demandGrowthPct?: number; label: Bilingual }
+  | { kind: 'open_brief'; label: Bilingual }
+  | { kind: 'focus_region'; regionId: string; label: Bilingual }
+
+export interface ExpertAnswer {
+  intent: Intent
+  conclusion: Bilingual
+  points: Bilingual[]
+  metrics: KeyValue[]
+  actions: ExpertAction[]
+  basis: Bilingual
+  memory: ExpertTurnMemory
+  /** Scope changes the expert asks the workspace to apply (e.g. resolved substation). */
+  scopePatch?: Partial<ExpertContext>
 }
 
-export function answerExpert(question: string, ctx: ExpertContext): ExpertReply {
-  const inc = ctx.incidentId ?? 'INC-RYD-2025-0814'
-  const sid = ctx.substationId ?? 'SS-RYD-247'
+export interface ExpertRequest {
+  question: string
+  locale: Locale
+  context: ExpertContext
+  previous?: ExpertTurnMemory
+  latestRun?: AgentRun
+}
 
-  if (matches(question, ['concern', 'now', 'قلق', 'الآن', 'الحالي'])) {
-    const active = activeIncidents(ctx.snapshot, ctx.clockUtc)
-    const cust = interruptedCustomers(ctx.snapshot, ctx.clockUtc).connections
-    return {
-      conclusionEn: `Priority: ${active[0]?.titleEn ?? '—'} — ${cust} customers without service in scope.`,
-      conclusionAr: `الأولوية: ${active[0]?.titleAr ?? '—'} — ${cust} توصيلة بدون خدمة.`,
-      metrics: [
-        { labelEn: 'Active incidents', labelAr: 'حوادث نشطة', value: String(active.length) },
-        { labelEn: 'Interrupted', labelAr: 'متأثرة', value: String(cust) },
-        { labelEn: 'Attention assets', labelAr: 'أصول تحتاج انتباه', value: String(substationsNeedingAttention(ctx.snapshot).length) },
-      ],
-      nextActionEn: 'Open North Riyadh 247 on the map and run investigation agents.',
-      nextActionAr: 'افتح شمال الرياض 247 على الخريطة وشغّل وكلاء التحقيق.',
-      runSuggested: true,
+/** Model-provider boundary. A hosted model can implement this interface later. */
+export interface ExpertProvider {
+  readonly id: string
+  answer(req: ExpertRequest): Promise<ExpertAnswer>
+}
+
+const L = (en: string, ar: string): Bilingual => ({ en, ar })
+const n0 = (v: number) => Math.round(v).toLocaleString('en-US')
+const r1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
+
+export function normalise(q: string) {
+  return q
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .toLowerCase()
+    .trim()
+}
+
+const has = (q: string, terms: string[]) => terms.some((t) => q.includes(normalise(t)))
+
+export function parseBudget(q: string): number | undefined {
+  const s = normalise(q)
+  const m = s.match(/(\d+(?:\.\d+)?)\s*(m\b|million|mn|مليون|ملايين|م\b)/) ?? s.match(/(?:sar|ريال)\s*(\d+(?:\.\d+)?)/)
+  return m ? Number(m[1]) : undefined
+}
+
+export function parsePercent(q: string): number | undefined {
+  const m = normalise(q).match(/(\d+(?:\.\d+)?)\s*(%|٪|percent|بالمئه|في المئه)/)
+  return m ? Number(m[1]) : undefined
+}
+
+export function classify(question: string, previous?: ExpertTurnMemory): Intent {
+  const q = normalise(question)
+  if (/^(why\??|لماذا\??|ليش\??|why is that\??|why not\??)$/.test(q) || (q.length < 10 && has(q, ['why', 'لماذا']) && previous)) return 'why'
+  if (has(q, ['other option', 'alternative', 'the other', 'الخيار الاخر', 'البديل', 'الخيار الثاني'])) return 'other_option'
+  if (has(q, ['brief', 'summary', 'ملخص', 'احاطه', 'موجز'])) return 'brief'
+  if (has(q, ['demand rise', 'demand increase', 'demand grows', 'if demand', '% demand', 'ارتفع الطلب', 'زاد الطلب', 'زياده الطلب', 'نمو الطلب']) || (parsePercent(question) !== undefined && has(q, ['demand', 'الطلب']))) return 'demand_scenario'
+  if (has(q, ['what changes', 'with sar', 'more budget', 'extra budget', '10 million', '7 million', 'ما الذي يتغير', 'ميزانيه اكبر', 'ماذا يتغير', 'ميزانيه اضافيه']) && parseBudget(question) !== undefined && !has(q, ['compare', 'قارن'])) return 'budget_change'
+  if (has(q, ['compare', 'options', 'option', 'within sar', 'قارن', 'خيارات', 'الخيارات', 'بدائل'])) return 'compare_options'
+  if (has(q, ['when will', 'restored', 'restoration time', 'متي', 'استعاده', 'عوده الخدمه', 'تعود الخدمه'])) return 'restoration_eta'
+  if (has(q, ['second trip', 'trip again', 'next transformer', 'remaining transformer', 'فصل ثان', 'المحول الاخر', 'فصل اخر', 'المحول المتبقي'])) return 'second_trip'
+  if (has(q, ['hospital', 'critical facilit', 'water', 'civil defence', 'مستشفي', 'منشات حرجه', 'المنشات الحرجه', 'الدفاع المدني', 'المياه'])) return 'critical_facility'
+  if (has(q, ['customers', 'customer', 'affected', 'عملاء', 'العملاء', 'المتاثرين', 'متاثر'])) return 'customers'
+  if (has(q, ['why did', 'cause', 'driver', 'root', 'trip', 'سبب', 'لماذا', 'فصل'])) return 'cause'
+  if (has(q, ['need attention', 'attention', 'which substations', 'at risk', 'تحتاج', 'انتباه', 'اي المحطات', 'المحطات'])) return 'attention'
+  if (has(q, ['region', 'greatest', 'largest impact', 'worst', 'منطقه', 'اكبر تاثير', 'الاكثر تاثرا'])) return 'region_impact'
+  if (has(q, ['this substation', 'happened', 'substation', 'status of', 'هذه المحطه', 'ماذا حدث', 'ما الذي حدث', 'المحطه', 'وضع'])) return 'substation_status'
+  if (has(q, ['concern', 'worry', 'right now', 'priority', 'focus', 'قلق', 'الان', 'اولويه', 'يهمني'])) return 'concern_now'
+  return 'unknown'
+}
+
+/** Resolve explicit entity mentions; otherwise fall back to workspace or conversation context. */
+export function resolveEntities(question: string, ctx: ExpertContext, previous?: ExpertTurnMemory) {
+  const q = normalise(question)
+  let substationId: string | undefined
+  for (const s of SNAPSHOT.substations) {
+    const num = s.id.slice(-3)
+    if (q.includes(s.id.toLowerCase()) || q.includes(normalise(s.name.en)) || q.includes(normalise(s.name.ar)) || new RegExp(`\\b${num}\\b`).test(q)) {
+      substationId = s.id
+      break
     }
   }
+  let regionId: string | undefined
+  for (const r of SNAPSHOT.regions) if (q.includes(normalise(r.name.en)) || q.includes(normalise(r.name.ar))) regionId = r.id
+  const deictic = has(q, ['this substation', 'this one', 'هذه المحطه', 'هذه', 'هنا'])
+  substationId = substationId ?? (deictic ? ctx.substationId ?? previous?.substationId : undefined) ?? ctx.substationId ?? previous?.substationId
+  let incidentId = ctx.incidentId
+  if (substationId) {
+    const inc = SNAPSHOT.incidents.find((i) => i.substationId === substationId && isIncidentActive(i, ctx.clockMs))
+    if (inc) incidentId = inc.id
+  }
+  incidentId = incidentId ?? previous?.incidentId
+  return { substationId, regionId, incidentId }
+}
 
-  if (matches(question, ['region', 'impact', 'أكبر', 'منطقة', 'تأثير'])) {
-    const cust = interruptedCustomers(ctx.snapshot, ctx.clockUtc, ['INC-RYD-2025-0814'])
+function topIncident(ctx: ExpertContext) {
+  return incidentsInScope(ctx.clockMs, ctx.regionId ? { regionId: ctx.regionId } : {}, ctx.window).find((i) => isIncidentActive(i, ctx.clockMs))
+}
+
+function planFor(ctx: ExpertContext, incidentId: string, overrides: Partial<{ budget: number; growth: number }> = {}): PlanEvaluation {
+  return evaluatePlan({
+    incidentId,
+    budgetSarM: overrides.budget ?? ctx.budgetSarM,
+    windowHours: ctx.windowHours,
+    demandGrowthPct: overrides.growth ?? ctx.demandGrowthPct,
+    clockMs: ctx.clockMs,
+  })
+}
+
+const optTitle = (id: string) => SNAPSHOT.options.find((o) => o.id === id)!.title
+
+export function answerLocally(req: ExpertRequest): ExpertAnswer {
+  const { context: ctx, previous } = req
+  const intent = classify(req.question, previous)
+  const ent = resolveEntities(req.question, ctx, previous)
+  const basis = L(
+    `Based on ${SNAPSHOT.version} at ${formatTime(ctx.clockMs, 'en')}${ent.incidentId ? ` · ${ent.incidentId}` : ''}${req.latestRun ? ` · run ${req.latestRun.id}` : ''}`,
+    `استناداً إلى ${SNAPSHOT.version} الساعة ${formatTime(ctx.clockMs, 'ar')}${ent.incidentId ? ` · ${ent.incidentId}` : ''}${req.latestRun ? ` · التشغيل ${req.latestRun.id}` : ''}`,
+  )
+  const mem = (extra: Partial<ExpertTurnMemory> = {}): ExpertTurnMemory => ({ intent, substationId: ent.substationId, incidentId: ent.incidentId, ...extra })
+  const incId = ent.incidentId ?? topIncident(ctx)?.id
+  const inc = incId ? IDX.incident.get(incId) : undefined
+
+  switch (intent) {
+    case 'concern_now': {
+      const k = computeKpis(ctx.clockMs, ctx.window)
+      const top = topIncident({ ...ctx, regionId: undefined })
+      const ss = top && IDX.substation.get(top.substationId)!
+      const cond = ss && substationCondition(ss.id, ctx.clockMs)
+      const txB = ss && ss.transformerIds.map((id) => IDX.transformer.get(id)!).find((t) => transformerState(t, ctx.clockMs) === 'in_service')
+      const telB = txB && telemetryAt(txB.id, ctx.clockMs)
+      return {
+        intent,
+        conclusion: top
+          ? L(
+              `Priority is ${ss!.name.en}: ${top.title.en.split(' — ')[0].toLowerCase()} has left ${n0(k.interrupted.connections)} connections without supply nationally, and the remaining transformer is ${telB ? `at ${r1(telB.loadPct)}% load with top-oil ${r1(telB.topOilC)} °C` : 'under stress'}.`,
+              `الأولوية هي ${ss!.name.ar}: ${top.title.ar.split(' — ')[0]} ترك ${n0(k.interrupted.connections)} توصيلة دون تغذية على المستوى الوطني، والمحول المتبقي ${telB ? `عند ${r1(telB.loadPct)}% وحرارة زيت ${r1(telB.topOilC)} °م` : 'تحت ضغط'}.`,
+            )
+          : L('No active incident in scope.', 'لا توجد حوادث نشطة ضمن النطاق.'),
+        points: [
+          L(`${k.activeIncidents} active incidents; ${k.attention} substations need attention`, `${k.activeIncidents} حوادث نشطة؛ ${k.attention} محطات تحتاج انتباهاً`),
+          L('North District Hospital is running on backup generation', 'مستشفى الحي الشمالي يعمل على المولدات الاحتياطية'),
+          L('Riyadh regional reserve is reduced by a 220 MW demand increase and 380 MW capacity reduction', 'الاحتياطي الإقليمي في الرياض انخفض بزيادة طلب 220 ميجاواط وانخفاض سعة 380 ميجاواط'),
+          ...(cond && !cond.nMinus1 ? [L('Substation is not N-1 secure', 'المحطة غير آمنة وفق N-1')] : []),
+        ],
+        metrics: [
+          { label: L('Interrupted connections', 'توصيلات منقطعة'), value: n0(k.interrupted.connections), tone: 'critical' },
+          { label: L('Active incidents', 'حوادث نشطة'), value: String(k.activeIncidents) },
+          { label: L('Restoration progress', 'تقدم الاستعادة'), value: `${Math.round(k.progress.pct)}%` },
+        ],
+        actions: ss
+          ? [
+              { kind: 'open_substation', substationId: ss.id, label: L(`Open ${ss.name.en}`, `فتح ${ss.name.ar}`) },
+              { kind: 'run_investigation', label: L('Run investigation', 'تشغيل التحقيق') },
+            ]
+          : [],
+        basis,
+        memory: mem({ substationId: ss?.id, incidentId: top?.id }),
+      }
+    }
+
+    case 'region_impact': {
+      const regs = regionSummaries(ctx.clockMs).sort((a, b) => b.interrupted - a.interrupted)
+      const top = regs[0]
+      const reg = SNAPSHOT.regions.find((r) => r.id === top.regionId)!
+      return {
+        intent,
+        conclusion: L(
+          `${reg.name.en} has the greatest current outage impact with ${n0(top.interrupted)} interrupted connections and a regional reserve of ${n0(top.reserveMw)} MW (${r1(top.reservePct)}%).`,
+          `${reg.name.ar} صاحبة أكبر أثر انقطاع حالي بـ ${n0(top.interrupted)} توصيلة منقطعة واحتياطي إقليمي ${n0(top.reserveMw)} ميجاواط (${r1(top.reservePct)}%).`,
+        ),
+        points: regs.filter((r) => r.interrupted > 0).map((r) => {
+          const rr = SNAPSHOT.regions.find((x) => x.id === r.regionId)!
+          return L(`${rr.name.en}: ${n0(r.interrupted)} connections, ${r.activeIncidents} active incident(s)`, `${rr.name.ar}: ${n0(r.interrupted)} توصيلة، ${r.activeIncidents} حادث نشط`)
+        }),
+        metrics: [
+          { label: L('Interrupted', 'منقطعة'), value: n0(top.interrupted), tone: 'critical' },
+          { label: L('Regional demand', 'الطلب الإقليمي'), value: `${n0(top.demandMw)} MW` },
+          { label: L('Available capacity', 'السعة المتاحة'), value: `${n0(top.capacityMw)} MW` },
+        ],
+        actions: [{ kind: 'focus_region', regionId: top.regionId, label: L(`Focus ${reg.name.en}`, `التركيز على ${reg.name.ar}`) }],
+        basis,
+        memory: mem(),
+        scopePatch: { regionId: top.regionId },
+      }
+    }
+
+    case 'attention': {
+      const k = computeKpis(ctx.clockMs, ctx.window, ent.regionId ? { regionId: ent.regionId } : {})
+      const list = k.attentionIds.map((id) => ({ ss: IDX.substation.get(id)!, c: substationCondition(id, ctx.clockMs) }))
+      return {
+        intent,
+        conclusion: L(`${list.length} substations require attention: ${list.filter((x) => x.c.status === 'outage').length} with interrupted feeders, the rest with loading, temperature or DGA concerns.`, `${list.length} محطات تحتاج انتباهاً: ${list.filter((x) => x.c.status === 'outage').length} بمغذيات منقطعة، والباقي بسبب التحميل أو الحرارة أو تحليل الغازات.`),
+        points: list.map(({ ss, c }) => L(`${ss.name.en} — ${c.reasons.map((r) => r.en).join('; ')}`, `${ss.name.ar} — ${c.reasons.map((r) => r.ar).join('؛ ')}`)),
+        metrics: [{ label: L('Requiring attention', 'تحتاج انتباهاً'), value: String(list.length), tone: 'warning' }],
+        actions: list.slice(0, 2).map(({ ss }) => ({ kind: 'open_substation' as const, substationId: ss.id, label: L(`Open ${ss.name.en}`, `فتح ${ss.name.ar}`) })),
+        basis,
+        memory: mem(),
+      }
+    }
+
+    case 'substation_status': {
+      const sid = ent.substationId ?? inc?.substationId ?? 'SS-RYD-247'
+      const ss = IDX.substation.get(sid)!
+      const c = substationCondition(sid, ctx.clockMs)
+      const txs = ss.transformerIds.map((id) => ({ tx: IDX.transformer.get(id)!, tel: telemetryAt(id, ctx.clockMs), st: transformerState(IDX.transformer.get(id)!, ctx.clockMs) }))
+      const sInc = SNAPSHOT.incidents.find((i) => i.substationId === sid && isIncidentActive(i, ctx.clockMs))
+      return {
+        intent,
+        conclusion: sInc
+          ? L(`${ss.name.en}: ${sInc.title.en.split(' — ')[0]} at ${formatTime(sInc.eventAtUtc, 'en')}. ${c.interruptedFeeders} feeders are interrupted and the substation is ${c.nMinus1 ? '' : 'not '}N-1 secure.`, `${ss.name.ar}: ${sInc.title.ar.split(' — ')[0]} الساعة ${formatTime(sInc.eventAtUtc, 'ar')}. ${c.interruptedFeeders} مغذيات منقطعة والمحطة ${c.nMinus1 ? '' : 'غير '}آمنة وفق N-1.`)
+          : L(`${ss.name.en} is ${c.status}; maximum transformer loading ${r1(c.maxLoadPct)}%.`, `${ss.name.ar} في حالة ${c.status}؛ أقصى تحميل للمحولات ${r1(c.maxLoadPct)}%.`),
+        points: txs.map(({ tx, tel, st }) =>
+          st === 'in_service'
+            ? L(`${tx.id}: ${r1(tel.loadMva)} MVA of ${tx.ratingMva} MVA (${r1(tel.loadPct)}%), top-oil ${r1(tel.topOilC)} °C`, `${tx.id}: ${r1(tel.loadMva)} من ${tx.ratingMva} م.ف.أ (${r1(tel.loadPct)}%)، حرارة الزيت ${r1(tel.topOilC)} °م`)
+            : L(`${tx.id}: ${st === 'tripped' ? 'tripped' : 'planned outage'}`, `${tx.id}: ${st === 'tripped' ? 'مفصول' : 'صيانة مخططة'}`),
+        ),
+        metrics: [
+          { label: L('Status', 'الحالة'), value: c.status, tone: c.status === 'normal' ? 'positive' : 'critical' },
+          { label: L('Health index (heuristic)', 'مؤشر الصحة (تقديري)'), value: `${c.healthIndex}/100` },
+          { label: L('Interrupted feeders', 'مغذيات منقطعة'), value: String(c.interruptedFeeders) },
+        ],
+        actions: [{ kind: 'open_substation', substationId: sid, label: L('Open substation detail', 'فتح تفاصيل المحطة') }, { kind: 'run_investigation', label: L('Run investigation', 'تشغيل التحقيق') }],
+        basis,
+        memory: mem({ substationId: sid, incidentId: sInc?.id }),
+        scopePatch: { substationId: sid, incidentId: sInc?.id, regionId: ss.regionId },
+      }
+    }
+
+    case 'cause':
+    case 'why': {
+      if (intent === 'why' && previous && previous.intent !== 'cause' && previous.intent !== 'why') return explainWhy(req, previous, basis, mem)
+      if (!inc) return fallback(req, basis, mem)
+      return {
+        intent: 'cause',
+        conclusion: L(`${inc.driverConfirmed ? 'Confirmed cause' : 'Suspected driver'}: ${inc.suspectedDriver.en}`, `${inc.driverConfirmed ? 'السبب المؤكد' : 'السبب المشتبه'}: ${inc.suspectedDriver.ar}`),
+        points: [...inc.evidence, L(`Uncertainty: ${inc.uncertainty.en}`, `عدم اليقين: ${inc.uncertainty.ar}`)],
+        metrics: [{ label: L('Cause status', 'حالة السبب'), value: inc.driverConfirmed ? 'confirmed' : 'suspected', tone: inc.driverConfirmed ? 'positive' : 'warning' }],
+        actions: [{ kind: 'open_substation', substationId: inc.substationId, label: L('View timeline and telemetry', 'عرض الجدول الزمني والقياسات') }],
+        basis,
+        memory: mem({ intent: 'cause' }),
+      }
+    }
+
+    case 'customers':
+    case 'critical_facility': {
+      if (!inc) return fallback(req, basis, mem)
+      const k = computeKpis(ctx.clockMs, ctx.window, { substationId: inc.substationId })
+      const facilities = SNAPSHOT.criticalFacilities.filter((cf) => IDX.feeder.get(cf.feederIds[0])!.substationId === inc.substationId).map((cf) => facilityStatus(cf.id, ctx.clockMs))
+      return {
+        intent,
+        conclusion: L(
+          `${n0(k.interrupted.connections)} connections are interrupted at ${IDX.substation.get(inc.substationId)!.name.en}, counted once each; ${facilities.filter((f) => f.onBackup).length} critical facilities are on backup supply.`,
+          `${n0(k.interrupted.connections)} توصيلة منقطعة في ${IDX.substation.get(inc.substationId)!.name.ar}، كل منها محتسبة مرة واحدة؛ ${facilities.filter((f) => f.onBackup).length} منشآت حرجة على التغذية الاحتياطية.`,
+        ),
+        points: facilities.map((f) =>
+          L(
+            `${f.facility.name.en}: ${f.onBackup ? `on backup (${f.facility.backupHours} h autonomy)` : f.atRisk ? 'supplied, at risk on constrained bus' : 'supplied'}${f.facility.feederIds.length > 1 ? ` · dual-fed ${f.facility.feederIds.join(' / ')}, counted once` : ''}`,
+            `${f.facility.name.ar}: ${f.onBackup ? `على الاحتياطي (استقلالية ${f.facility.backupHours} ساعة)` : f.atRisk ? 'مغذاة، معرضة للخطر على قضيب مقيد' : 'مغذاة'}${f.facility.feederIds.length > 1 ? ` · تغذية مزدوجة ${f.facility.feederIds.join(' / ')}، محتسبة مرة واحدة` : ''}`,
+          ),
+        ),
+        metrics: [
+          { label: L('Interrupted connections', 'توصيلات منقطعة'), value: n0(k.interrupted.connections), tone: 'critical' },
+          { label: L('Records → groups', 'السجلات ← المجموعات'), value: `${k.interrupted.records} → ${k.interrupted.groups}` },
+          { label: L('Unserved load', 'حمل غير مخدوم'), value: `${r1(k.unserved.mw)} MW` },
+        ],
+        actions: [{ kind: 'open_planning', label: L('Compare restoration options', 'مقارنة خيارات الاستعادة') }],
+        basis,
+        memory: mem(),
+      }
+    }
+
+    case 'second_trip': {
+      const sid = inc?.substationId ?? 'SS-RYD-247'
+      const ss = IDX.substation.get(sid)!
+      const tx = ss.transformerIds.map((id) => IDX.transformer.get(id)!).find((t) => transformerState(t, ctx.clockMs) === 'in_service')
+      if (!tx) return fallback(req, basis, mem)
+      const tel = telemetryAt(tx.id, ctx.clockMs)
+      const busConn = ss.feederIds.map((f) => IDX.feeder.get(f)!).filter((f) => f.busSection === tx.busSection).reduce((a, f) => a + f.customerGroupIds.reduce((b, g) => b + IDX.group.get(g)!.connections, 0), 0)
+      return {
+        intent,
+        conclusion: L(
+          `${tx.id} is carrying ${r1(tel.loadMva)} MVA (${r1(tel.loadPct)}%) with top-oil ${r1(tel.topOilC)} °C against a ${tx.topOilAlarmC} °C alarm. A second trip would interrupt a further ${n0(busConn)} connections, including the water pumping station.`,
+          `${tx.id} يحمل ${r1(tel.loadMva)} م.ف.أ (${r1(tel.loadPct)}%) بحرارة زيت ${r1(tel.topOilC)} °م مقابل حد إنذار ${tx.topOilAlarmC} °م. الفصل الثاني سيقطع ${n0(busConn)} توصيلة إضافية بما فيها محطة ضخ المياه.`,
+        ),
+        points: [
+          L('Demand response on bus B lowers loading below the 90% policy limit at forecast peak', 'الاستجابة للطلب على القضيب B تخفض التحميل دون حد 90% عند الذروة المتوقعة'),
+          L('This is an exposure assessment, not a probability of failure', 'هذا تقييم للتعرض وليس احتمال عطل'),
+        ],
+        metrics: [
+          { label: L('Loading', 'التحميل'), value: `${r1(tel.loadPct)}%`, tone: tel.loadPct >= 90 ? 'critical' : 'warning' },
+          { label: L('Top-oil', 'حرارة الزيت'), value: `${r1(tel.topOilC)} °C`, tone: tel.topOilC >= tx.topOilAlarmC ? 'critical' : 'neutral' },
+          { label: L('Connections exposed', 'توصيلات معرضة'), value: n0(busConn), tone: 'warning' },
+        ],
+        actions: [{ kind: 'open_planning', budgetSarM: 7, label: L('See plan with demand response', 'عرض الخطة مع الاستجابة للطلب') }],
+        basis,
+        memory: mem(),
+      }
+    }
+
+    case 'restoration_eta':
+    case 'compare_options':
+    case 'budget_change':
+    case 'demand_scenario':
+    case 'other_option': {
+      if (!inc) return fallback(req, basis, mem)
+      const budget = parseBudget(req.question) ?? (intent === 'budget_change' ? 7 : ctx.budgetSarM)
+      const growth = intent === 'demand_scenario' ? parsePercent(req.question) ?? 8 : ctx.demandGrowthPct
+      const ev = planFor(ctx, inc.id, { budget, growth })
+      if (intent === 'other_option') return otherOption(ev, previous, basis, mem)
+      const base = intent === 'budget_change' || intent === 'demand_scenario' ? planFor(ctx, inc.id) : undefined
+      const planTitles = ev.plan.optionIds.map((id) => optTitle(id))
+      const lastH = Math.max(0, ...ev.plan.feeders.filter((f) => (f.restoredAtHours ?? 99) <= ctx.windowHours).map((f) => f.restoredAtHours ?? 0))
+      let conclusion: Bilingual
+      if (intent === 'budget_change' && base) {
+        const sameRestore = ev.plan.restoredInWindow === base.plan.restoredInWindow
+        conclusion = sameRestore
+          ? L(
+              `At SAR ${budget}M the plan restores the same ${n0(ev.plan.restoredInWindow)} connections as at SAR ${ctx.budgetSarM}M. ${ev.plan.exposureConnections < base.plan.exposureConnections ? `The extra spend (SAR ${r1(ev.plan.costSarM - base.plan.costSarM)}M) reduces residual exposure from ${n0(base.plan.exposureConnections)} to ${n0(ev.plan.exposureConnections)} connections.` : 'Additional budget adds no benefit within the window.'}`,
+              `عند ${budget} مليون ريال تستعيد الخطة نفس ${n0(ev.plan.restoredInWindow)} توصيلة كما عند ${ctx.budgetSarM} مليون. ${ev.plan.exposureConnections < base.plan.exposureConnections ? `الإنفاق الإضافي (${r1(ev.plan.costSarM - base.plan.costSarM)} مليون ريال) يخفض التعرض المتبقي من ${n0(base.plan.exposureConnections)} إلى ${n0(ev.plan.exposureConnections)} توصيلة.` : 'الميزانية الإضافية لا تضيف فائدة ضمن النافذة.'}`,
+            )
+          : L(`At SAR ${budget}M the plan restores ${n0(ev.plan.restoredInWindow)} connections within ${ctx.windowHours} h versus ${n0(base.plan.restoredInWindow)} at SAR ${ctx.budgetSarM}M.`, `عند ${budget} مليون ريال تستعيد الخطة ${n0(ev.plan.restoredInWindow)} توصيلة خلال ${ctx.windowHours} ساعة مقابل ${n0(base.plan.restoredInWindow)} عند ${ctx.budgetSarM} مليون.`)
+      } else if (intent === 'demand_scenario' && base) {
+        const lost = ev.assessments.filter((a) => !a.feasible && base.assessments.find((b) => b.option.id === a.option.id)?.feasible)
+        conclusion = L(
+          `With demand +${growth}%, ${lost.length ? `${lost.map((a) => a.option.id).join(' and ')} become infeasible because receiving headroom is exceeded; ` : ''}the best plan restores ${n0(ev.plan.restoredInWindow)} of ${n0(ev.totalInterrupted)} connections within ${ctx.windowHours} h (baseline assumptions: ${n0(base.plan.restoredInWindow)}).`,
+          `مع زيادة الطلب +${growth}%، ${lost.length ? `يصبح ${lost.map((a) => a.option.id).join(' و')} غير ممكن لتجاوز هامش المحول المستقبل؛ ` : ''}أفضل خطة تستعيد ${n0(ev.plan.restoredInWindow)} من ${n0(ev.totalInterrupted)} توصيلة خلال ${ctx.windowHours} ساعة (الافتراضات الأساسية: ${n0(base.plan.restoredInWindow)}).`,
+        )
+      } else if (intent === 'restoration_eta') {
+        conclusion = L(
+          `Without intervention, supply returns in ${inc.estimatedRestoration?.fromHours}–${inc.estimatedRestoration?.toHours} h (${inc.estimatedRestoration?.basis.en}). With the SAR ${ev.plan.costSarM}M plan, ${n0(ev.plan.restoredInWindow)} connections are restored within about ${lastH} h.`,
+          `دون تدخل تعود التغذية خلال ${inc.estimatedRestoration?.fromHours}–${inc.estimatedRestoration?.toHours} ساعة (${inc.estimatedRestoration?.basis.ar}). مع خطة ${ev.plan.costSarM} مليون ريال تُستعاد ${n0(ev.plan.restoredInWindow)} توصيلة خلال نحو ${lastH} ساعة.`,
+        )
+      } else {
+        conclusion = L(
+          `Within SAR ${budget}M, the best combination is ${planTitles.map((t) => t.en).join(' + ')} for SAR ${ev.plan.costSarM}M, restoring ${n0(ev.plan.restoredInWindow)} of ${n0(ev.totalInterrupted)} connections within ${ctx.windowHours} h.`,
+          `ضمن ${budget} مليون ريال، أفضل تركيبة هي ${planTitles.map((t) => t.ar).join(' + ')} بتكلفة ${ev.plan.costSarM} مليون ريال، وتستعيد ${n0(ev.plan.restoredInWindow)} من ${n0(ev.totalInterrupted)} توصيلة خلال ${ctx.windowHours} ساعة.`,
+        )
+      }
+      return {
+        intent,
+        conclusion,
+        points: [
+          ...ev.plan.feeders.filter((f) => f.source !== 'baseline').slice(0, 0),
+          ...ev.excluded.slice(0, 4).map((e) => L(`${optTitle(e.optionId).en} — ${e.detail.en}`, `${optTitle(e.optionId).ar} — ${e.detail.ar}`)),
+          ...(ev.marginalNote ? [ev.marginalNote] : []),
+          L('Transfer figures are indicative and require operational review; they are not a switching plan', 'أرقام النقل استرشادية وتتطلب مراجعة تشغيلية؛ وليست خطة تحويل'),
+        ],
+        metrics: [
+          { label: L('Plan cost', 'تكلفة الخطة'), value: `SAR ${ev.plan.costSarM}M` },
+          { label: L('Restored in window', 'مستعاد ضمن النافذة'), value: `${n0(ev.plan.restoredInWindow)}`, tone: ev.plan.remainingInterrupted ? 'warning' : 'positive' },
+          { label: L('Residual exposure', 'التعرض المتبقي'), value: n0(ev.plan.exposureConnections), tone: ev.plan.exposureConnections ? 'warning' : 'positive' },
+        ],
+        actions: [{ kind: 'open_planning', budgetSarM: budget, demandGrowthPct: growth, label: L('Open response planning', 'فتح تخطيط الاستجابة') }],
+        basis,
+        memory: mem({ optionIds: ev.plan.optionIds, alternativeIds: ev.excluded.map((e) => e.optionId), budgetSarM: budget }),
+        scopePatch: { budgetSarM: budget, demandGrowthPct: growth, incidentId: inc.id },
+      }
+    }
+
+    case 'brief': {
+      const run = req.latestRun
+      const ok = run && run.state === 'completed' && run.outputs.brief
+      return {
+        intent,
+        conclusion: ok
+          ? L(`Your brief ${run!.outputs.brief!.id} is ready from run ${run!.id}. ${run!.recommendation ? run!.recommendation.headline.en + '.' : 'The recommendation was withheld.'}`, `ملخصك ${run!.outputs.brief!.id} جاهز من التشغيل ${run!.id}. ${run!.recommendation ? run!.recommendation.headline.ar + '.' : 'حُجبت التوصية.'}`)
+          : L('I will run the operations team to assemble a validated brief for the current scope.', 'سأشغل فريق العمليات لإعداد ملخص تم التحقق منه للنطاق الحالي.'),
+        points: ok ? [run!.outputs.brief!.situation, run!.outputs.brief!.impact] : [],
+        metrics: [],
+        actions: ok ? [{ kind: 'open_brief', label: L('Open executive brief', 'فتح الملخص التنفيذي') }] : [{ kind: 'run_investigation', label: L('Run investigation', 'تشغيل التحقيق') }],
+        basis,
+        memory: mem(),
+      }
+    }
+
+    default:
+      return fallback(req, basis, mem)
+  }
+}
+
+function explainWhy(req: ExpertRequest, previous: ExpertTurnMemory, basis: Bilingual, mem: (e?: Partial<ExpertTurnMemory>) => ExpertTurnMemory): ExpertAnswer {
+  const ctx = req.context
+  const incId = previous.incidentId ?? ctx.incidentId
+  if (incId && previous.optionIds?.length) {
+    const ev = planFor(ctx, incId, { budget: previous.budgetSarM })
+    const pts: Bilingual[] = []
+    for (const id of ev.plan.optionIds) {
+      const a = ev.assessments.find((x) => x.option.id === id)!
+      const restored = ev.plan.feeders.filter((f) => f.source === id).map((f) => f.feederId)
+      pts.push(
+        L(
+          `${a.option.title.en}: ${restored.length ? `restores ${restored.join(', ')} by ${a.option.durationHours[1]} h` : a.exposureMitigation ? `reduces ${a.exposureMitigation.transformerId} to ${a.exposureMitigation.afterMva} MVA` : a.riskReduction?.en ?? ''} — ${a.checks.map((c) => c.detail.en).join('; ')}`,
+          `${a.option.title.ar}: ${restored.length ? `يستعيد ${restored.join('، ')} خلال ${a.option.durationHours[1]} ساعة` : a.exposureMitigation ? `يخفض ${a.exposureMitigation.transformerId} إلى ${a.exposureMitigation.afterMva} م.ف.أ` : a.riskReduction?.ar ?? ''} — ${a.checks.map((c) => c.detail.ar).join('؛ ')}`,
+        ),
+      )
+    }
     return {
-      conclusionEn: 'Greatest current outage impact: Riyadh (North 247 incident).',
-      conclusionAr: 'أكبر تأثير انقطاع حالي: الرياض (حادث شمال 247).',
-      metrics: [
-        { labelEn: 'Interrupted (Riyadh)', labelAr: 'متأثرة الرياض', value: String(cust.connections) },
-        { labelEn: 'Unserved load', labelAr: 'حمولة غير مُخدمة', value: `${unservedLoadMw(ctx.snapshot, inc)} MW` },
-        { labelEn: 'Regional Δ demand', labelAr: 'زيادة الطلب', value: '+220 MW' },
-      ],
-      nextActionEn: 'Select incident INC-RYD-2025-0814 for timeline and options.',
-      nextActionAr: 'اختر الحادث INC-RYD-2025-0814 للجدول الزمني والخيارات.',
-      runSuggested: false,
+      intent: 'why',
+      conclusion: L(
+        'The planner first maximises customers restored within the window, then minimises residual exposure, then cost. Each selected measure passed its declared prerequisites:',
+        'يعطي المخطط الأولوية أولاً لعدد العملاء المستعادين ضمن النافذة، ثم لتقليل التعرض المتبقي، ثم للتكلفة. اجتاز كل إجراء مختار شروطه المعلنة:',
+      ),
+      points: pts,
+      metrics: [],
+      actions: [{ kind: 'open_planning', label: L('Inspect calculations', 'فحص الحسابات') }],
+      basis,
+      memory: { ...previous, intent: 'why' },
     }
   }
-
-  if (matches(question, ['substation', 'risk', 'محطة', 'خطر', 'selected', 'هذه'])) {
-    const ss = ctx.snapshot.substations.find((s) => s.id === sid)
-    const tx = ctx.snapshot.transformers.filter((t) => t.substationId === sid)
+  if (incId) {
+    const inc = IDX.incident.get(incId)!
     return {
-      conclusionEn: `${ss?.nameEn}: status ${ss?.status}. TX-RYD-247-A at ${tx.find((t) => t.id === 'TX-RYD-247-A')?.tempC}°C (alarm).`,
-      conclusionAr: `${ss?.nameAr}: الحالة ${ss?.status}. حرارة TX-RYD-247-A مرتفعة (تنبيه).`,
-      metrics: [
-        { labelEn: 'Load vs limit', labelAr: 'الحمل مقابل الحد', value: `${tx[0]?.loadMw ?? 0} / ${ss?.maxExportMw} MW` },
-        { labelEn: 'Rating (MVA)', labelAr: 'القدرة MVA', value: String(tx[0]?.ratingMva ?? 0) },
-        { labelEn: 'Observed', labelAr: 'الرصد', value: ss?.observedAtUtc ?? '—' },
-      ],
-      nextActionEn: 'Run Asset Diagnostics in the agent panel.',
-      nextActionAr: 'شغّل تشخيص الأصول في لوحة الوكلاء.',
-      runSuggested: true,
+      intent: 'why',
+      conclusion: L(`The assessment rests on this evidence (${inc.driverConfirmed ? 'confirmed' : 'not yet confirmed'}):`, `يستند التقييم إلى هذه الأدلة (${inc.driverConfirmed ? 'مؤكدة' : 'غير مؤكدة بعد'}):`),
+      points: [...inc.evidence, inc.uncertainty],
+      metrics: [],
+      actions: [],
+      basis,
+      memory: mem(),
     }
   }
+  return fallback(req, basis, mem)
+}
 
-  if (matches(question, ['customer', 'critical', 'facility', 'عملاء', 'منشأة', 'حرجة'])) {
-    const impact = calculateCustomerImpact({
-      snapshot: ctx.snapshot,
-      clockUtc: ctx.clockUtc,
-      incidentId: inc,
-      budgetSarM: ctx.budgetSarM,
-      substationId: sid,
-    })
-    const cf = impact.criticalFacilities.filter((f) => !f.served)
-    return {
-      conclusionEn: `${impact.connections} connections interrupted; ${cf.length} critical facility unserved (hospital).`,
-      conclusionAr: `${impact.connections} توصيلة متأثرة؛ ${cf.length} منشأة حرجة بدون خدمة (مستشفى).`,
-      metrics: [
-        { labelEn: 'Customer-minutes', labelAr: 'دقائق-العملاء', value: String(Math.round(impact.customerMinutes)) },
-        { labelEn: 'Groups', labelAr: 'مجموعات', value: String(impact.groups.length) },
-        { labelEn: 'Hospital status', labelAr: 'المستشفى', value: cf.length ? 'Unserved' : 'Served' },
-      ],
-      nextActionEn: 'Compare restoration options under current budget.',
-      nextActionAr: 'قارن خيارات الاستعادة ضمن الميزانية الحالية.',
-      runSuggested: false,
-    }
+function otherOption(ev: PlanEvaluation, previous: ExpertTurnMemory | undefined, basis: Bilingual, mem: (e?: Partial<ExpertTurnMemory>) => ExpertTurnMemory): ExpertAnswer {
+  const altId = previous?.alternativeIds?.find((id) => ev.excluded.some((e) => e.optionId === id)) ?? ev.excluded[0]?.optionId
+  if (!altId) {
+    return { intent: 'other_option', conclusion: L('All declared options are already in the plan.', 'جميع الخيارات المعلنة ضمن الخطة بالفعل.'), points: [], metrics: [], actions: [], basis, memory: mem() }
   }
-
-  if (matches(question, ['compare', 'option', 'خيارات', 'قارن', '5 million', '5m', '5 مليون'])) {
-    const ev = evaluateRestorationOptions({
-      snapshot: ctx.snapshot,
-      clockUtc: ctx.clockUtc,
-      incidentId: inc,
-      budgetSarM: ctx.budgetSarM,
-      substationId: sid,
-    })
-    const top = ev.options[0]
-    return {
-      conclusionEn: top
-        ? `Under SAR ${ctx.budgetSarM}M, best feasible: ${top.labelEn} — restores ${top.customersRestored} connections.`
-        : `No additional feasible action under SAR ${ctx.budgetSarM}M (prerequisites or budget).`,
-      conclusionAr: top
-        ? `ضمن ${ctx.budgetSarM} مليون، الأفضل: ${top.labelAr} — استعادة ${top.customersRestored} توصيلة.`
-        : `لا إجراء إضافي ضمن الميزانية الحالية.`,
-      metrics: ev.options.slice(0, 3).map((o, i) => ({
-        labelEn: `Option ${i + 1}`,
-        labelAr: `خيار ${i + 1}`,
-        value: `${o.customersRestored} cust / SAR ${o.costSarM}M`,
-      })),
-      nextActionEn: 'Run full agent validation before executive sign-off.',
-      nextActionAr: 'شغّل التحقق الكامل للوكلاء قبل التوقيع التنفيذي.',
-      runSuggested: true,
-    }
-  }
-
-  if (matches(question, ['7 million', '7m', '7 مليون', 'budget', 'ميزانية'])) {
-    const at5 = feasibleOptions(ctx.snapshot, 5, sid)
-    const at7 = feasibleOptions(ctx.snapshot, 7, sid)
-    const gain = at7.length - at5.length
-    return {
-      conclusionEn:
-        gain > 0
-          ? 'At SAR 7M, mobile replacement planning becomes feasible — additional customers restored vs SAR 5M.'
-          : 'SAR 7M does not add a new feasible option; transfer plan remains optimal within prerequisites.',
-      conclusionAr:
-        gain > 0
-          ? 'عند 7 مليون، يصبح تخطيط المحول المتنقل ممكناً.'
-          : '7 مليون لا تضيف خياراً جديداً؛ نقل الحمل يبقى الأمثل.',
-      metrics: [
-        { labelEn: 'Feasible @5M', labelAr: '@5 مليون', value: String(at5.length) },
-        { labelEn: 'Feasible @7M', labelAr: '@7 مليون', value: String(at7.length) },
-        { labelEn: 'Progress', labelAr: 'التقدم', value: `${restorationProgress(ctx.snapshot, inc, ctx.clockUtc).pct.toFixed(0)}%` },
-      ],
-      nextActionEn: 'Adjust budget slider on Response Planning.',
-      nextActionAr: 'اضبط ميزانية التخطيط للاستجابة.',
-      runSuggested: false,
-    }
-  }
-
-  if (matches(question, ['brief', 'ملخص', 'تنفيذي', 'prepare'])) {
-    return {
-      conclusionEn: 'Executive brief ready to generate from validated agent run.',
-      conclusionAr: 'الملخص التنفيذي جاهز للإنشاء من تشغيل الوكلاء المتحقق.',
-      metrics: [
-        { labelEn: 'Incident', labelAr: 'الحادث', value: inc },
-        { labelEn: 'Snapshot', labelAr: 'اللقطة', value: ctx.clockUtc },
-        { labelEn: 'Budget', labelAr: 'الميزانية', value: `SAR ${ctx.budgetSarM}M` },
-      ],
-      nextActionEn: 'Open Executive Briefs and download or print.',
-      nextActionAr: 'افتح الملخصات التنفيذية للتنزيل أو الطباعة.',
-      runSuggested: false,
-    }
-  }
-
-  if (matches(question, ['evidence', 'دليل', 'show'])) {
-    return {
-      conclusionEn: 'Evidence: operating snapshot, feeder traces, transformer alarms, deduplicated customer counts.',
-      conclusionAr: 'الأدلة: لقطة تشغيل، تتبع المغذيات، تنبيهات المحولات، أعداد عملاء مُوحّدة.',
-      metrics: [
-        { labelEn: 'Snapshot version', labelAr: 'إصدار اللقطة', value: ctx.snapshot.version },
-        { labelEn: 'Data connector', labelAr: 'موصل البيانات', value: 'Local snapshot' },
-        { labelEn: 'Run ID', labelAr: 'معرف التشغيل', value: '—' },
-      ],
-      nextActionEn: 'Select an agent node to inspect tool outputs.',
-      nextActionAr: 'اختر عقدة وكيل لفحص مخرجات الأدوات.',
-      runSuggested: false,
-    }
-  }
-
+  const a = ev.assessments.find((x) => x.option.id === altId)!
+  const ex = ev.excluded.find((e) => e.optionId === altId)!
+  const reasonEn = { over_budget: 'exceeds the remaining budget', infeasible: 'fails a feasibility check', outside_window: 'delivers no benefit within the window', no_benefit: 'adds cost without improving the outcome', not_selected: 'was not selected' }[ex.reason]
+  const reasonAr = { over_budget: 'يتجاوز الميزانية المتبقية', infeasible: 'لا يجتاز فحص الإمكانية', outside_window: 'لا يحقق فائدة ضمن النافذة', no_benefit: 'يضيف تكلفة دون تحسين النتيجة', not_selected: 'لم يتم اختياره' }[ex.reason]
+  const nextAlt = (previous?.alternativeIds ?? []).filter((id) => id !== altId)
   return {
-    conclusionEn: 'I can help with national priority, substation risk, customer impact, restoration options, budget sensitivity, and briefs.',
-    conclusionAr: 'أستطيع المساعدة في الأولوية الوطنية، مخاطر المحطات، تأثير العملاء، خيارات الاستعادة، الميزانية، والملخصات.',
-    metrics: [],
-    nextActionEn: 'Try: "What should I be concerned about right now?"',
-    nextActionAr: 'جرّب: "بماذا يجب أن أقلق الآن؟"',
-    runSuggested: false,
+    intent: 'other_option',
+    conclusion: L(`${a.option.title.en} (SAR ${a.option.costSarM}M, ${a.option.durationHours[0]}–${a.option.durationHours[1]} h) ${reasonEn}: ${ex.detail.en}.`, `${a.option.title.ar} (${a.option.costSarM} مليون ريال، ${a.option.durationHours[0]}–${a.option.durationHours[1]} ساعة) ${reasonAr}: ${ex.detail.ar}.`),
+    points: [...a.option.constraints, ...(a.riskReduction ? [a.riskReduction] : [])],
+    metrics: [{ label: L('Cost', 'التكلفة'), value: `SAR ${a.option.costSarM}M` }],
+    actions: [{ kind: 'open_planning', label: L('Open response planning', 'فتح تخطيط الاستجابة') }],
+    basis,
+    memory: { ...(previous ?? mem()), intent: 'other_option', alternativeIds: [...nextAlt, altId] },
   }
 }
+
+function fallback(req: ExpertRequest, basis: Bilingual, mem: (e?: Partial<ExpertTurnMemory>) => ExpertTurnMemory): ExpertAnswer {
+  return {
+    intent: 'unknown',
+    conclusion: L(
+      'I can answer about current concerns, regional impact, substations needing attention, a substation’s status and suspected driver, customers and critical facilities, second-trip exposure, restoration timing, options within a budget, demand scenarios, and the executive brief.',
+      'يمكنني الإجابة عن المخاوف الحالية، والأثر الإقليمي، والمحطات التي تحتاج انتباهاً، وحالة المحطة والسبب المشتبه، والعملاء والمنشآت الحرجة، وخطر الفصل الثاني، وتوقيت الاستعادة، والخيارات ضمن ميزانية، وسيناريوهات الطلب، والملخص التنفيذي.',
+    ),
+    points: [],
+    metrics: [],
+    actions: [],
+    basis,
+    memory: mem(),
+  }
+}
+
+export class LocalExpertProvider implements ExpertProvider {
+  readonly id = 'local-rules-v1'
+  async answer(req: ExpertRequest) {
+    return answerLocally(req)
+  }
+}
+
+export const SUGGESTED_PROMPTS: Bilingual[] = [
+  L('What should I be concerned about right now?', 'بماذا يجب أن أقلق الآن؟'),
+  L('Which region has the greatest outage impact?', 'أي منطقة لديها أكبر أثر للانقطاع؟'),
+  L('Which substations need attention?', 'أي المحطات تحتاج انتباهاً؟'),
+  L('What happened at this substation?', 'ما الذي حدث في هذه المحطة؟'),
+  L('Why did the transformer trip?', 'لماذا فصل المحول؟'),
+  L('Which customers are affected?', 'من هم العملاء المتأثرون؟'),
+  L('Is the hospital supplied?', 'هل المستشفى مغذى بالكهرباء؟'),
+  L('What is the risk of a second trip?', 'ما خطر حدوث فصل ثانٍ؟'),
+  L('When will customers be restored?', 'متى تعود الخدمة للعملاء؟'),
+  L('Compare options within SAR 5 million', 'قارن الخيارات ضمن 5 مليون ريال'),
+  L('What changes with SAR 7 million?', 'ما الذي يتغير مع 7 مليون ريال؟'),
+  L('What if demand rises by 8%?', 'ماذا لو ارتفع الطلب 8%؟'),
+  L('Prepare my executive brief', 'أعد ملخصي التنفيذي'),
+]
+
+export const FOLLOW_UPS: Bilingual[] = [L('Why?', 'لماذا؟'), L('What about the other option?', 'وماذا عن الخيار الآخر؟')]
