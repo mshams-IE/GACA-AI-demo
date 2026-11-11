@@ -54,7 +54,8 @@ function useDocumentAttributes() {
 
 /** Two-way sync of the selection and planning scope with URL search params. */
 function useUrlSync() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => {
     const s = useApp.getState()
@@ -87,8 +88,10 @@ function useUrlSync() {
     if (budget !== 5) next.set('budget', String(budget))
     if (growth) next.set('growth', String(growth))
     if (win !== 12) next.set('window', String(win))
-    if (next.toString() !== params.toString()) setParams(next, { replace: true })
-  }, [hydrated, regionId, substationId, locale, budget, growth, win, params, setParams])
+    if (next.toString() === params.toString()) return
+    const pathname = window.location.hash.replace(/^#/, '').split('?')[0] || '/'
+    navigate({ pathname, search: next.toString() }, { replace: true })
+  }, [hydrated, regionId, substationId, locale, budget, growth, win, params, navigate])
 }
 
 function Toast() {

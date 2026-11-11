@@ -253,7 +253,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
     else if (mapCommand.kind === 'region' && mapCommand.id) map.fitBounds(regionFocusBounds(mapCommand.id), { padding: compact ? 20 : { ...PAD, top: 90 }, duration, maxZoom: 10.2 })
     else if (mapCommand.kind === 'substation' && mapCommand.id) {
       const ss = SNAPSHOT.substations.find((s) => s.id === mapCommand.id)!
-      map.flyTo({ center: ss.coordinates, zoom: compact ? 10.2 : 11.2, offset: compact ? [0, 0] : [0, 130], duration: reduce ? 0 : 1800, essential: true })
+      map.flyTo({ center: ss.coordinates, zoom: compact ? 10.2 : 11.2, offset: compact ? [0, 0] : [0, 160], duration: reduce ? 0 : 1800, essential: true })
       if (!compact) {
         const done = () => {
           const pt = map.project(ss.coordinates)
