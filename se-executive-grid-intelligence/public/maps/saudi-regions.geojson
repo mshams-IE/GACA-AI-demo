@@ -1,0 +1,19 @@
+{
+  "type": "FeatureCollection",
+  "attribution": "Simplified reference boundaries for executive dashboard — not survey grade.",
+  "features": [
+    {"type":"Feature","properties":{"id":"riyadh","nameEn":"Riyadh","nameAr":"الرياض"},"geometry":{"type":"Polygon","coordinates":[[[45.8,25.5],[47.8,25.5],[47.8,23.8],[45.8,23.8],[45.8,25.5]]]}},
+    {"type":"Feature","properties":{"id":"makkah","nameEn":"Makkah","nameAr":"مكة"},"geometry":{"type":"Polygon","coordinates":[[[38.5,22.8],[40.5,22.8],[40.5,20.5],[38.5,20.5],[38.5,22.8]]]}},
+    {"type":"Feature","properties":{"id":"eastern","nameEn":"Eastern","nameAr":"الشرقية"},"geometry":{"type":"Polygon","coordinates":[[[48.5,28.0],[51.0,28.0],[51.0,24.5],[48.5,24.5],[48.5,28.0]]]}},
+    {"type":"Feature","properties":{"id":"madinah","nameEn":"Madinah","nameAr":"المدينة"},"geometry":{"type":"Polygon","coordinates":[[[38.2,25.5],[40.5,25.5],[40.5,23.0],[38.2,23.0],[38.2,25.5]]]}},
+    {"type":"Feature","properties":{"id":"qassim","nameEn":"Qassim","nameAr":"القصيم"},"geometry":{"type":"Polygon","coordinates":[[[42.5,27.2],[44.8,27.2],[44.8,25.2],[42.5,25.2],[42.5,27.2]]]}},
+    {"type":"Feature","properties":{"id":"asir","nameEn":"Asir","nameAr":"عسير"},"geometry":{"type":"Polygon","coordinates":[[[41.5,20.5],[44.5,20.5],[44.5,17.5],[41.5,17.5],[41.5,20.5]]]}},
+    {"type":"Feature","properties":{"id":"tabuk","nameEn":"Tabuk","nameAr":"تبوك"},"geometry":{"type":"Polygon","coordinates":[[[35.5,29.5],[38.5,29.5],[38.5,27.0],[35.5,27.0],[35.5,29.5]]]}},
+    {"type":"Feature","properties":{"id":"hail","nameEn":"Hail","nameAr":"حائل"},"geometry":{"type":"Polygon","coordinates":[[[40.0,28.5],[42.5,28.5],[42.5,26.0],[40.0,26.0],[40.0,28.5]]]}},
+    {"type":"Feature","properties":{"id":"northern","nameEn":"Northern Borders","nameAr":"الحدود الشمالية"},"geometry":{"type":"Polygon","coordinates":[[[39.0,31.5],[42.5,31.5],[42.5,29.0],[39.0,29.0],[39.0,31.5]]]}},
+    {"type":"Feature","properties":{"id":"jazan","nameEn":"Jazan","nameAr":"جازان"},"geometry":{"type":"Polygon","coordinates":[[[41.0,18.5],[43.5,18.5],[43.5,16.5],[41.0,16.5],[41.0,18.5]]]}},
+    {"type":"Feature","properties":{"id":"najran","nameEn":"Najran","nameAr":"نجران"},"geometry":{"type":"Polygon","coordinates":[[[43.5,19.5],[46.0,19.5],[46.0,17.0],[43.5,17.0],[43.5,19.5]]]}},
+    {"type":"Feature","properties":{"id":"bahah","nameEn":"Bahah","nameAr":"الباحة"},"geometry":{"type":"Polygon","coordinates":[[[41.0,20.5],[42.5,20.5],[42.5,19.5],[41.0,19.5],[41.0,20.5]]]}},
+    {"type":"Feature","properties":{"id":"jawf","nameEn":"Jawf","nameAr":"الجوف"},"geometry":{"type":"Polygon","coordinates":[[[37.5,31.0],[40.5,31.0],[40.5,28.5],[37.5,28.5],[37.5,31.0]]]}}
+  ]
+}
