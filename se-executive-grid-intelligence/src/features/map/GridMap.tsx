@@ -1,5 +1,9 @@
 import * as maplibregl from 'maplibre-gl'
 import type { FeatureCollection } from 'geojson'
+
+maplibregl.setWorkerUrl(
+  new URL('maplibre-gl/dist/maplibre-gl-csp-worker.js', import.meta.url).href,
+)
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useRef } from 'react'
 import { SNAPSHOT } from '../../data/operationalSnapshot'
@@ -10,8 +14,6 @@ export function GridMap({ height = '100%' }: { height?: string }) {
   const mapRef = useRef<maplibregl.Map | null>(null)
   const regionId = useDashboard((s) => s.regionId)
   const substationId = useDashboard((s) => s.substationId)
-  const selectRegion = useDashboard((s) => s.selectRegion)
-  const selectSubstation = useDashboard((s) => s.selectSubstation)
   const locale = useDashboard((s) => s.locale)
 
   useEffect(() => {
@@ -86,11 +88,11 @@ export function GridMap({ height = '100%' }: { height?: string }) {
 
       map.on('click', 'regions-fill', (e: maplibregl.MapMouseEvent & { features?: maplibregl.MapGeoJSONFeature[] }) => {
         const id = e.features?.[0]?.properties?.id as string
-        if (id) selectRegion(id)
+        if (id) useDashboard.getState().selectRegion(id)
       })
       map.on('click', 'substations', (e: maplibregl.MapMouseEvent & { features?: maplibregl.MapGeoJSONFeature[] }) => {
         const id = e.features?.[0]?.properties?.id as string
-        if (id) selectSubstation(id)
+        if (id) useDashboard.getState().selectSubstation(id)
       })
     })
 
@@ -98,7 +100,8 @@ export function GridMap({ height = '100%' }: { height?: string }) {
       map.remove()
       mapRef.current = null
     }
-  }, [locale, selectRegion, selectSubstation])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- map init once
+  }, [])
 
   useEffect(() => {
     const map = mapRef.current

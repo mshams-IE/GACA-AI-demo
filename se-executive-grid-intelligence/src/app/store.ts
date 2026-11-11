@@ -52,6 +52,11 @@ interface DashboardState {
   setPresenter: (active: boolean, step?: number) => void
 }
 
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = 'ar'
+  document.documentElement.dir = 'rtl'
+}
+
 export const useDashboard = create<DashboardState>((set, get) => ({
   locale: 'ar',
   presentation: false,

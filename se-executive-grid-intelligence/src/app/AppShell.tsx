@@ -1,5 +1,4 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { useEffect } from 'react'
 import { useDashboard } from './store'
 
 export function AppShell() {
@@ -11,10 +10,6 @@ export function AppShell() {
   const toggleDistractionFree = useDashboard((s) => s.toggleDistractionFree)
   const resetKingdom = useDashboard((s) => s.resetKingdom)
   const clockUtc = useDashboard((s) => s.clockUtc)
-
-  useEffect(() => {
-    setLocale('ar')
-  }, [setLocale])
 
   const nav = ({ isActive }: { isActive: boolean }) =>
     `block px-3 py-2 rounded-lg text-sm ${isActive ? 'bg-se-blue text-white' : 'hover:bg-se-pale'}`

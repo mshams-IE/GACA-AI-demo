@@ -25,13 +25,12 @@ export function ExpertPanel() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const locale = useDashboard((s) => s.locale)
-  const scope = useDashboard((s) => ({
-    clockUtc: s.clockUtc,
-    regionId: s.regionId,
-    substationId: s.substationId,
-    incidentId: s.incidentId,
-    budgetSarM: s.budgetSarM,
-  }))
+  const clockUtc = useDashboard((s) => s.clockUtc)
+  const regionId = useDashboard((s) => s.regionId)
+  const substationId = useDashboard((s) => s.substationId)
+  const incidentId = useDashboard((s) => s.incidentId)
+  const budgetSarM = useDashboard((s) => s.budgetSarM)
+  const scope = { clockUtc, regionId, substationId, incidentId, budgetSarM }
   const chat = useDashboard((s) => s.chat)
   const addChat = useDashboard((s) => s.addChat)
   const setAgentRun = useDashboard((s) => s.setAgentRun)
