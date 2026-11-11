@@ -1,0 +1,63 @@
+{
+  "appTitle": "SE Executive Intelligence",
+  "tagline": "Governed data. Trusted answers. Saudi Electricity.",
+  "nav": {
+    "experts": "Digital Experts",
+    "marketplace": "Data Marketplace",
+    "architecture": "Architecture & Governance"
+  },
+  "experts": {
+    "customer-revenue": "Customer & Revenue",
+    "grid-operations": "Grid & Operations",
+    "strategy-growth": "Strategy & Growth",
+    "data-commercial": "Data & Commercial Value"
+  },
+  "actions": {
+    "localeEn": "English",
+    "localeAr": "العربية",
+    "presentationOn": "Presentation mode",
+    "presentationOff": "Standard mode",
+    "verify": "Verify answer",
+    "workflow": "Agent workflow",
+    "downloadBrief": "Download brief",
+    "send": "Send",
+    "requestAccess": "Request access",
+    "approve": "Simulate approval",
+    "reuse": "Reuse in analysis",
+    "simulated": "Simulated demo"
+  },
+  "chat": {
+    "placeholder": "Ask a supported question in English or Arabic…",
+    "suggested": "Suggested questions",
+    "stale": "Stale — scenario inputs changed"
+  },
+  "verify": {
+    "title": "Verification",
+    "products": "Source products",
+    "assumptions": "Assumptions",
+    "calculations": "Calculations",
+    "trace": "Execution trace"
+  },
+  "workflow": {
+    "title": "Agent workflow",
+    "scope": "Scope selection",
+    "policy": "Policy check",
+    "analysis": "Analysis",
+    "evidence": "Evidence assembly"
+  },
+  "marketplace": {
+    "title": "Data Marketplace",
+    "subtitle": "20 governed reusable products",
+    "tier": "Access tier",
+    "schema": "Schema",
+    "lineage": "Lineage",
+    "status": "Status"
+  },
+  "architecture": {
+    "title": "Cloudera & governed enterprise data",
+    "body": "This demo illustrates bringing AI agents to curated lakehouse data products with Ranger-style access, Atlas lineage, and reusable commercial datasets. All integrations are simulated; private and air-gapped deployment are target architecture concepts."
+  },
+  "footer": {
+    "powered": "Concept architecture: governed data platform · Simulated agents & approvals"
+  }
+}
