@@ -210,7 +210,7 @@ export function assessOptions(inputs: PlanInputs): OptionAssessment[] {
     })
 }
 
-function evaluateCombo(inputs: PlanInputs, assessments: OptionAssessment[], chosen: OptionAssessment[], baselineHours: number): PlanOutcome {
+function evaluateCombo(inputs: PlanInputs, chosen: OptionAssessment[], baselineHours: number): PlanOutcome {
   const { incidentId, windowHours, demandGrowthPct: g, clockMs } = inputs
   const state = interruptedState(incidentId, clockMs)
   const plans = new Map<string, FeederPlan>(state.feeders.map((f) => [f, { feederId: f, mva: r1(feederMva(f, g)) }]))
@@ -286,13 +286,13 @@ function better(a: PlanOutcome, b: PlanOutcome) {
 
 function optimise(inputs: PlanInputs, assessments: OptionAssessment[], baselineHours: number, budget: number) {
   const usable = assessments.filter((a) => a.feasible)
-  let best = evaluateCombo(inputs, assessments, [], baselineHours)
+  let best = evaluateCombo(inputs, [], baselineHours)
   const n = usable.length
   for (let mask = 1; mask < 1 << n; mask++) {
     const chosen = usable.filter((_, i) => mask & (1 << i))
     const cost = chosen.reduce((a, c) => a + c.option.costSarM, 0)
     if (cost > budget + 1e-9) continue
-    const out = evaluateCombo(inputs, assessments, chosen, baselineHours)
+    const out = evaluateCombo(inputs, chosen, baselineHours)
     if (better(out, best)) best = out
   }
   return best
@@ -304,7 +304,7 @@ export function evaluatePlan(inputs: PlanInputs): PlanEvaluation {
   const assessments = assessOptions(inputs)
   const state = interruptedState(inputs.incidentId, inputs.clockMs)
   const totalInterrupted = state.groups.reduce((a, g) => a + IDX.group.get(g)!.connections, 0)
-  const baseline = evaluateCombo(inputs, assessments, [], baselineHours)
+  const baseline = evaluateCombo(inputs, [], baselineHours)
   const plan = optimise(inputs, assessments, baselineHours, inputs.budgetSarM)
   const bus = busExposure(inputs.incidentId, inputs.clockMs, inputs.demandGrowthPct, new Map())
 

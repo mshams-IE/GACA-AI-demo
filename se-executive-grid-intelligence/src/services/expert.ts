@@ -395,7 +395,6 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
         intent,
         conclusion,
         points: [
-          ...ev.plan.feeders.filter((f) => f.source !== 'baseline').slice(0, 0),
           ...ev.excluded.slice(0, 4).map((e) => L(`${optTitle(e.optionId).en} — ${e.detail.en}`, `${optTitle(e.optionId).ar} — ${e.detail.ar}`)),
           ...(ev.marginalNote ? [ev.marginalNote] : []),
           L('Transfer figures are indicative and require operational review; they are not a switching plan', 'أرقام النقل استرشادية وتتطلب مراجعة تشغيلية؛ وليست خطة تحويل'),
@@ -498,7 +497,7 @@ function otherOption(ev: PlanEvaluation, previous: ExpertTurnMemory | undefined,
   }
 }
 
-function fallback(req: ExpertRequest, basis: Bilingual, mem: (e?: Partial<ExpertTurnMemory>) => ExpertTurnMemory): ExpertAnswer {
+function fallback(_req: ExpertRequest, basis: Bilingual, mem: (e?: Partial<ExpertTurnMemory>) => ExpertTurnMemory): ExpertAnswer {
   return {
     intent: 'unknown',
     conclusion: L(

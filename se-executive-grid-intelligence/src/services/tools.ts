@@ -381,20 +381,19 @@ export function buildExecutiveBrief(
       L('Approve the recommended measures for operational review', 'اعتماد الإجراءات الموصى بها للمراجعة التشغيلية'),
       L('Confirm owner and due time for each measure', 'تأكيد المسؤول والموعد لكل إجراء'),
     ],
-    risks: validation.data ? [] : [],
+    risks: validation.warnings,
     assumptions: [plan.loadBasis, L('Load-transfer figures are indicative and are not a switching plan', 'أرقام نقل الأحمال استرشادية وليست خطة تحويل')],
     sources: [SNAPSHOT.version, ...plan.plan.optionIds],
     planOptionIds: plan.plan.optionIds,
     costSarM: plan.plan.costSarM,
   }
-  brief.risks = validation.warnings
   return {
     data: brief,
     inputs: [...scopeInputs(scope), { label: L('Run', 'التشغيل'), value: runId }],
     findings: [
       { label: L('Brief', 'الملخص'), value: brief.id },
       { label: L('Sections', 'الأقسام'), value: '6' },
-      { label: L('Recommendation', 'التوصية'), value: validation.passed ? 'included' : 'withheld', tone: validation.passed ? 'positive' : 'critical' },
+      { label: L('Recommendation', 'التوصية'), value: validation.passed ? L('Included', 'مدرجة') : L('Withheld', 'محجوبة'), tone: validation.passed ? 'positive' : 'critical' },
     ],
     evidenceRefs: brief.sources,
   }

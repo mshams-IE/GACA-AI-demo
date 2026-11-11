@@ -227,7 +227,7 @@ export type RunState = 'running' | 'completed' | 'failed' | 'cancelled' | 'stale
 
 export interface KeyValue {
   label: Bilingual
-  value: string
+  value: string | Bilingual
   tone?: 'neutral' | 'warning' | 'critical' | 'positive'
 }
 
