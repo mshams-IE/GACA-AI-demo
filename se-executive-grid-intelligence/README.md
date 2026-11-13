@@ -22,11 +22,50 @@ npm run dev              # http://127.0.0.1:5180
 
 Designed for 1920×1080 at presentation distance. The top bar holds text size (100/112/125%) and full-screen controls. The layout also adapts to laptops and phones. Arabic (RTL) is the default; append `?lang=en` or use the language button. The map is never mirrored.
 
-Deep links: `#/outages?ss=SS-RYD-247`, `#/planning?budget=7`, `#/?region=riyadh`.
+Deep links: `#/outages?ss=SS-RYD-247`, `#/planning?budget=7`, `#/?region=riyadh`, `#/wall`, `#/pack`, `#/architecture`.
+
+## Connecting a language model
+
+Without configuration, the Digital Expert answers with the local engine (`src/services/expert.ts`). To use a model, set these three server-side variables. Any OpenAI-compatible chat completions endpoint works, for example a Cloudera AI Inference endpoint ending in `/v1`:
+
+| Variable | Example |
+| --- | --- |
+| `EXPERT_BASE_URL` | `https://<inference-host>/namespaces/serving-default/endpoints/<name>/v1` |
+| `EXPERT_MODEL` | the served model id |
+| `EXPERT_API_KEY` | the endpoint token |
+
+Put them in Cursor secrets (Cloud Agents > Secrets), in the hosting environment, or in an uncommitted `.env.local` for `npm run dev`. They are read only by `api/expert.ts`, which `vite dev`/`vite preview` mount at `/api/expert`. The key never reaches the browser.
+
+How an answer is produced:
+
+1. The browser sends the question, recent turns and the tool schemas to `/api/expert`. The proxy validates the request, adds a guard prompt and streams the model's reply back.
+2. When the model requests a tool (`get_incident_context`, `calculate_customer_impact`, `evaluate_restoration_options` and the others in `src/services/llmTools.ts`), the browser runs it against the snapshot and returns the result. The matching node lights up in the AI Operations Team graph.
+3. Before the answer is accepted, every figure in the model's text is checked against the tool results. Asset names and identifiers are excluded, and Arabic digits are normalised. If any figure cannot be matched, the local answer is shown instead. The chip under the answer says which happened.
+4. On timeout, error or a missing configuration, the local engine answers. The header shows the model id only while a model is in use.
+
+To try the model path without a real endpoint:
+
+```bash
+node scripts/mock-llm.mjs   # http://127.0.0.1:5199/v1, token "mock-key"
+EXPERT_BASE_URL=http://127.0.0.1:5199/v1 EXPERT_MODEL=mock-llm EXPERT_API_KEY=mock-key npm run dev
+```
+
+The offline single file (`file://`) has no server, so it always uses the local engine.
+
+## Executive features
+
+- **Voice.** The microphone in the expert input listens in Arabic (ar-SA) or English (en-US), and 🔊 reads an answer aloud. Both use the browser's Web Speech API and are hidden when it is unavailable.
+- **3D map.** The 3D button tilts the map. Regions rise by interrupted connections, substations become columns by loading, and feeders show animated flow.
+- **What-if.** On Response Planning, *What if TX-RYD-247-B also trips?* shows its loading and estimated top-oil temperature against alarm and trip settings, plus current against post-trip interruptions. The heat slider and the demand assumption change the result. It is an indicative steady-state calculation, not a protection study and not a likelihood.
+- **Command wall** (`#/wall`, monitor button in the top bar). A full-screen view for a control-room display with KPIs, the map, a ticker and an automatic regional tour. Esc exits.
+- **Executive pack** (`#/pack`, or *Present executive pack* on Executive Briefs). Five 16:9 slides built from the current snapshot. Navigate with the arrow keys; print to save as PDF.
+- **Technology Architecture.** An animated view of the Cloudera data and AI path behind the app. Click a node for its role. Source systems are labelled *Target integration*: this build reads the reference snapshot, not those systems.
+- **Motion.** The wind button in the top bar turns off animations; the system reduced-motion setting is also respected.
+- KPIs count up, show a 6-hour sparkline and the change against one hour earlier. Active incidents show a restoration countdown.
 
 ## Presenter walkthrough
 
-Open the presenter bar with the clapperboard button in the top bar. Use ▶ to autoplay, or step with ‹ › (or the arrow and PageUp/PageDown keys). ↺ resets the session and clock.
+Open the presenter bar with the clapperboard button in the top bar and pick a story: **Riyadh transformer trip** (the full journey below), **Jeddah cable fault** or **Abha dust storm**. Use ▶ to autoplay, or step with ‹ › (or the arrow and PageUp/PageDown keys). ↺ resets the session and clock. The captions button shows the narration in large text, and the speaker button reads it aloud; autoplay waits for the narration to finish. Each step highlights the part of the screen it talks about.
 
 1. **National situation** (12:55 AST). Show the four KPIs; each ⓘ explains its definition. Point out the Riyadh stress notice: demand is 220 MW above forecast and regional capacity is 380 MW lower.
 2. **A transformer trips.** The clock replays through 13:05 AST, when TX-RYD-247-A at North Riyadh 247 trips. Six feeders and 13,032 connections lose supply, including a hospital on one of its two feeders.
@@ -46,14 +85,16 @@ Open the presenter bar with the clapperboard button in the top bar. Use ▶ to a
    - At SAR 7M, the plan also removes that exposure.
    - At SAR 10M, the screen explains that the extra budget buys nothing more.
    - Try +8% demand: the transfers lose headroom.
-8. **Brief and action.** The bilingual brief can be printed or downloaded. "Assign for operational review" records a local action (`ACT-###`).
+8. **What if the second transformer trips?** The what-if opens, then heat and demand rise and TX-RYD-247-B approaches its trip setting.
+9. **Brief and action.** The bilingual brief can be printed or downloaded. "Assign for operational review" records a local action (`ACT-###`).
 
 Optional drill: in the expanded agent view, choose a *failure drill* (for example *Diagnostics · permanent*) and re-run. The failed step blocks the recommendation. Change the budget or the substation after a run and the result is marked stale.
 
 ## What the app does and does not do
 
-- All operational data is a coherent reference snapshot (`src/data/snapshot.ts`, version `OPS-2026.08.12-1430`). There are no SCADA, OMS, GIS, CIS or live AI integrations.
-- The Digital Expert runs locally against that snapshot through the `ExpertProvider` interface (`src/services/expert.ts`). A remote model can be plugged in later through `setExpertProvider`.
+- All operational data is a coherent reference snapshot (`src/data/snapshot.ts`, version `OPS-2026.08.12-1430`). There are no SCADA, OMS, GIS or CIS integrations.
+- The Digital Expert runs locally against that snapshot, or through a configured language model whose figures must match the snapshot tools (see *Connecting a language model*). Neither has access to live systems.
+- The Technology Architecture tab shows the target Cloudera design. Only the snapshot, the tools, the agent orchestration and the optional model call run in this build.
 - Substation, feeder, transformer and incident identifiers are illustrative. They are not a verified inventory of Saudi Electricity assets.
 - "Assign for operational review" only stores a record in the browser (localStorage). It does not authorise or trigger breaker operations, switching, crew dispatch or customer communications.
 - Load-transfer figures are indicative headroom calculations, not switching plans. MVA ratings are converted to MW only with the stated 0.95 power factor.
@@ -80,8 +121,10 @@ src/data         snapshot + ADM1 GeoJSON
 src/domain       types, time (Asia/Riyadh), network/thermal model, analytics, planner
 src/services     typed tools, agent orchestrator, Digital Expert
 src/app          store, controllers, shell, i18n
-src/features     map, agents, expert, substation, planning, briefs, presenter
-src/pages        Overview, Outages & Substations, Response Planning, Executive Briefs
+src/features     map, agents, expert, voice, substation, planning (what-if), briefs, presenter
+src/pages        Overview, Outages & Substations, Response Planning, Executive Briefs,
+                 Technology Architecture, Command Wall, Executive Pack
+api              server-side model proxy (/api/expert)
 e2e              Playwright journeys
 scripts          screenshot and offline-check helpers
 ```

@@ -1,0 +1,11 @@
+import { chromium } from '@playwright/test'
+const b = await chromium.launch({ args: ['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist'] })
+const p = await b.newPage({ viewport: { width: 1920, height: 1080 } })
+const errs = []; p.on('pageerror', e => errs.push(e.message))
+await p.goto('file://' + process.cwd() + '/dist-offline/index.html#/?lang=ar')
+await p.waitForTimeout(3000)
+await p.getByTestId('expert-input').fill('ما الذي يجب أن يقلقني الآن؟')
+await p.keyboard.press('Enter'); await p.waitForTimeout(3000)
+await p.screenshot({ path: '/tmp/shots/off-ar.png' })
+console.log(await p.getByTestId('expert-model').count(), errs)
+await b.close()
