@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('command wall shows national KPIs, ticker and exits back to the overview', async ({ page }) => {
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await page.getByTestId('wall-toggle').click()
   await expect(page.getByTestId('command-wall')).toBeVisible()
   await expect(page.getByTestId('wall-kpi')).toHaveCount(4)
@@ -28,7 +28,7 @@ test('executive pack walks five slides with the keyboard', async ({ page }) => {
 })
 
 test('reduce-motion toggle persists on the document', async ({ page }) => {
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await page.getByTestId('motion-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true')
 })
@@ -42,7 +42,7 @@ test('expert prompts follow the current page', async ({ page }) => {
 })
 
 test('presenter story picker runs the Jeddah story with spotlight and captions', async ({ page }) => {
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await page.getByTestId('presenter-toggle').click()
   await page.getByTestId('story-jeddah').click()
   await page.getByTestId('presenter-captions').click()

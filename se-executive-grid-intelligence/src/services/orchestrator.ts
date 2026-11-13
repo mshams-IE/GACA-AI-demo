@@ -55,6 +55,16 @@ export const CRITICAL_PATH_SECONDS = (() => {
   return Math.max(...STEP_ORDER.map(finish))
 })()
 
+/** Expected duration of a run in pace units, for its own steps and pacing. */
+export function runEstimateSeconds(run: Pick<AgentRun, 'steps' | 'quick'>) {
+  const memo = new Map<AgentStepId, number>()
+  const finish = (st: AgentRun['steps'][number]): number => {
+    if (!memo.has(st.id)) memo.set(st.id, STEP_SECONDS[st.id] + Math.max(0, ...st.dependsOn.map((d) => finish(run.steps.find((x) => x.id === d)!))))
+    return memo.get(st.id)!
+  }
+  return Math.max(0, ...run.steps.map(finish)) * (run.quick ? QUICK_FACTOR : 1)
+}
+
 const A = (en: string, ar: string): Bilingual => ({ en, ar })
 export const STEP_ACTIVITIES: Record<AgentStepId, Bilingual[]> = {
   orchestrator: [A('Reading the incident record and scope', 'قراءة سجل الحادثة والنطاق'), A('Locating the substation in the snapshot', 'تحديد المحطة في اللقطة'), A('Dispatching three specialists', 'توزيع المهام على ثلاثة مختصين')],
@@ -76,7 +86,13 @@ export interface RunOptions {
   paceMs: number
   failure?: FailureInjection
   now?: () => number
+  /** Run only these specialists; dependencies outside the set are dropped. */
+  steps?: AgentStepId[]
+  /** Shorter pacing for a focused question. */
+  quick?: boolean
 }
+
+export const QUICK_FACTOR = 0.4
 
 export interface RunSink {
   get(runId: string): AgentRun | undefined
@@ -119,8 +135,9 @@ export class AgentRunner {
     this.sink = sink
     this.opts = opts
     this.now = opts.now ?? Date.now
-    const steps: StepRun[] = STEP_ORDER.map((id) => ({ id, state: 'queued', dependsOn: STEP_DEPS[id], attempts: 0, toolCalls: [], assumptions: [] }))
-    const run: AgentRun = { id: runId, question, scope, state: 'running', startedAtMs: this.now(), steps, events: [], outputs: {} }
+    const only = opts.steps ? STEP_ORDER.filter((id) => id === 'orchestrator' || opts.steps!.includes(id)) : STEP_ORDER
+    const steps: StepRun[] = only.map((id) => ({ id, state: 'queued', dependsOn: nearestDeps(id, only), attempts: 0, toolCalls: [], assumptions: [] }))
+    const run: AgentRun = { id: runId, question, scope, state: 'running', startedAtMs: this.now(), steps, events: [], outputs: {}, quick: opts.quick || undefined }
     sink.put(run)
     this.emit({ type: 'run.started', message: L(`Investigation started for ${scope.incidentId}`, `بدء التحقيق في ${scope.incidentId}`) })
   }
@@ -186,9 +203,21 @@ export class AgentRunner {
       case 'planning':
         return () => evaluateRestorationOptions(scope)
       case 'validation':
-        return () => validateRecommendation(scope, out.planning, out.diagnostics)
+        return () => validateRecommendation(scope, out.planning ?? evaluateRestorationOptions(scope).data, out.diagnostics ?? assessSubstationCondition(scope).data)
       case 'briefing':
-        return () => buildExecutiveBrief(scope, out.context, out.customer, out.diagnostics, out.planning, out.validation, this.runId)
+        return () => {
+          const planning = out.planning ?? evaluateRestorationOptions(scope).data
+          const diagnostics = out.diagnostics ?? assessSubstationCondition(scope).data
+          return buildExecutiveBrief(
+            scope,
+            out.context ?? getIncidentContext(scope).data,
+            out.customer ?? calculateCustomerImpact(scope).data,
+            diagnostics,
+            planning,
+            out.validation ?? validateRecommendation(scope, planning, diagnostics).data,
+            this.runId,
+          )
+        }
     }
   }
 
@@ -201,7 +230,7 @@ export class AgentRunner {
     for (let attempt = 1; attempt <= 2; attempt++) {
       const callStart = this.now()
       this.setStep(id, { attempts: attempt })
-      const delay = this.opts.paceMs * STEP_SECONDS[id]
+      const delay = this.opts.paceMs * STEP_SECONDS[id] * (this.opts.quick ? QUICK_FACTOR : 1)
       let result: ToolResult<unknown> | undefined
       let error: Bilingual | undefined
       try {
@@ -296,10 +325,10 @@ export class AgentRunner {
         this.emit({ type: 'recommendation.withheld', stepId: id, message: L('Recommendation withheld: validation failed', 'حُجبت التوصية: فشل التحقق') })
       }
     }
-    const ready = STEP_ORDER.filter((s) => {
-      const st = this.step(s)
-      return st.state === 'queued' && STEP_DEPS[s].includes(id) && STEP_DEPS[s].every((d) => this.step(d).state === 'completed')
-    })
+    const steps = this.run()!.steps
+    const ready = steps
+      .filter((st) => st.state === 'queued' && st.dependsOn.includes(id) && st.dependsOn.every((d) => this.step(d).state === 'completed'))
+      .map((st) => st.id)
     if (ready.length === 0) {
       this.maybeFinish()
       return
@@ -330,6 +359,16 @@ export function markStale(run: AgentRun, reason: Bilingual, now = Date.now()): A
     steps: run.steps.map((s) => (s.state === 'completed' || s.state === 'failed' ? { ...s, state: 'stale' as const, note: reason } : s.state === 'running' || s.state === 'queued' ? { ...s, state: 'stale' as const, note: reason } : s)),
     events: [...run.events, { type: 'run.stale', atMs: now, message: reason }],
   }
+}
+
+/** Closest ancestors of `id` that are part of the run, so a subset keeps a valid order. */
+function nearestDeps(id: AgentStepId, only: AgentStepId[]): AgentStepId[] {
+  const out = new Set<AgentStepId>()
+  const visit = (x: AgentStepId) => {
+    for (const d of STEP_DEPS[x]) only.includes(d) ? out.add(d) : visit(d)
+  }
+  visit(id)
+  return [...out]
 }
 
 export function descendants(id: AgentStepId): AgentStepId[] {

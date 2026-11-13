@@ -3,7 +3,7 @@ import { Bot, Maximize2, Play, Square, Timer, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { SNAPSHOT } from '../../data/snapshot'
 import type { AgentRun, AgentStepId, StepRun } from '../../domain/types'
-import { CRITICAL_PATH_SECONDS, STEP_DEPS, STEP_ORDER, STEP_TOOL, stepLabel } from '../../services/orchestrator'
+import { runEstimateSeconds, STEP_DEPS, STEP_ORDER, STEP_TOOL, stepLabel } from '../../services/orchestrator'
 import { cancelInvestigation, go, startInvestigation } from '../../app/controllers'
 import { useT } from '../../app/i18n'
 import { activeRun, useApp } from '../../app/store'
@@ -235,14 +235,14 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-function RunProgress({ run }: { run?: AgentRun }) {
+export function RunProgress({ run }: { run?: AgentRun }) {
   const { locale } = useT()
   const paceMs = useApp((s) => s.paceMs)
   const running = run?.state === 'running'
   const now = useTicker(running)
   if (!run) return null
   const elapsed = Math.max(0, (running ? now : (run.finishedAtMs ?? now)) - run.startedAtMs)
-  const estimate = CRITICAL_PATH_SECONDS * paceMs
+  const estimate = runEstimateSeconds(run) * paceMs
   const pct = run.state === 'completed' ? 100 : Math.min(97, estimate ? (elapsed / estimate) * 100 : 0)
   const active = run.steps.filter((s) => s.state === 'running').map((s) => s.id)
   const phase = running ? PHASE.find((ph) => ph.steps.some((x) => active.includes(x)))?.label : undefined
@@ -415,7 +415,7 @@ export function AgentDock({ fill, embedded }: { fill?: boolean; embedded?: boole
 
 export function AgentExpanded() {
   const { t, p, locale } = useT()
-  const run = useApp(activeRun)
+  const run = useApp((s) => (s.viewRunId ? s.runs[s.viewRunId] : undefined) ?? activeRun(s))
   const selected = useApp((s) => s.selectedStep)
   const setExpanded = useApp((s) => s.setAgentExpanded)
   const failure = useApp((s) => s.failure)

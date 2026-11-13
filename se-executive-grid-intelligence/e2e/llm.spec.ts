@@ -15,7 +15,7 @@ async function mockModel(page: Page, answer: string) {
 
 test('model-backed expert answers with tool calls and a verified figure', async ({ page }) => {
   await mockModel(page, 'North Riyadh 247 has 13,032 interrupted connections.')
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await expect(page.getByTestId('expert-model')).toContainText('test-model')
   await page.getByTestId('expert-input').fill('How many customers are affected?')
   await page.keyboard.press('Enter')
@@ -27,7 +27,7 @@ test('model-backed expert answers with tool calls and a verified figure', async 
 
 test('an invented figure is rejected and the prepared answer is shown', async ({ page }) => {
   await mockModel(page, 'About 987,654 customers are out.')
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await expect(page.getByTestId('expert-model')).toBeVisible()
   await page.getByTestId('expert-input').fill('How many customers are affected?')
   await page.keyboard.press('Enter')
@@ -38,7 +38,7 @@ test('an invented figure is rejected and the prepared answer is shown', async ({
 })
 
 test('without a configured endpoint the local engine answers', async ({ page }) => {
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await page.getByTestId('expert-input').fill('How many customers are affected?')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('expert-answer').last()).toContainText('13,032')
@@ -46,7 +46,7 @@ test('without a configured endpoint the local engine answers', async ({ page }) 
 })
 
 test('3D view tilts the map and explains column height', async ({ page }) => {
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   const toggle = page.getByTestId('map-3d-toggle').first()
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')

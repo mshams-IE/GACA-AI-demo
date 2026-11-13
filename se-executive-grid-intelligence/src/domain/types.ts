@@ -298,6 +298,8 @@ export interface Recommendation {
 
 export interface AgentRun {
   id: string
+  /** Focused run for a single question, at shorter pacing. */
+  quick?: boolean
   question: string
   scope: RunScope
   state: RunState

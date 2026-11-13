@@ -19,6 +19,7 @@ export type Intent =
   | 'budget_change'
   | 'demand_scenario'
   | 'brief'
+  | 'recommend'
   | 'architecture'
   | 'other_option'
   | 'why'
@@ -52,6 +53,7 @@ export type ExpertAction =
   | { kind: 'focus_region'; regionId: string; label: Bilingual }
   | { kind: 'open_architecture'; trace?: 'incident'; label: Bilingual }
   | { kind: 'simulate_second_trip'; label: Bilingual }
+  | { kind: 'handoff'; expertId: string; question: string; label: Bilingual }
 
 export interface ExpertAnswer {
   intent: Intent
@@ -123,6 +125,7 @@ export function classify(question: string, previous?: ExpertTurnMemory): Intent 
   if (has(q, ['other option', 'alternative', 'the other', 'الخيار الاخر', 'البديل', 'الخيار الثاني'])) return 'other_option'
   if (has(q, ['architecture', 'how does this work', 'how does it work', 'how it works', 'technology behind', 'which platform', 'cloudera', 'البنيه', 'كيف يعمل', 'المنصه', 'التقنيه خلف', 'التقنيه وراء'])) return 'architecture'
   if (has(q, ['brief', 'summary', 'ملخص', 'احاطه', 'موجز'])) return 'brief'
+  if (has(q, ['what should we do', 'what do we do', 'what do you recommend', 'your recommendation', 'recommend', 'investigate', 'ماذا يجب ان نفعل', 'ماذا نفعل', 'ما توصيتك', 'بماذا توصي', 'توصيه', 'حقق في', 'تحقيق في'])) return 'recommend'
   if (has(q, ['demand rise', 'demand increase', 'demand grows', 'if demand', '% demand', 'ارتفع الطلب', 'زاد الطلب', 'زياده الطلب', 'نمو الطلب']) || (parsePercent(question) !== undefined && has(q, ['demand', 'الطلب']))) return 'demand_scenario'
   if (has(q, ['what changes', 'with sar', 'more budget', 'extra budget', '10 million', '7 million', 'ما الذي يتغير', 'ميزانيه اكبر', 'ماذا يتغير', 'ميزانيه اضافيه']) && parseBudget(question) !== undefined && !has(q, ['compare', 'قارن'])) return 'budget_change'
   if (has(q, ['compare', 'options', 'option', 'within sar', 'قارن', 'خيارات', 'الخيارات', 'بدائل'])) return 'compare_options'
@@ -440,6 +443,44 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
         points: ok ? [run!.outputs.brief!.situation, run!.outputs.brief!.impact] : [],
         metrics: [],
         actions: ok ? [{ kind: 'open_brief', label: L('Open executive brief', 'فتح الملخص التنفيذي') }] : [{ kind: 'run_investigation', label: L('Run investigation', 'تشغيل التحقيق') }],
+        basis,
+        memory: mem(),
+      }
+    }
+
+    case 'recommend': {
+      const run = req.latestRun
+      if (run && run.state === 'completed' && run.recommendation) {
+        const rec = run.recommendation
+        return {
+          intent,
+          conclusion: L(`My team has validated a recommendation: ${rec.headline.en}.`, `تحقق فريقي من توصية: ${rec.headline.ar}.`),
+          points: [rec.narrative, ...rec.unresolved.slice(0, 2), ...rec.alternatives.slice(0, 1)],
+          metrics: [],
+          actions: [
+            { kind: 'open_planning', label: L('Open response planning', 'فتح تخطيط الاستجابة') },
+            ...(run.outputs.brief ? [{ kind: 'open_brief' as const, label: L('Open executive brief', 'فتح الملخص التنفيذي') }] : []),
+          ],
+          basis,
+          memory: mem({ optionIds: rec.planOptionIds }),
+        }
+      }
+      if (run && run.state === 'failed')
+        return {
+          intent,
+          conclusion: L('I am withholding a recommendation: my team could not complete the evidence it needs.', 'أحجب التوصية: لم يتمكن فريقي من استكمال الأدلة المطلوبة.'),
+          points: run.events.filter((e) => e.type === 'step.failed').map((e) => e.message),
+          metrics: [],
+          actions: [{ kind: 'run_investigation', label: L('Run again', 'إعادة التشغيل') }],
+          basis,
+          memory: mem(),
+        }
+      return {
+        intent,
+        conclusion: L('I will bring in the full operations team to build and validate a recommendation for the current scope.', 'سأستدعي فريق العمليات كاملاً لبناء توصية والتحقق منها للنطاق الحالي.'),
+        points: [],
+        metrics: [],
+        actions: [{ kind: 'run_investigation', label: L('Run investigation', 'تشغيل التحقيق') }],
         basis,
         memory: mem(),
       }

@@ -4,6 +4,7 @@ import { useApp } from './store'
 const D = {
   appTitle: { en: 'Executive Grid Intelligence', ar: 'الذكاء التنفيذي للشبكة' },
   expertName: { en: 'Grid & Operations Digital Expert', ar: 'الخبير الرقمي للشبكة والعمليات' },
+  navExperts: { en: 'Digital Experts', ar: 'الخبراء الرقميون' },
   navOverview: { en: 'Executive Overview', ar: 'النظرة التنفيذية' },
   navOutages: { en: 'Outages & Substations', ar: 'الانقطاعات والمحطات' },
   navPlanning: { en: 'Response Planning', ar: 'تخطيط الاستجابة' },

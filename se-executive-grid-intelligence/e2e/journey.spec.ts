@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 test.use({ viewport: { width: 1920, height: 1080 } })
 
-async function openApp(page: Page, hash = '/', lang?: 'en') {
+async function openApp(page: Page, hash = '/overview', lang?: 'en') {
   await page.addInitScript(() => localStorage.clear())
   const q = `${hash.includes('?') ? '&' : '?'}pace=0.25${lang ? `&lang=${lang}` : ''}`
   await page.goto(`/#${hash}${q}`)
@@ -27,7 +27,7 @@ test('overview opens in Arabic, right-to-left, with consistent national KPIs', a
 })
 
 test('map drills from Kingdom to region to substation and back', async ({ page }) => {
-  await openApp(page, '/', 'en')
+  await openApp(page, '/overview', 'en')
   await expect(page.getByTestId('grid-map')).toBeVisible()
   await page.getByTestId('region-bubble-riyadh').click()
   await expect(page.getByTestId('back-to-kingdom')).toBeVisible()
@@ -127,7 +127,7 @@ test('brief is generated and an action is recorded for operational review', asyn
 })
 
 test('presenter walks the story with next, previous and reset', async ({ page }) => {
-  await openApp(page, '/', 'en')
+  await openApp(page, '/overview', 'en')
   await page.getByTestId('presenter-toggle').click()
   await expect(page.getByTestId('presenter-bar')).toBeVisible()
   await page.getByTestId('presenter-next').click()
@@ -146,7 +146,7 @@ test('presenter walks the story with next, previous and reset', async ({ page })
 
 test('mobile layout keeps the expert reachable', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await expect(page.getByTestId('kpi-row')).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
@@ -158,7 +158,7 @@ test('mobile layout keeps the expert reachable', async ({ browser }) => {
 })
 
 test('overview puts the map full width with the team, insights and expert underneath', async ({ page }) => {
-  await openApp(page, '/', 'en')
+  await openApp(page, '/overview', 'en')
   const map = await page.getByTestId('overview-map').boundingBox()
   const main = await page.locator('#main').boundingBox()
   expect(map!.width).toBeGreaterThan(main!.width - 80)
@@ -170,7 +170,7 @@ test('overview puts the map full width with the team, insights and expert undern
 })
 
 test('robot specialists show working, parallel and done states with elapsed time', async ({ page }) => {
-  await openApp(page, '/', 'en')
+  await openApp(page, '/overview', 'en')
   await page.getByTestId('run-investigation').click()
   await expect(page.getByTestId('run-phase')).toHaveText('Gathering context')
   await expect(page.getByTestId('robot-orchestrator')).toHaveAttribute('data-state', 'running')
@@ -188,7 +188,7 @@ test('robot specialists show working, parallel and done states with elapsed time
 })
 
 test('clicking a substation opens the investigation window, then the report', async ({ page }) => {
-  await openApp(page, '/?ss=SS-RYD-247', 'en')
+  await openApp(page, '/overview?ss=SS-RYD-247', 'en')
   await page.getByTestId('ss-marker-SS-RYD-247').click()
   const win = page.getByTestId('report-window')
   await expect(win).toHaveAttribute('data-phase', 'working')
@@ -205,7 +205,7 @@ test('clicking a substation opens the investigation window, then the report', as
 })
 
 test('the investigation window can skip ahead and run the full investigation', async ({ page }) => {
-  await openApp(page, '/?ss=SS-RYD-247', 'en')
+  await openApp(page, '/overview?ss=SS-RYD-247', 'en')
   await page.getByTestId('ss-marker-SS-RYD-247').click()
   await page.getByTestId('report-skip').click()
   await expect(page.getByTestId('report-window')).toHaveAttribute('data-phase', 'report')

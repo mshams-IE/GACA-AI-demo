@@ -27,7 +27,7 @@ test('dictated Arabic question is transcribed and answered', async ({ page }) =>
     w.webkitSpeechRecognition = FakeRecognition
     w.SpeechRecognition = FakeRecognition
   })
-  await page.goto('/#/?lang=ar')
+  await page.goto('/#/overview?pace=0.25&lang=ar')
   await page.getByTestId('expert-mic').click()
   await expect(page.getByTestId('user-turn').last()).toHaveText('كم عدد العملاء المتأثرين؟')
   expect(await page.evaluate(() => (window as unknown as { __recLang: string }).__recLang)).toBe('ar-SA')
@@ -42,7 +42,7 @@ test('microphone is hidden when speech recognition is unavailable', async ({ pag
     delete w.webkitSpeechRecognition
     delete w.SpeechRecognition
   })
-  await page.goto('/#/?lang=en')
+  await page.goto('/#/overview?pace=0.25&lang=en')
   await expect(page.getByTestId('expert-input')).toBeVisible()
   await expect(page.getByTestId('expert-mic')).toHaveCount(0)
 })

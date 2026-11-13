@@ -28,6 +28,12 @@ export interface ChatTurn {
   stream?: { text: string; tools: string[] }
   scope: TurnScope
   runId?: string
+  /** Expert persona that produced this turn. */
+  expertId?: string
+  /** Specialists the expert called for this answer; `runId` points at their run when the team ran locally. */
+  team?: { steps: AgentStepId[]; runId?: string; full?: boolean }
+  /** The team is still working and the answer has not been written yet. */
+  pending?: boolean
 }
 
 export type MapCommand = { kind: 'kingdom' | 'region' | 'substation'; id?: string; nonce: number }
@@ -56,6 +62,8 @@ interface AppState {
   briefs: BriefDraft[]
   scale: number
   agentExpanded: boolean
+  /** Run shown in the expanded team view instead of the active investigation. */
+  viewRunId?: string
   /** Substation whose investigation window is open. */
   reportSubstationId?: string
   selectedStep?: AgentStepId
@@ -69,6 +77,8 @@ interface AppState {
   expertMode: { kind: 'local' | 'model'; model?: string }
   whatIf: { secondTrip: boolean; ambientDeltaC: number }
   liveSteps: AgentStepId[]
+  expertId: string
+  contextOpen: boolean
 
   setLocale: (l: Locale) => void
   setClock: (ms: number) => void
@@ -106,6 +116,9 @@ interface AppState {
   setExpertMode: (m: AppState['expertMode']) => void
   setLiveStep: (step: AgentStepId, on: boolean) => void
   setWhatIf: (patch: Partial<AppState['whatIf']>) => void
+  setExpertId: (id: string) => void
+  showTeam: (runId?: string) => void
+  setContextOpen: (open: boolean) => void
 }
 
 const LS_KEY = 'se-grid-intel:v2'
@@ -177,6 +190,8 @@ export const useApp = create<AppState>((set) => ({
   expertMode: { kind: 'local' },
   whatIf: { secondTrip: false, ambientDeltaC: 0 },
   liveSteps: [],
+  expertId: 'grid',
+  contextOpen: true,
   ...initial(),
 
   setLocale: (locale) => set({ locale }),
@@ -229,7 +244,8 @@ export const useApp = create<AppState>((set) => ({
   updateAction: (id, patch) => set((s) => ({ actions: s.actions.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
   saveBrief: (b) => set((s) => ({ briefs: [b, ...s.briefs.filter((x) => x.id !== b.id)].slice(0, 12) })),
   setScale: (scale) => set({ scale }),
-  setAgentExpanded: (agentExpanded) => set({ agentExpanded }),
+  setAgentExpanded: (agentExpanded) => set({ agentExpanded, viewRunId: undefined }),
+  showTeam: (viewRunId) => set({ agentExpanded: true, viewRunId }),
   openReport: (reportSubstationId) => set({ reportSubstationId }),
   selectStep: (selectedStep) => set({ selectedStep }),
   setPresenterOpen: (presenterOpen) => set({ presenterOpen }),
@@ -242,6 +258,8 @@ export const useApp = create<AppState>((set) => ({
   updateChat: (id, patch) => set((s) => ({ chat: s.chat.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
   setExpertMode: (expertMode) => set({ expertMode }),
   setWhatIf: (patch) => set((s) => ({ whatIf: { ...s.whatIf, ...patch } })),
+  setExpertId: (expertId) => set({ expertId }),
+  setContextOpen: (contextOpen) => set({ contextOpen }),
   setLiveStep: (step, on) => set((s) => ({ liveSteps: on ? [...new Set([...s.liveSteps, step])] : s.liveSteps.filter((x) => x !== step) })),
 }))
 

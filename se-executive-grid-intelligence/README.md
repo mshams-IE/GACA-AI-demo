@@ -1,6 +1,6 @@
 # SE Executive Grid Intelligence
 
-An executive decision workspace for outages, substations, customer impact and restoration planning. It is built around one persistent **Grid & Operations Digital Expert / الخبير الرقمي للشبكة والعمليات**, supported by an AI Operations Team that investigates in the open.
+An executive decision workspace for outages, substations, customer impact and restoration planning. It opens on a gallery of **Digital Experts / الخبراء الرقميون**. Each expert leads a team of AI specialists and calls the ones a question needs, in the open, before answering.
 
 This app is separate from the multi-domain app in the parent [`/agent`](../) folder and does not replace or deploy over that publication.
 
@@ -22,7 +22,17 @@ npm run dev              # http://127.0.0.1:5180
 
 Designed for 1920×1080 at presentation distance. The top bar holds text size (100/112/125%) and full-screen controls. The layout also adapts to laptops and phones. Arabic (RTL) is the default; append `?lang=en` or use the language button. The map is never mirrored.
 
-Deep links: `#/outages?ss=SS-RYD-247`, `#/planning?budget=7`, `#/?region=riyadh`, `#/wall`, `#/pack`, `#/architecture`.
+Deep links: `#/` (Digital Experts), `#/experts/grid` (introduction), `#/experts/grid/chat` (chat workspace; also `asset`, `customer`, `planning`), `#/overview?region=riyadh`, `#/outages?ss=SS-RYD-247`, `#/planning?budget=7`, `#/wall`, `#/pack`, `#/architecture`.
+
+## Digital Experts
+
+- **Home** (`#/`). Search, filter by Operations, Assets, Customers or Planning, and pick an expert. Four experts can be opened. Field Operations and Demand Forecasting are listed as *Available on request* and cannot be opened.
+- **Introduction** (`#/experts/:id`). The expert's portrait, what it covers and its team of specialists. *Continue* opens the chat.
+- **Chat workspace** (`#/experts/:id/chat`). A wide conversation with a large composer, voice input and *Listen*. Each answer starts with a plan line ("Calling Asset Diagnostics…") and a strip showing the specialists at work. The strip collapses into a summary when they finish, and *Show team* opens their full graph. Answers carry inline cards where useful: a mini map, telemetry charts, a plan summary, the executive brief and *Open substation report*. *Context* shows or hides the right panel with KPIs, a mini map, priority insights and the current scope.
+- **One expert, one team.** `planTeam` (`src/services/team.ts`) maps each question type to the specialists it needs and keeps only those on the expert's team. A cause question calls the Orchestrator and Asset Diagnostics. *What should we do?* (or *ماذا نفعل؟*) and *Prepare my executive brief* run the full team and answer from the validated recommendation. Focused questions run a shorter pass. With a language model connected, the model's own tool calls light up the matching specialists. *Run investigation* on the AI Operations Team remains as a shortcut.
+- **Scope.** The Asset Health, Customer Impact and Restoration Planning experts answer within their field. Anything else is handed to the Grid Operations Expert with one click, carrying the question across.
+- **One conversation.** On the other pages the side panel shows the same conversation with the selected expert, and *Open chat* returns to the workspace.
+- **Portraits.** The six expert portraits (`src/assets/experts/`) are AI-generated for this build and do not depict any real person.
 
 ## Connecting a language model
 
@@ -55,7 +65,7 @@ The offline single file (`file://`) has no server, so it always uses the local e
 ## Executive features
 
 - **Voice.** The microphone in the expert input listens in Arabic (ar-SA) or English (en-US), and 🔊 reads an answer aloud. Both use the browser's Web Speech API and are hidden when it is unavailable.
-- **Map-first Overview.** The map spans the dashboard. The AI Operations Team, Priority Insights and the Digital Expert sit in a row underneath; other pages keep them in the side panel.
+- **Map-first Overview** (`#/overview`). The map spans the dashboard. The AI Operations Team, Priority Insights and the Digital Expert sit in a row underneath; other pages keep them in the side panel.
 - **Robot specialists.** Each of the seven agents has its own robot. A robot dims while queued, animates while working with a live activity line ("Comparing top-oil with alarm and trip settings"), and shows a badge when done, failed or blocked.
 - **Paced investigations.** A full run takes about 19 seconds: context gathering, three specialists in parallel, response planning, validation and the executive brief. The team header shows the current phase, a progress bar and elapsed time. Append `?pace=0.25` to the URL for a run four times faster (used by the browser tests).
 - **Substation investigation window.** Clicking a substation on any map opens a window where five specialists work on that substation for about 6 seconds, then a report: executive findings, transformer temperatures and loading trends, feeder connectivity, customer impact, events, response options and supporting evidence. *Skip to report* jumps ahead, *Run full investigation* starts the seven-agent run, and Esc closes it. Every figure comes from `src/domain/substationReport.ts`, built on the same functions as the rest of the app. The pacing is presentational; the data calls are not.
@@ -114,6 +124,7 @@ Optional drill: in the expanded agent view, choose a *failure drill* (for exampl
 | Typeface | IBM Plex Sans Arabic via `@fontsource` (SIL OFL), bundled locally |
 | Map renderer | MapLibre GL JS (BSD-3). An SVG renderer from the same boundaries is used when WebGL is unavailable. |
 | Agent graph | React Flow (`@xyflow/react`, MIT) |
+| Expert portraits (`src/assets/experts/`) | AI-generated for this build. They do not depict any real person. |
 | Palette | `#0066CC`, `#001F5E`, `#1FBC8E`, `#E6F2FF`, `#F5F6F9`, `#E6E9EF`. Amber and red are reserved for severity. |
 
 "Powered by Cloudera" appears once, in the navigation rail. The app makes no endorsement or compliance claims on behalf of Saudi Electricity.
@@ -123,10 +134,11 @@ Optional drill: in the expanded agent view, choose a *failure drill* (for exampl
 ```
 src/data         snapshot + ADM1 GeoJSON
 src/domain       types, time (Asia/Riyadh), network/thermal model, analytics, planner
-src/services     typed tools, agent orchestrator, Digital Expert
+src/services     typed tools, agent orchestrator, team planner, Digital Expert
 src/app          store, controllers, shell, i18n
 src/features     map, agents, expert, voice, substation, planning (what-if), briefs, presenter
-src/pages        Overview, Outages & Substations, Response Planning, Executive Briefs,
+src/pages        Digital Experts, Expert introduction, Expert workspace, Overview,
+                 Outages & Substations, Response Planning, Executive Briefs,
                  Technology Architecture, Command Wall, Executive Pack
 api              server-side model proxy (/api/expert)
 e2e              Playwright journeys

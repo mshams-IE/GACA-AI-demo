@@ -88,7 +88,7 @@ export function CommandWall() {
   const ar = locale === 'ar'
   const exit = () => {
     useApp.getState().backToKingdom()
-    navigate({ pathname: '/', search: window.location.hash.split('?')[1] ?? '' })
+    navigate({ pathname: '/overview', search: window.location.hash.split('?')[1] ?? '' })
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !useApp.getState().reportSubstationId && exit()

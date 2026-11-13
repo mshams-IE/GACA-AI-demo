@@ -14,7 +14,7 @@ await page.route('**/*', (route) => {
 })
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-await page.goto(`file://${file}`)
+await page.goto(`file://${file}#/overview`)
 await page.waitForSelector('[data-testid=kpi-row]')
 await page.waitForTimeout(3000)
 const renderer = await page.evaluate(() => (document.querySelector('[data-testid=grid-map]')?.querySelector('canvas') ? 'maplibre' : 'svg'))

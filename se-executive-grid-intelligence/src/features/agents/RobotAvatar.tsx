@@ -127,7 +127,8 @@ function Badge({ state }: { state: StepState }) {
   return null
 }
 
-export function RobotAvatar({ id, state, size = 48 }: { id: AgentStepId; state: StepState; size?: number }) {
+/** `ready` shows a specialist on the roster, before any run. */
+export function RobotAvatar({ id, state, size = 48 }: { id: AgentStepId; state: StepState | 'ready'; size?: number }) {
   const look = LOOK[id]
   const working = state === 'running'
   return (
@@ -154,7 +155,7 @@ export function RobotAvatar({ id, state, size = 48 }: { id: AgentStepId; state: 
           <rect x="17" y="42" width="30" height="18" rx="7" fill="#fff" stroke={look.body} strokeWidth="2.5" />
           <Emblem id={id} color={look.body} />
         </g>
-        <Badge state={state} />
+        {state !== 'ready' && <Badge state={state} />}
       </svg>
     </span>
   )

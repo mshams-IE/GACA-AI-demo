@@ -1,4 +1,4 @@
-import { ClipboardList, FileText, LayoutDashboard, Layers, MessageSquare, Network, Zap } from 'lucide-react'
+import { ClipboardList, FileText, LayoutDashboard, Layers, MessageSquare, Network, Sparkles, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { SNAPSHOT } from '../data/snapshot'
@@ -13,7 +13,8 @@ import { useApp } from './store'
 import { TopBar } from './TopBar'
 
 const NAV: { to: string; key: DictKey; icon: typeof LayoutDashboard }[] = [
-  { to: '/', key: 'navOverview', icon: LayoutDashboard },
+  { to: '/', key: 'navExperts', icon: Sparkles },
+  { to: '/overview', key: 'navOverview', icon: LayoutDashboard },
   { to: '/outages', key: 'navOutages', icon: Zap },
   { to: '/planning', key: 'navPlanning', icon: ClipboardList },
   { to: '/briefs', key: 'navBriefs', icon: FileText },
@@ -127,7 +128,9 @@ export function Shell() {
   const [mobileDock, setMobileDock] = useState<'none' | 'expert' | 'team'>('none')
   const expanded = useApp((s) => s.agentExpanded)
   const wide = location.pathname === '/architecture'
-  const embedded = location.pathname === '/'
+  const embedded = location.pathname === '/overview'
+  const expertPages = location.pathname === '/' || location.pathname.startsWith('/experts')
+  const noAside = embedded || expertPages
   useClockTicker()
   useDocumentAttributes()
   useUrlSync()
@@ -152,7 +155,7 @@ export function Shell() {
               key={to}
               to={{ pathname: to, search: location.search }}
               end={to === '/'}
-              data-testid={`nav-${to.replace('/', '') || 'overview'}`}
+              data-testid={`nav-${to.replace('/', '') || 'experts'}`}
               className={({ isActive }) =>
                 `flex flex-col items-center gap-1.5 rounded-xl px-1 py-3 text-center text-[0.74rem] font-medium leading-tight transition-colors ${isActive ? 'bg-white/14 text-white shadow-inner' : 'text-white/70 hover:bg-white/8 hover:text-white'}`
               }
@@ -168,7 +171,7 @@ export function Shell() {
         <main className="scroll-thin min-w-0 flex-1 overflow-y-auto pb-20 lg:pb-0" id="main">
           <Outlet />
         </main>
-        {!embedded && (
+        {!noAside && (
           <aside className={`no-print hidden w-[25vw] min-w-[24rem] max-w-[34rem] shrink-0 flex-col border-s border-se-line bg-white ${wide ? '' : 'xl:flex'}`} aria-label="expert and operations team">
             <AgentDock />
             <ExpertPanel />
@@ -183,7 +186,7 @@ export function Shell() {
           </NavLink>
         ))}
       </nav>
-      <div className={`no-print fixed bottom-20 end-4 z-40 flex-col gap-2 ${embedded ? 'hidden' : 'flex'} ${wide ? 'lg:bottom-6' : 'xl:hidden'}`}>
+      <div className={`no-print fixed bottom-20 end-4 z-40 flex-col gap-2 ${noAside ? 'hidden' : 'flex'} ${wide ? 'lg:bottom-6' : 'xl:hidden'}`}>
         <button type="button" className="btn btn-ghost bg-white shadow-lg" onClick={() => setMobileDock('team')} data-testid="open-team-mobile">
           <Network size={18} /> {t('opsTeam')}
         </button>
@@ -191,7 +194,7 @@ export function Shell() {
           <MessageSquare size={18} /> {t('expertName')}
         </button>
       </div>
-      {mobileDock !== 'none' && !embedded && (
+      {mobileDock !== 'none' && !noAside && (
         <div className={`fixed z-[60] flex flex-col bg-white ${wide ? 'inset-0 shadow-2xl xl:inset-y-0 xl:end-0 xl:start-auto xl:w-[30rem]' : 'inset-0 xl:hidden'}`} dir={dir}>
           <div className="flex items-center justify-between border-b border-se-line px-4 py-3">
             <div className="seg">

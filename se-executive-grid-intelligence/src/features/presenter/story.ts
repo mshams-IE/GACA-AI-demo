@@ -41,7 +41,7 @@ export const STORY: StoryStep[] = [
       s.resetSession()
       s.setClock(toMs(t('09:55')))
       s.setLayer('outage')
-      go('/')
+      go('/overview')
     },
   },
   {
@@ -55,7 +55,7 @@ export const STORY: StoryStep[] = [
     spotlight: '#main [data-testid=grid-map]',
     enter: () => {
       const s = useApp.getState()
-      go('/')
+      go('/overview')
       s.backToKingdom()
       s.setClock(toMs(t('09:58')))
       s.setClockSpeed(60)
@@ -74,7 +74,7 @@ export const STORY: StoryStep[] = [
       const s = useApp.getState()
       s.setClockPlaying(false)
       s.setClock(toMs(SNAPSHOT.defaultClockUtc))
-      go('/')
+      go('/overview')
       s.selectRegion('riyadh')
       later(1900, () => useApp.getState().selectSubstation('SS-RYD-247'))
     },
@@ -198,7 +198,7 @@ function regionalStory(id: 'jeddah' | 'abha', regionId: string, substationId: st
           const s = useApp.getState()
           s.resetSession()
           s.setClock(toMs(SNAPSHOT.defaultClockUtc))
-          go('/')
+          go('/overview')
         },
       },
       {

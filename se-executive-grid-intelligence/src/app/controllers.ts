@@ -2,8 +2,10 @@ import { SNAPSHOT } from '../data/snapshot'
 import { incidentsInScope, isIncidentActive } from '../domain/analytics'
 import { HOUR, toIso } from '../domain/time'
 import type { Bilingual, ExecutiveAction } from '../domain/types'
-import { LocalExpertProvider, type ExpertAction, type ExpertProvider } from '../services/expert'
-import { AgentRunner } from '../services/orchestrator'
+import { classify, LocalExpertProvider, type ExpertAction, type ExpertProvider } from '../services/expert'
+import { planTeam } from '../services/team'
+import { expertById } from '../features/experts/catalog'
+import { AgentRunner, type RunOptions } from '../services/orchestrator'
 import { probeExpertEndpoint, RemoteExpertProvider, type HistoryTurn } from '../services/remoteExpert'
 import { useApp, type ChatTurn, type TurnScope } from './store'
 
@@ -36,14 +38,13 @@ function ensureIncident() {
   return top?.id
 }
 
-export function startInvestigation(question = 'Investigate the selected incident') {
+function createRunner(question: string, extra: Pick<RunOptions, 'steps' | 'quick'> = {}) {
   const incidentId = ensureIncident()
   if (!incidentId) return undefined
-  runner?.cancel()
   const s = useApp.getState()
   const inc = SNAPSHOT.incidents.find((i) => i.id === incidentId)!
   const ss = SNAPSHOT.substations.find((x) => x.id === inc.substationId)!
-  const r = new AgentRunner(
+  return new AgentRunner(
     question,
     {
       incidentId,
@@ -56,8 +57,14 @@ export function startInvestigation(question = 'Investigate the selected incident
       snapshotVersion: SNAPSHOT.version,
     },
     { get: (id) => useApp.getState().runs[id], put: (run) => useApp.getState().putRun(run) },
-    { paceMs: s.paceMs, failure: s.failure },
+    { paceMs: s.paceMs, failure: extra.steps ? undefined : s.failure, ...extra },
   )
+}
+
+export function startInvestigation(question = 'Investigate the selected incident') {
+  const r = createRunner(question)
+  if (!r) return undefined
+  runner?.cancel()
   runner = r
   useApp.getState().setActiveRun(r.runId)
   useApp.getState().selectStep(undefined)
@@ -94,31 +101,82 @@ export async function askExpert(question: string) {
   const q = question.trim()
   if (!q) return
   const st = useApp.getState()
+  const expert = expertById(st.expertId)
   st.pushChat({ id: uid('T'), role: 'user', text: q, scope: turnScope() })
   st.setExpertBusy(true)
   const turnId = uid('T')
+  const plan = planTeam(classify(q, st.expertMemory), expert, st.expertMemory)
+
+  if (!plan.inScope) {
+    const lead = expertById('grid')
+    st.pushChat({
+      id: turnId,
+      role: 'expert',
+      expertId: expert.id,
+      scope: turnScope(),
+      answer: {
+        intent: plan.intent,
+        conclusion: L(
+          `That question is outside my focus. ${lead.persona.en}, our ${lead.name.en}, can answer it with the full team.`,
+          `هذا السؤال خارج نطاق تركيزي. يستطيع ${lead.persona.ar}، ${lead.name.ar}، الإجابة عنه مع الفريق كاملاً.`,
+        ),
+        points: [],
+        metrics: [],
+        actions: [{ kind: 'handoff', expertId: lead.id, question: q, label: L(`Ask the ${lead.name.en}`, `اسأل ${lead.name.ar}`) }],
+        basis: L(`${expert.name.en} · scope check`, `${expert.name.ar} · فحص النطاق`),
+        memory: st.expertMemory ?? { intent: plan.intent },
+        source: 'local',
+      },
+    })
+    st.setExpertBusy(false)
+    return
+  }
+
   const streaming = provider.id === 'model'
-  if (streaming) st.pushChat({ id: turnId, role: 'expert', stream: { text: '', tools: [] }, scope: turnScope() })
-  const latest = st.activeRunId ? st.runs[st.activeRunId] : undefined
+  let latest = st.activeRunId ? st.runs[st.activeRunId] : undefined
+  // A model chooses its own tools, which light up the same specialists; the team runs first only when a validated recommendation is needed.
+  const runTeam = plan.steps.length > 0 && (!streaming || plan.full)
+  if (runTeam) {
+    const r = createRunner(q, { steps: plan.steps, quick: !plan.full })
+    if (r) {
+      if (plan.full) {
+        runner?.cancel()
+        runner = r
+        useApp.getState().setActiveRun(r.runId)
+      }
+      useApp.getState().pushChat({ id: turnId, role: 'expert', expertId: expert.id, scope: turnScope(), pending: true, team: { steps: plan.steps, runId: r.runId, full: plan.full } })
+      const run = await r.start()
+      if (plan.full && run) {
+        latest = run
+        if (run.state === 'completed' && run.outputs.brief) useApp.getState().saveBrief(run.outputs.brief)
+      }
+    }
+  }
+  const exists = () => useApp.getState().chat.some((t) => t.id === turnId)
+  if (streaming) {
+    if (exists()) useApp.getState().updateChat(turnId, { stream: { text: '', tools: [] } })
+    else useApp.getState().pushChat({ id: turnId, role: 'expert', expertId: expert.id, stream: { text: '', tools: [] }, team: { steps: [] }, scope: turnScope() })
+  }
   const update = (fn: (cur: NonNullable<ChatTurn['stream']>) => NonNullable<ChatTurn['stream']>) => {
     const cur = useApp.getState().chat.find((t) => t.id === turnId)?.stream ?? { text: '', tools: [] }
     useApp.getState().updateChat(turnId, { stream: fn(cur) })
   }
+  const s1 = useApp.getState()
   const answer = await provider.answer(
     {
       question: q,
-      locale: st.locale,
+      locale: s1.locale,
       context: {
-        clockMs: st.clockMs,
-        window: st.window,
-        regionId: st.regionId,
-        substationId: st.substationId,
-        incidentId: st.incidentId,
-        budgetSarM: st.budgetSarM,
-        windowHours: st.windowHours,
-        demandGrowthPct: st.demandGrowthPct,
+        clockMs: s1.clockMs,
+        window: s1.window,
+        regionId: s1.regionId,
+        substationId: s1.substationId,
+        incidentId: s1.incidentId,
+        budgetSarM: s1.budgetSarM,
+        windowHours: s1.windowHours,
+        demandGrowthPct: s1.demandGrowthPct,
       },
-      previous: st.expertMemory,
+      previous: s1.expertMemory,
       latestRun: latest && latest.state === 'completed' ? latest : undefined,
     },
     streaming
@@ -127,12 +185,16 @@ export async function askExpert(question: string) {
           onReset: () => update((c) => ({ ...c, text: '' })),
           onTool: (name, step, state) => {
             if (state === 'running') update((c) => ({ ...c, tools: [...c.tools, name] }))
-            if (step) useApp.getState().setLiveStep(step, state === 'running')
+            if (!step) return
+            useApp.getState().setLiveStep(step, state === 'running')
+            const turn = useApp.getState().chat.find((t) => t.id === turnId)
+            const team = turn?.team ?? { steps: [] }
+            if (!team.runId && !team.steps.includes(step)) useApp.getState().updateChat(turnId, { team: { ...team, steps: [...team.steps, step] } })
           },
         }
       : undefined,
   )
-  if (!streaming) await new Promise((r) => setTimeout(r, 350))
+  if (!streaming && !runTeam) await new Promise((r) => setTimeout(r, 350))
   const s2 = useApp.getState()
   const patch = answer.scopePatch
   if (patch) {
@@ -146,12 +208,16 @@ export async function askExpert(question: string) {
     }
   }
   const after = useApp.getState()
-  if (streaming) after.updateChat(turnId, { answer, stream: undefined, scope: turnScope(), runId: after.activeRunId })
-  else after.pushChat({ id: turnId, role: 'expert', answer, scope: turnScope(), runId: after.activeRunId })
+  if (exists()) after.updateChat(turnId, { answer, stream: undefined, pending: false, scope: turnScope(), runId: after.activeRunId })
+  else after.pushChat({ id: turnId, role: 'expert', expertId: expert.id, answer, scope: turnScope(), runId: after.activeRunId })
   useApp.setState({ liveSteps: [] })
   after.setExpertMemory(answer.memory)
   after.setExpertBusy(false)
-  if (answer.intent === 'brief' && !(latest && latest.state === 'completed' && latest.outputs.brief)) startInvestigation(q)
+}
+
+export function chooseExpert(id: string) {
+  useApp.getState().setExpertId(id)
+  go(`/experts/${id}/chat`)
 }
 
 export function performExpertAction(a: ExpertAction) {
@@ -178,6 +244,10 @@ export function performExpertAction(a: ExpertAction) {
     case 'open_architecture':
       go('/architecture')
       if (a.trace) setTimeout(() => useApp.getState().requestArchTrace('incident'), 600)
+      break
+    case 'handoff':
+      chooseExpert(a.expertId)
+      setTimeout(() => void askExpert(a.question), 300)
       break
     case 'simulate_second_trip':
       go('/planning')
