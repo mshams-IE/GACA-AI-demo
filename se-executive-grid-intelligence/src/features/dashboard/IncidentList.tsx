@@ -63,11 +63,42 @@ export function IncidentList({ navigateOnSelect = true, limit }: { navigateOnSel
                 )}
                 <Chevron size={16} className="ms-auto text-muted group-hover:text-se-blue" />
               </div>
+              {phase !== 'resolved' && inc.estimatedRestoration && <RestorationCountdown eventMs={toMs(inc.eventAtUtc)} est={inc.estimatedRestoration} clockMs={clockMs} />}
             </button>
           </li>
         )
       })}
     </ul>
+  )
+}
+
+function RestorationCountdown({ eventMs, est, clockMs }: { eventMs: number; est: { fromHours: number; toHours: number }; clockMs: number }) {
+  const { locale } = useT()
+  const open = eventMs + est.fromHours * 3_600_000
+  const close = eventMs + est.toHours * 3_600_000
+  const pct = Math.min(100, Math.max(0, ((clockMs - eventMs) / (close - eventMs)) * 100))
+  const ar = locale === 'ar'
+  const text =
+    clockMs < open
+      ? ar
+        ? `تقدير الاستعادة خلال ${formatDuration(open - clockMs, locale)} – ${formatDuration(close - clockMs, locale)}`
+        : `Restoration estimate in ${formatDuration(open - clockMs, locale)} – ${formatDuration(close - clockMs, locale)}`
+      : clockMs < close
+        ? ar
+          ? `نافذة الاستعادة المقدرة مفتوحة · تغلق خلال ${formatDuration(close - clockMs, locale)}`
+          : `Estimated restoration window open · closes in ${formatDuration(close - clockMs, locale)}`
+        : ar
+          ? 'تجاوز نافذة الاستعادة المقدرة'
+          : 'Past the estimated restoration window'
+  return (
+    <div className="mt-2" data-testid="etr-countdown">
+      <div className="flex items-center justify-between gap-2 text-[0.74rem]">
+        <span className="num font-medium text-se-navy">{text}</span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-se-surface" dir="ltr">
+        <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${pct}%`, background: clockMs < close ? '#0066CC' : '#E08A00' }} />
+      </div>
+    </div>
   )
 }
 
