@@ -536,9 +536,9 @@ export function useLastFollowUps(): Bilingual[] {
 const NONE: Bilingual[] = []
 
 export function ChatThread({ large, welcome, className = '' }: { large?: boolean; welcome?: ReactNode; className?: string }) {
-  const { locale } = useT()
+  const { p, locale } = useT()
   const chat = useApp((s) => s.chat)
-  const busy = useApp((s) => s.expertBusy)
+  const busy = useApp((s) => s.expertBusy && s.busyExpertId === s.expertId)
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
@@ -548,7 +548,7 @@ export function ChatThread({ large, welcome, className = '' }: { large?: boolean
   return (
     <div ref={scroller} className={`scroll-thin min-h-0 flex-1 overflow-y-auto ${className}`} aria-live="polite" data-testid="chat-thread">
       <div className={large ? 'mx-auto w-full max-w-[56rem] space-y-6 px-6 py-8' : 'space-y-3 px-4 py-2'}>
-        {chat.length === 0 && welcome}
+        {!chat.some((t) => t.role !== 'note') && welcome}
         {chat.map((turn) =>
           turn.role === 'user' ? (
             <div key={turn.id} className="fade-up flex justify-end">
@@ -558,6 +558,12 @@ export function ChatThread({ large, welcome, className = '' }: { large?: boolean
             </div>
           ) : turn.role === 'run' ? (
             <RunTurn key={turn.id} turn={turn} />
+          ) : turn.role === 'note' ? (
+            <div key={turn.id} className="fade-up flex items-center gap-3 text-[0.75rem] text-muted" data-testid="chat-note">
+              <span className="h-px flex-1 bg-se-line" />
+              {turn.note && p(turn.note)}
+              <span className="h-px flex-1 bg-se-line" />
+            </div>
           ) : (
             <ExpertTurn key={turn.id} turn={turn} large={large} latest={turn.id === lastExpert} />
           ),

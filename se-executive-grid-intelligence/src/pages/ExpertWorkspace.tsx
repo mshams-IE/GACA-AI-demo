@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { ArrowLeft, ArrowRight, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { SNAPSHOT } from '../data/snapshot'
 import { formatTime } from '../domain/time'
 import type { Bilingual } from '../domain/types'
@@ -105,6 +105,7 @@ export function ExpertWorkspace() {
   const contextOpen = useApp((s) => s.contextOpen)
   const setContextOpen = useApp((s) => s.setContextOpen)
   const chat = useApp((s) => s.chat)
+  const clearConversation = useApp((s) => s.clearConversation)
   const lastFollowUps = useLastFollowUps()
   const e = EXPERTS.find((x) => x.id === expertId && x.available)
   useEffect(() => {
@@ -138,6 +139,12 @@ export function ExpertWorkspace() {
             ))}
           </ul>
           <div className="ms-auto flex items-center gap-2">
+            {chat.length > 0 && (
+              <button type="button" className="btn btn-ghost !px-3 !py-1.5 !text-[0.85rem]" onClick={clearConversation} data-testid="new-conversation">
+                <RotateCcw size={15} aria-hidden />
+                {p(L('New conversation', 'محادثة جديدة'))}
+              </button>
+            )}
             <Segmented
               value={locale}
               ariaLabel={p(L('Language', 'اللغة'))}

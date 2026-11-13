@@ -8,7 +8,7 @@ import { bestExpertFor } from '../services/routing'
 import { expertById } from '../features/experts/catalog'
 import { AgentRunner, type RunOptions } from '../services/orchestrator'
 import { probeExpertEndpoint, RemoteExpertProvider, type HistoryTurn } from '../services/remoteExpert'
-import { useApp, type ChatTurn, type TurnScope } from './store'
+import { allTurns, useApp, type ChatTurn, type TurnScope } from './store'
 
 let runner: AgentRunner | undefined
 let provider: ExpertProvider = new LocalExpertProvider()
@@ -103,7 +103,7 @@ export async function askExpert(question: string) {
   if (!q) return
   const st = useApp.getState()
   const expert = expertById(st.expertId)
-  st.pushChat({ id: uid('T'), role: 'user', text: q, scope: turnScope() })
+  st.pushChat({ id: uid('T'), role: 'user', text: q, scope: turnScope(), expertId: expert.id })
   st.setExpertBusy(true)
   const turnId = uid('T')
   const plan = planTeam(classify(q, st.expertMemory, st.clockMs), expert, st.expertMemory, q)
@@ -153,13 +153,13 @@ export async function askExpert(question: string) {
       }
     }
   }
-  const exists = () => useApp.getState().chat.some((t) => t.id === turnId)
+  const exists = () => allTurns(useApp.getState()).some((t) => t.id === turnId)
   if (streaming) {
     if (exists()) useApp.getState().updateChat(turnId, { stream: { text: '', tools: [] } })
     else useApp.getState().pushChat({ id: turnId, role: 'expert', expertId: expert.id, stream: { text: '', tools: [] }, team: { steps: [] }, scope: turnScope() })
   }
   const update = (fn: (cur: NonNullable<ChatTurn['stream']>) => NonNullable<ChatTurn['stream']>) => {
-    const cur = useApp.getState().chat.find((t) => t.id === turnId)?.stream ?? { text: '', tools: [] }
+    const cur = allTurns(useApp.getState()).find((t) => t.id === turnId)?.stream ?? { text: '', tools: [] }
     useApp.getState().updateChat(turnId, { stream: fn(cur) })
   }
   const s1 = useApp.getState()
@@ -190,7 +190,7 @@ export async function askExpert(question: string) {
             if (state === 'running') update((c) => ({ ...c, tools: [...c.tools, name] }))
             if (!step) return
             useApp.getState().setLiveStep(step, state === 'running')
-            const turn = useApp.getState().chat.find((t) => t.id === turnId)
+            const turn = allTurns(useApp.getState()).find((t) => t.id === turnId)
             const team = turn?.team ?? { steps: [] }
             if (!team.runId && !team.steps.includes(step)) useApp.getState().updateChat(turnId, { team: { ...team, steps: [...team.steps, step] } })
           },
@@ -214,7 +214,7 @@ export async function askExpert(question: string) {
   if (exists()) after.updateChat(turnId, { answer, stream: undefined, pending: false, scope: turnScope(), runId: after.activeRunId })
   else after.pushChat({ id: turnId, role: 'expert', expertId: expert.id, answer, scope: turnScope(), runId: after.activeRunId })
   useApp.setState({ liveSteps: [] })
-  after.setExpertMemory(answer.memory)
+  after.setExpertMemory(answer.memory, expert.id)
   after.setExpertBusy(false)
 }
 
@@ -251,10 +251,19 @@ export function performExpertAction(a: ExpertAction) {
     case 'ask':
       void askExpert(a.question[useApp.getState().locale])
       break
-    case 'handoff':
+    case 'handoff': {
+      const from = expertById(s.expertId)
       chooseExpert(a.expertId)
+      useApp.getState().pushChat({
+        id: uid('T'),
+        role: 'note',
+        expertId: a.expertId,
+        scope: turnScope(),
+        note: L(`Handed over from ${from.persona.en}, ${from.name.en}`, `محوّل من ${from.persona.ar}، ${from.name.ar}`),
+      })
       setTimeout(() => void askExpert(a.question), 300)
       break
+    }
     case 'simulate_second_trip':
       go('/planning')
       useApp.getState().setWhatIf({ secondTrip: true })

@@ -21,8 +21,10 @@ export interface TurnScope {
 
 export interface ChatTurn {
   id: string
-  role: 'user' | 'expert' | 'run'
+  role: 'user' | 'expert' | 'run' | 'note'
   text?: string
+  /** System line in the thread, e.g. who handed the question over. */
+  note?: Bilingual
   answer?: ExpertAnswer
   /** Live model output while the answer is being composed. */
   stream?: { text: string; tools: string[] }
@@ -57,9 +59,13 @@ interface AppState {
   activeRunId?: string
   failure?: FailureInjection
   paceMs: number
+  /** The selected expert's conversation and memory; other experts' are parked in `threads`. */
   chat: ChatTurn[]
   expertMemory?: ExpertTurnMemory
+  threads: Record<string, { chat: ChatTurn[]; memory?: ExpertTurnMemory }>
   expertBusy: boolean
+  /** Expert whose answer is being worked on. */
+  busyExpertId?: string
   actions: ExecutiveAction[]
   briefs: BriefDraft[]
   scale: number
@@ -100,7 +106,8 @@ interface AppState {
   setFailure: (f?: FailureInjection) => void
   setPace: (paceMs: number) => void
   pushChat: (t: ChatTurn) => void
-  setExpertMemory: (m?: ExpertTurnMemory) => void
+  setExpertMemory: (m?: ExpertTurnMemory, expertId?: string) => void
+  clearConversation: () => void
   setExpertBusy: (b: boolean) => void
   addAction: (a: ExecutiveAction) => void
   updateAction: (id: string, patch: Partial<ExecutiveAction>) => void
@@ -199,6 +206,8 @@ const initial = () => ({
   paceMs: 1000,
   chat: [],
   expertMemory: undefined,
+  threads: {},
+  busyExpertId: undefined,
   expertBusy: false,
   agentExpanded: false,
   selectedStep: undefined,
@@ -283,9 +292,16 @@ export const useApp = create<AppState>((set) => ({
   setActiveRun: (activeRunId) => set({ activeRunId }),
   setFailure: (failure) => set({ failure }),
   setPace: (paceMs) => set({ paceMs }),
-  pushChat: (t) => set((s) => ({ chat: [...s.chat, t] })),
-  setExpertMemory: (expertMemory) => set({ expertMemory }),
-  setExpertBusy: (expertBusy) => set({ expertBusy }),
+  pushChat: (t) =>
+    set((s) => {
+      if (!t.expertId || t.expertId === s.expertId) return { chat: [...s.chat, t] }
+      const th = s.threads[t.expertId] ?? { chat: [] }
+      return { threads: { ...s.threads, [t.expertId]: { ...th, chat: [...th.chat, t] } } }
+    }),
+  setExpertMemory: (expertMemory, expertId) =>
+    set((s) => (!expertId || expertId === s.expertId ? { expertMemory } : { threads: { ...s.threads, [expertId]: { chat: s.threads[expertId]?.chat ?? [], memory: expertMemory } } })),
+  clearConversation: () => set({ chat: [], expertMemory: undefined }),
+  setExpertBusy: (expertBusy) => set((s) => ({ expertBusy, busyExpertId: expertBusy ? s.expertId : undefined })),
   addAction: (a) => set((s) => ({ actions: [a, ...s.actions] })),
   updateAction: (id, patch) => set((s) => ({ actions: s.actions.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
   saveBrief: (b) => set((s) => ({ briefs: [b, ...s.briefs.filter((x) => x.id !== b.id)].slice(0, 12) })),
@@ -301,10 +317,25 @@ export const useApp = create<AppState>((set) => ({
   requestArchTrace: (kind) => set({ archTraceRequest: { kind, nonce: Date.now() } }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setMap3d: (map3d) => set({ map3d }),
-  updateChat: (id, patch) => set((s) => ({ chat: s.chat.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+  updateChat: (id, patch) =>
+    set((s) => {
+      const up = (chat: ChatTurn[]) => chat.map((t) => (t.id === id ? { ...t, ...patch } : t))
+      if (s.chat.some((t) => t.id === id)) return { chat: up(s.chat) }
+      return { threads: Object.fromEntries(Object.entries(s.threads).map(([k, th]) => [k, th.chat.some((t) => t.id === id) ? { ...th, chat: up(th.chat) } : th])) }
+    }),
   setExpertMode: (expertMode) => set({ expertMode }),
   setWhatIf: (patch) => set((s) => ({ whatIf: { ...s.whatIf, ...patch } })),
-  setExpertId: (expertId) => set({ expertId }),
+  setExpertId: (expertId) =>
+    set((s) => {
+      if (expertId === s.expertId) return {}
+      const next = s.threads[expertId]
+      return {
+        expertId,
+        threads: { ...s.threads, [s.expertId]: { chat: s.chat, memory: s.expertMemory } },
+        chat: next?.chat ?? [],
+        expertMemory: next?.memory,
+      }
+    }),
   setContextOpen: (contextOpen) => set({ contextOpen }),
   setLiveStep: (step, on) => set((s) => ({ liveSteps: on ? [...new Set([...s.liveSteps, step])] : s.liveSteps.filter((x) => x !== step) })),
 }))
@@ -319,3 +350,6 @@ useApp.subscribe((s) => {
 })
 
 export const activeRun = (s: AppState) => (s.activeRunId ? s.runs[s.activeRunId] : undefined)
+
+/** Every turn across all experts' conversations. */
+export const allTurns = (s: Pick<AppState, 'chat' | 'threads'>) => [...s.chat, ...Object.values(s.threads).flatMap((t) => t.chat)]
