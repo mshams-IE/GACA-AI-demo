@@ -1,3 +1,4 @@
+import { composeAnswer } from './compose'
 import { SNAPSHOT } from '../data/snapshot'
 import { IDX } from '../domain/network'
 import { formatTime } from '../domain/time'
@@ -123,7 +124,7 @@ export class RemoteExpertProvider implements ExpertProvider {
       return await this.withTimeout(this.ask(req, local, hooks), this.opts.timeoutMs ?? 30_000)
     } catch {
       hooks?.onReset?.()
-      return { ...local, source: 'local' }
+      return composeAnswer({ ...local, source: 'local' }, req)
     }
   }
 

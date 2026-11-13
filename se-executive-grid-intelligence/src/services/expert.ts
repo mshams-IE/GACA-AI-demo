@@ -1,3 +1,4 @@
+import { composeAnswer } from './compose'
 import { SNAPSHOT } from '../data/snapshot'
 import { computeKpis, facilityStatus, incidentsInScope, isIncidentActive, regionSummaries } from '../domain/analytics'
 import { IDX, substationCondition, telemetryAt, transformerState } from '../domain/network'
@@ -62,6 +63,8 @@ export interface ExpertTurnMemory {
   compared?: string[]
   kind?: string
   atMs?: number
+  /** Observations already offered, so they are not repeated. */
+  noticed?: string[]
 }
 
 export type ExpertAction =
@@ -91,6 +94,8 @@ export interface ExpertAnswer {
   grounding?: { verified: boolean; unverified: string[]; checked: number }
   /** Answers to each part of a multi-part question. */
   parts?: ExpertAnswer[]
+  /** Persona opener shown before the conclusion. */
+  lead?: Bilingual
   /** One further observation from the snapshot that the question did not ask about. */
   insight?: Bilingual
   /** Suggested next questions built from this answer. */
@@ -174,7 +179,7 @@ const RANK_METRICS = ['loading', 'top_oil', 'health', 'reserve', 'unserved']
 export function refineIntent(base: Intent, s: Slots): Intent {
   if (s.outOfScope) return 'limit'
   const named = s.regionIds.length + s.substationIds.length + s.transformerIds.length
-  if (s.compare && named >= 2 && !/option|خيار|بدائل|sar|ريال|million|مليون/.test(s.text)) return 'compare'
+  if (s.compare && (named >= 2 || (named === 1 && /\b(with|to|against|versus|vs)\b| مع /.test(s.text))) && !/option|خيار|بدائل|sar|ريال|million|مليون/.test(s.text)) return 'compare'
   if (KEEP.includes(base)) return base
   if (s.ambiguousSubstations.length > 1 && !s.substationIds.length && !s.transformerIds.length && SUBSTATION_INTENTS.includes(base)) return 'clarify'
   const entities = s.regionIds.length + s.substationIds.length + s.transformerIds.length
@@ -700,7 +705,7 @@ function answerMulti(req: ExpertRequest): ExpertAnswer {
   const last = parts[parts.length - 1]
   return {
     intent: 'multi',
-    conclusion: L(parts.map((a) => a.conclusion.en).join(' '), parts.map((a) => a.conclusion.ar).join(' ')),
+    conclusion: parts.length === 3 ? L('Three questions there; taking them in turn.', 'ثلاثة أسئلة، وسأجيب عنها بالترتيب.') : L('Two questions there; taking them in turn.', 'سؤالان، وسأجيب عنهما بالترتيب.'),
     points: [],
     metrics: [],
     actions,
@@ -714,7 +719,7 @@ function answerMulti(req: ExpertRequest): ExpertAnswer {
 export class LocalExpertProvider implements ExpertProvider {
   readonly id = 'local-rules-v1'
   async answer(req: ExpertRequest): Promise<ExpertAnswer> {
-    return { ...answerLocally(req), source: 'local' }
+    return composeAnswer({ ...answerLocally(req), source: 'local' }, req)
   }
 }
 

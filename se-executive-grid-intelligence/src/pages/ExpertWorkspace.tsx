@@ -10,7 +10,7 @@ import { askExpert } from '../app/controllers'
 import { fmtInt, useT } from '../app/i18n'
 import { useApp } from '../app/store'
 import { EXPERTS, type ExpertDef } from '../features/experts/catalog'
-import { ChatThread, Composer, ExpertAvatar } from '../features/expert/chat'
+import { ChatThread, Composer, ExpertAvatar, useLastFollowUps } from '../features/expert/chat'
 import { RobotAvatar } from '../features/agents/RobotAvatar'
 import { useKpis } from '../features/dashboard/KpiRow'
 import { IncidentList } from '../features/dashboard/IncidentList'
@@ -105,6 +105,7 @@ export function ExpertWorkspace() {
   const contextOpen = useApp((s) => s.contextOpen)
   const setContextOpen = useApp((s) => s.setContextOpen)
   const chat = useApp((s) => s.chat)
+  const lastFollowUps = useLastFollowUps()
   const e = EXPERTS.find((x) => x.id === expertId && x.available)
   useEffect(() => {
     if (e) setExpertId(e.id)
@@ -112,7 +113,8 @@ export function ExpertWorkspace() {
   if (!e) return <Navigate to="/" replace />
   const Back = dir === 'rtl' ? ArrowRight : ArrowLeft
   const asked = new Set(chat.filter((c) => c.role === 'user').map((c) => c.text))
-  const prompts = chat.length ? [...FOLLOW_UPS, ...e.starters].filter((q) => !asked.has(p(q))).slice(0, 6) : []
+  const shown = new Set(lastFollowUps.map((q) => q.en))
+  const prompts = chat.length ? (lastFollowUps.length ? e.starters : [...FOLLOW_UPS, ...e.starters]).filter((q) => !asked.has(p(q)) && !shown.has(q.en)).slice(0, 6) : []
 
   return (
     <div className="flex h-full min-h-0" data-testid="expert-workspace" data-expert={e.id}>

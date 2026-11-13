@@ -1,9 +1,10 @@
-import { ArrowUp, ChevronDown, FileText, Loader2, Mic, ShieldCheck, Sparkles, Square, Volume2, Wrench } from 'lucide-react'
+import { ArrowUp, ChevronDown, FileText, Lightbulb, Loader2, MessageCircleQuestion, Mic, ShieldCheck, Sparkles, Square, Volume2, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SNAPSHOT } from '../../data/snapshot'
 import { formatTime } from '../../domain/time'
 import type { AgentStepId, Bilingual } from '../../domain/types'
-import type { Intent } from '../../services/expert'
+import { withLead } from '../../services/compose'
+import type { ExpertAnswer, Intent } from '../../services/expert'
 import { stepLabel } from '../../services/orchestrator'
 import { askExpert, performExpertAction } from '../../app/controllers'
 import { fmtInt, useT } from '../../app/i18n'
@@ -80,6 +81,15 @@ const TOOL_LABEL: Record<string, Bilingual> = {
   validate_recommendation: L('Validation', 'التحقق'),
   get_substation: L('Substation profile', 'ملف المحطة'),
   lookup_prepared_analysis: L('Prepared analysis', 'تحليل معد'),
+  list_substations: L('Substation list', 'قائمة المحطات'),
+  get_transformer_telemetry: L('Transformer telemetry', 'قياسات المحول'),
+  get_feeder: L('Feeder detail', 'تفاصيل المغذي'),
+  list_incidents: L('Incident list', 'قائمة الحوادث'),
+  compare_regions: L('Regional comparison', 'مقارنة المناطق'),
+  get_event_timeline: L('Event timeline', 'تسلسل الأحداث'),
+  what_if_second_trip: L('Second-trip scenario', 'سيناريو الفصل الثاني'),
+  what_if_plan: L('Plan scenario', 'سيناريو الخطة'),
+  list_facilities: L('Critical facilities', 'المرافق الحيوية'),
 }
 
 function ToolChips({ names, live }: { names: string[]; live?: boolean }) {
@@ -268,6 +278,110 @@ function InlineCards({ turn, latest }: { turn: ChatTurn; latest: boolean }) {
   return <div className="mt-4 flex flex-col gap-3">{cards}</div>
 }
 
+const VISIBLE_POINTS = 3
+
+function Points({ points, large }: { points: Bilingual[]; large?: boolean }) {
+  const { p, locale } = useT()
+  const [more, setMore] = useState(false)
+  if (!points.length) return null
+  const shown = more ? points : points.slice(0, VISIBLE_POINTS)
+  return (
+    <>
+      <ul className={`mt-2 space-y-1 text-[#33476E] ${large ? 'text-[0.95rem]' : 'text-[0.82rem]'}`}>
+        {shown.map((pt, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-se-blue" />
+            <span>{p(pt)}</span>
+          </li>
+        ))}
+      </ul>
+      {points.length > VISIBLE_POINTS && (
+        <button type="button" className="mt-1 text-[0.75rem] font-semibold text-se-blue hover:underline" onClick={() => setMore((v) => !v)} aria-expanded={more} data-testid="tell-me-more">
+          {more ? (locale === 'ar' ? 'عرض أقل' : 'Show less') : locale === 'ar' ? `أخبرني المزيد (${points.length - VISIBLE_POINTS})` : `Tell me more (${points.length - VISIBLE_POINTS})`}
+        </button>
+      )}
+    </>
+  )
+}
+
+function AnswerParts({ parts, large }: { parts: ExpertAnswer[]; large?: boolean }) {
+  const { p } = useT()
+  return (
+    <div className="mt-3 space-y-2" data-testid="answer-parts">
+      {parts.map((part, i) => (
+        <div key={i} className="rounded-xl border border-se-line bg-se-surface/60 px-3 py-2" data-testid="answer-part" data-intent={part.intent}>
+          <div className="flex gap-2">
+            <span className="num mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-se-blue text-[0.68rem] font-bold text-white">{i + 1}</span>
+            <div className="min-w-0 flex-1">
+              <p className={`font-medium text-se-navy ${large ? 'text-[0.95rem]' : 'text-[0.85rem]'}`}>{p(part.conclusion)}</p>
+              <Points points={part.points.slice(0, 2)} large={false} />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function FollowUps({ items, large }: { items: Bilingual[]; large?: boolean }) {
+  const { p, locale } = useT()
+  const busy = useApp((s) => s.expertBusy)
+  return (
+    <div className="mt-3" data-testid="follow-ups">
+      <div className="mb-1 text-[0.7rem] font-semibold text-muted">{locale === 'ar' ? 'يمكنك أن تسأل أيضاً' : 'You could also ask'}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((q, i) => (
+          <button key={i} type="button" disabled={busy} onClick={() => void askExpert(p(q))} className={`rounded-full border border-se-blue/30 bg-se-pale/60 text-se-blue hover:bg-se-pale disabled:opacity-50 ${large ? 'px-3 py-1 text-[0.82rem]' : 'px-2.5 py-0.5 text-[0.74rem]'}`} data-testid="follow-up-chip">
+            {p(q)}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function HowIKnow({ how, team }: { how: NonNullable<ExpertAnswer['howIKnow']>; team?: AgentStepId[] }) {
+  const { p, locale } = useT()
+  const [open, setOpen] = useState(false)
+  const ar = locale === 'ar'
+  const specialists = (how.specialists.length ? how.specialists : (team ?? [])).filter((s) => s !== 'orchestrator')
+  return (
+    <div className="mt-3 text-[0.75rem]" data-testid="how-i-know" data-open={open}>
+      <button type="button" onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-1 font-semibold text-muted hover:text-se-blue" aria-expanded={open} data-testid="how-i-know-toggle">
+        <ChevronDown size={13} className={open ? 'rotate-180' : ''} aria-hidden />
+        {ar ? 'كيف عرفت' : 'How I know'}
+      </button>
+      {open && (
+        <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-se-surface px-3 py-2 text-[#33476E]">
+          {specialists.length > 0 && (
+            <>
+              <dt className="font-semibold">{ar ? 'المختصون' : 'Specialists'}</dt>
+              <dd>{specialists.map((s) => p(stepLabel(s))).join(ar ? '، ' : ', ')}</dd>
+            </>
+          )}
+          {how.tools.length > 0 && (
+            <>
+              <dt className="font-semibold">{ar ? 'الاستعلامات' : 'Queries'}</dt>
+              <dd>{how.tools.map((n) => (TOOL_LABEL[n] ? p(TOOL_LABEL[n]) : n)).join(ar ? '، ' : ', ')}</dd>
+            </>
+          )}
+          {how.evidence.length > 0 && (
+            <>
+              <dt className="font-semibold">{ar ? 'الأدلة' : 'Evidence'}</dt>
+              <dd className="num" data-testid="how-i-know-evidence">{how.evidence.join(', ')}</dd>
+            </>
+          )}
+          {how.notes.map((n, i) => (
+            <dd key={i} className="col-span-2 text-muted">
+              {p(n)}
+            </dd>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
+
 function ExpertTurn({ turn, large, latest }: { turn: ChatTurn; large?: boolean; latest: boolean }) {
   const { p, locale } = useT()
   const a = turn.answer
@@ -295,16 +409,18 @@ function ExpertTurn({ turn, large, latest }: { turn: ChatTurn; large?: boolean; 
         {a && (
           <>
             {a.toolCalls && a.toolCalls.length > 0 && <ToolChips names={a.toolCalls.map((c) => c.name)} />}
-            <p className="whitespace-pre-wrap font-medium text-se-navy">{p(a.conclusion)}</p>
-            {a.points.length > 0 && (
-              <ul className={`mt-2 space-y-1 text-[#33476E] ${large ? 'text-[0.95rem]' : 'text-[0.82rem]'}`}>
-                {a.points.map((pt, i) => (
-                  <li key={i} className="flex gap-2">
-                    <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-se-blue" />
-                    <span>{p(pt)}</span>
-                  </li>
-                ))}
-              </ul>
+            <p className="whitespace-pre-wrap font-medium text-se-navy" data-testid="answer-conclusion">
+              {p(withLead(a))}
+            </p>
+            {a.parts ? <AnswerParts parts={a.parts} large={large} /> : <Points points={a.points} large={large} />}
+            {a.insight && (
+              <div className="mt-3 flex gap-2 rounded-xl border border-[#F1E3B5] bg-[#FFF9E8] px-3 py-2 text-[0.82rem] text-[#5B4A12]" data-testid="expert-insight">
+                <Lightbulb size={15} className="mt-0.5 shrink-0 text-[#B98900]" aria-hidden />
+                <span>
+                  <span className="block text-[0.68rem] font-semibold uppercase tracking-wide text-[#8A6A00]">{locale === 'ar' ? 'ملاحظة من اللقطة التشغيلية' : 'Observation from the snapshot'}</span>
+                  {p(a.insight)}
+                </span>
+              </div>
             )}
             {a.metrics.length > 0 && (
               <div className="mt-3 rounded-xl bg-se-surface px-3 py-2">
@@ -316,6 +432,7 @@ function ExpertTurn({ turn, large, latest }: { turn: ChatTurn; large?: boolean; 
               <div className="mt-3 flex flex-wrap gap-2">
                 {a.actions.map((ac, i) => (
                   <button key={i} type="button" className={`btn btn-ghost !px-3 !py-1 ${large ? '!text-[0.85rem]' : '!text-[0.78rem]'}`} onClick={() => performExpertAction(ac)} data-testid={`expert-action-${ac.kind}`}>
+                    {ac.kind === 'ask' && <MessageCircleQuestion size={13} className="me-1 inline" aria-hidden />}
                     {p(ac.label)}
                   </button>
                 ))}
@@ -331,9 +448,11 @@ function ExpertTurn({ turn, large, latest }: { turn: ChatTurn; large?: boolean; 
                   : `Every figure matched to ${a.grounding.checked === 1 ? 'the tool result' : `${a.grounding.checked} tool results`}`}
               </div>
             )}
+            {large && latest && a.followUps && a.followUps.length > 0 && <FollowUps items={a.followUps} large={large} />}
+            {a.howIKnow && <HowIKnow how={a.howIKnow} team={turn.team?.steps} />}
             <div className="flex items-end justify-between gap-2">
               <ScopeLine turn={turn} />
-              <SpeakButton text={[p(a.conclusion), ...a.points.map((x) => p(x))].join('. ')} />
+              <SpeakButton text={[p(withLead(a)), ...(a.parts ?? [a]).flatMap((x) => (a.parts ? [p(x.conclusion)] : x.points.slice(0, 3).map((y) => p(y)))), a.insight ? p(a.insight) : ''].filter(Boolean).join('. ')} />
             </div>
           </>
         )}
@@ -341,6 +460,15 @@ function ExpertTurn({ turn, large, latest }: { turn: ChatTurn; large?: boolean; 
     </div>
   )
 }
+
+/** Follow-ups offered by the most recent expert answer. */
+export function useLastFollowUps(): Bilingual[] {
+  return useApp((s) => {
+    for (let i = s.chat.length - 1; i >= 0; i--) if (s.chat[i].role === 'expert') return s.chat[i].answer?.followUps ?? NONE
+    return NONE
+  })
+}
+const NONE: Bilingual[] = []
 
 export function ChatThread({ large, welcome, className = '' }: { large?: boolean; welcome?: ReactNode; className?: string }) {
   const { locale } = useT()

@@ -7,7 +7,7 @@ import { go } from '../../app/controllers'
 import { useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
 import { expertById } from '../experts/catalog'
-import { ChatThread, Composer, ExpertAvatar } from './chat'
+import { ChatThread, Composer, ExpertAvatar, useLastFollowUps } from './chat'
 
 const SP = SUGGESTED_PROMPTS
 const ROUTE_PROMPTS: Record<string, number[]> = {
@@ -22,6 +22,7 @@ function useContextPrompts(followUp: boolean) {
   const { pathname } = useLocation()
   const regionId = useApp((s) => s.regionId)
   const substationId = useApp((s) => s.substationId)
+  const last = useLastFollowUps()
   return useMemo(() => {
     const idx = ROUTE_PROMPTS[pathname] ?? ROUTE_PROMPTS['/overview']
     let list = idx.map((i) => SP[i])
@@ -31,8 +32,10 @@ function useContextPrompts(followUp: boolean) {
       list = [{ en: `Which substations need attention in ${r.name.en}?`, ar: `أي المحطات تحتاج انتباهاً في ${r.name.ar}؟` }, ...list.filter((x) => x !== SP[2])]
     }
     const rest = SP.filter((x) => !list.includes(x))
-    return followUp ? [...FOLLOW_UPS, ...list, ...rest].slice(0, 8) : [...list, ...rest].slice(0, 9)
-  }, [pathname, regionId, substationId, followUp])
+    if (!followUp) return [...list, ...rest].slice(0, 9)
+    const lead = last.length ? last : FOLLOW_UPS
+    return [...lead, ...list, ...rest].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
+  }, [pathname, regionId, substationId, followUp, last])
 }
 
 export function ExpertPanel() {
