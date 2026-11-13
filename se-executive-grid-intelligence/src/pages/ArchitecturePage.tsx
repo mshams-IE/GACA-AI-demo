@@ -139,6 +139,25 @@ function CountUp({ value, durationMs = 1400 }: { value: number; durationMs?: num
   return <>{v.toLocaleString('en-US')}</>
 }
 
+function ModelConnection() {
+  const { locale } = useT()
+  const mode = useApp((s) => s.expertMode)
+  return (
+    <div className="rounded-xl border border-se-line bg-se-surface px-3 py-2 text-[0.82rem]" data-testid="arch-model">
+      {mode.kind === 'model' ? (
+        <>
+          <div className="eyebrow mb-0.5">{locale === 'ar' ? 'النموذج المتصل' : 'Connected model'}</div>
+          <code dir="ltr" className="font-semibold text-se-navy">{mode.model}</code>
+        </>
+      ) : locale === 'ar' ? (
+        'يعمل الخبير في هذا الإصدار بمحرك تحليل محلي؛ يتصل بنقطة استدلال متوافقة مع OpenAI عند ضبطها.'
+      ) : (
+        'In this build the expert runs on the local analysis engine; it connects to an OpenAI-compatible inference endpoint when one is configured.'
+      )}
+    </div>
+  )
+}
+
 function Drawer({ c, onClose, onLineage }: { c: ArchComponent; onClose: () => void; onLineage: () => void }) {
   const { p, locale } = useT()
   const clockMs = useApp((s) => s.clockMs)
@@ -165,6 +184,7 @@ function Drawer({ c, onClose, onLineage }: { c: ArchComponent; onClose: () => vo
       </span>
       <div className="scroll-thin mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto text-[0.9rem] leading-relaxed">
         <p className="text-ink">{p(c.role)}</p>
+        {(c.id === 'inference' || c.id === 'expert') && <ModelConnection />}
         <div>
           <div className="eyebrow mb-1">{locale === 'ar' ? 'في هذا الحل' : 'In this solution'}</div>
           <p>{p(c.inSolution)}</p>

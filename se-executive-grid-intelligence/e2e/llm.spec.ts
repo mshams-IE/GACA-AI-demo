@@ -1,0 +1,46 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const sse = (chunks: object[]) => chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n'
+const text = (t: string) => sse(t.match(/.{1,8}/gsu)!.map((c) => ({ choices: [{ delta: { content: c } }] })))
+const tool = (name: string) => sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name, arguments: '{}' } }] } }] }])
+
+async function mockModel(page: Page, answer: string) {
+  await page.route('**/api/expert', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true, model: 'test-model' } })
+    const body = route.request().postDataJSON() as { messages: { role: string }[] }
+    const hasTool = body.messages.some((m) => m.role === 'tool')
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: hasTool ? text(answer) : tool('calculate_customer_impact') })
+  })
+}
+
+test('model-backed expert answers with tool calls and a verified figure', async ({ page }) => {
+  await mockModel(page, 'North Riyadh 247 has 13,032 interrupted connections.')
+  await page.goto('/#/?lang=en')
+  await expect(page.getByTestId('expert-model')).toContainText('test-model')
+  await page.getByTestId('expert-input').fill('How many customers are affected?')
+  await page.keyboard.press('Enter')
+  const answer = page.getByTestId('expert-answer').last()
+  await expect(answer).toContainText('13,032 interrupted connections')
+  await expect(answer.getByTestId('tool-chips')).toContainText('Customer impact')
+  await expect(answer.getByTestId('grounding-chip')).toBeVisible()
+})
+
+test('an invented figure is rejected and the prepared answer is shown', async ({ page }) => {
+  await mockModel(page, 'About 987,654 customers are out.')
+  await page.goto('/#/?lang=en')
+  await expect(page.getByTestId('expert-model')).toBeVisible()
+  await page.getByTestId('expert-input').fill('How many customers are affected?')
+  await page.keyboard.press('Enter')
+  const answer = page.getByTestId('expert-answer').last()
+  await expect(answer).toContainText('13,032')
+  await expect(answer).not.toContainText('987,654')
+  await expect(answer.getByTestId('grounding-chip')).toHaveCount(0)
+})
+
+test('without a configured endpoint the local engine answers', async ({ page }) => {
+  await page.goto('/#/?lang=en')
+  await page.getByTestId('expert-input').fill('How many customers are affected?')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('expert-answer').last()).toContainText('13,032')
+  await expect(page.getByTestId('expert-model')).toHaveCount(0)
+})

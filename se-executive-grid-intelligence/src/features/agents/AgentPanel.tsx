@@ -35,9 +35,11 @@ const StepNode = memo(function StepNode({ data }: NodeProps<Node<StepNodeData>>)
   const { step, label, tool, compact, rtl, selected, durationMs } = data
   const st = STEP_STATE_STYLE[step.state]
   const Icon = ICON[step.id]
+  const live = useApp((s) => s.liveSteps.includes(step.id))
   return (
     <div
-      className="relative overflow-hidden rounded-xl border-2 bg-white text-start shadow-sm transition-colors"
+      className={`relative overflow-hidden rounded-xl border-2 bg-white text-start shadow-sm transition-colors ${live ? 'agent-live' : ''}`}
+      data-live={live || undefined}
       style={{ borderColor: selected ? '#001F5E' : step.state === 'queued' ? '#E6E9EF' : st.fg, width: compact ? 138 : 210, padding: compact ? '6px 8px' : '10px 12px' }}
       data-testid={`agent-node-${step.id}`}
       data-state={step.state}
@@ -59,7 +61,7 @@ const StepNode = memo(function StepNode({ data }: NodeProps<Node<StepNodeData>>)
           <span className="num text-[10.5px] text-muted">{durationMs !== undefined ? `${(durationMs / 1000).toFixed(1)}s` : ''}</span>
         </div>
       )}
-      {step.state === 'running' && <div className="running-bar absolute inset-x-0 bottom-0 h-1" />}
+      {(step.state === 'running' || live) && <div className="running-bar absolute inset-x-0 bottom-0 h-1" />}
       <Handle type="source" position={compact ? Position.Bottom : rtl ? Position.Left : Position.Right} />
     </div>
   )

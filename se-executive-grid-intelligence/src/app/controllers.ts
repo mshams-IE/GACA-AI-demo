@@ -4,7 +4,8 @@ import { HOUR, toIso } from '../domain/time'
 import type { Bilingual, ExecutiveAction } from '../domain/types'
 import { LocalExpertProvider, type ExpertAction, type ExpertProvider } from '../services/expert'
 import { AgentRunner } from '../services/orchestrator'
-import { useApp, type TurnScope } from './store'
+import { probeExpertEndpoint, RemoteExpertProvider, type HistoryTurn } from '../services/remoteExpert'
+import { useApp, type ChatTurn, type TurnScope } from './store'
 
 let runner: AgentRunner | undefined
 let provider: ExpertProvider = new LocalExpertProvider()
@@ -71,30 +72,67 @@ export function cancelInvestigation() {
   runner?.cancel()
 }
 
+function chatHistory(): HistoryTurn[] {
+  const s = useApp.getState()
+  const out: HistoryTurn[] = []
+  for (let i = 0; i < s.chat.length - 1; i++) {
+    const u = s.chat[i]
+    const a = s.chat.slice(i + 1).find((t) => t.role === 'expert' && t.answer)
+    if (u.role === 'user' && u.text && a?.answer) out.push({ question: u.text, answer: a.answer.conclusion[s.locale] })
+  }
+  return out
+}
+
+export async function initExpertProvider() {
+  const probe = await probeExpertEndpoint()
+  if (!probe.configured) return
+  setExpertProvider(new RemoteExpertProvider(probe.model, chatHistory))
+  useApp.getState().setExpertMode({ kind: 'model', model: probe.model })
+}
+
 export async function askExpert(question: string) {
   const q = question.trim()
   if (!q) return
   const st = useApp.getState()
   st.pushChat({ id: uid('T'), role: 'user', text: q, scope: turnScope() })
   st.setExpertBusy(true)
+  const turnId = uid('T')
+  const streaming = provider.id === 'model'
+  if (streaming) st.pushChat({ id: turnId, role: 'expert', stream: { text: '', tools: [] }, scope: turnScope() })
   const latest = st.activeRunId ? st.runs[st.activeRunId] : undefined
-  const answer = await provider.answer({
-    question: q,
-    locale: st.locale,
-    context: {
-      clockMs: st.clockMs,
-      window: st.window,
-      regionId: st.regionId,
-      substationId: st.substationId,
-      incidentId: st.incidentId,
-      budgetSarM: st.budgetSarM,
-      windowHours: st.windowHours,
-      demandGrowthPct: st.demandGrowthPct,
+  const update = (fn: (cur: NonNullable<ChatTurn['stream']>) => NonNullable<ChatTurn['stream']>) => {
+    const cur = useApp.getState().chat.find((t) => t.id === turnId)?.stream ?? { text: '', tools: [] }
+    useApp.getState().updateChat(turnId, { stream: fn(cur) })
+  }
+  const answer = await provider.answer(
+    {
+      question: q,
+      locale: st.locale,
+      context: {
+        clockMs: st.clockMs,
+        window: st.window,
+        regionId: st.regionId,
+        substationId: st.substationId,
+        incidentId: st.incidentId,
+        budgetSarM: st.budgetSarM,
+        windowHours: st.windowHours,
+        demandGrowthPct: st.demandGrowthPct,
+      },
+      previous: st.expertMemory,
+      latestRun: latest && latest.state === 'completed' ? latest : undefined,
     },
-    previous: st.expertMemory,
-    latestRun: latest && latest.state === 'completed' ? latest : undefined,
-  })
-  await new Promise((r) => setTimeout(r, 350))
+    streaming
+      ? {
+          onToken: (t) => update((c) => ({ ...c, text: c.text + t })),
+          onReset: () => update((c) => ({ ...c, text: '' })),
+          onTool: (name, step, state) => {
+            if (state === 'running') update((c) => ({ ...c, tools: [...c.tools, name] }))
+            if (step) useApp.getState().setLiveStep(step, state === 'running')
+          },
+        }
+      : undefined,
+  )
+  if (!streaming) await new Promise((r) => setTimeout(r, 350))
   const s2 = useApp.getState()
   const patch = answer.scopePatch
   if (patch) {
@@ -108,7 +146,9 @@ export async function askExpert(question: string) {
     }
   }
   const after = useApp.getState()
-  after.pushChat({ id: uid('T'), role: 'expert', answer, scope: turnScope(), runId: after.activeRunId })
+  if (streaming) after.updateChat(turnId, { answer, stream: undefined, scope: turnScope(), runId: after.activeRunId })
+  else after.pushChat({ id: turnId, role: 'expert', answer, scope: turnScope(), runId: after.activeRunId })
+  useApp.setState({ liveSteps: [] })
   after.setExpertMemory(answer.memory)
   after.setExpertBusy(false)
   if (answer.intent === 'brief' && !(latest && latest.state === 'completed' && latest.outputs.brief)) startInvestigation(q)

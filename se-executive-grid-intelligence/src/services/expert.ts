@@ -3,7 +3,7 @@ import { computeKpis, facilityStatus, incidentsInScope, isIncidentActive, region
 import { IDX, substationCondition, telemetryAt, transformerState } from '../domain/network'
 import { evaluatePlan, type PlanEvaluation } from '../domain/planning'
 import { formatTime, type TimeWindow } from '../domain/time'
-import type { AgentRun, Bilingual, KeyValue, Locale } from '../domain/types'
+import type { AgentRun, AgentStepId, Bilingual, KeyValue, Locale } from '../domain/types'
 
 export type Intent =
   | 'concern_now'
@@ -62,6 +62,17 @@ export interface ExpertAnswer {
   memory: ExpertTurnMemory
   /** Scope changes the expert asks the workspace to apply (e.g. resolved substation). */
   scopePatch?: Partial<ExpertContext>
+  source?: 'local' | 'model'
+  model?: string
+  toolCalls?: { name: string; ms: number }[]
+  grounding?: { verified: boolean; unverified: string[]; checked: number }
+}
+
+export interface ExpertHooks {
+  onToken?: (text: string) => void
+  /** Discard streamed text (tool round started, or the answer failed grounding). */
+  onReset?: () => void
+  onTool?: (name: string, step: AgentStepId | undefined, state: 'running' | 'done') => void
 }
 
 export interface ExpertRequest {
@@ -75,7 +86,7 @@ export interface ExpertRequest {
 /** Model-provider boundary. A hosted model can implement this interface later. */
 export interface ExpertProvider {
   readonly id: string
-  answer(req: ExpertRequest): Promise<ExpertAnswer>
+  answer(req: ExpertRequest, hooks?: ExpertHooks): Promise<ExpertAnswer>
 }
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
@@ -538,8 +549,8 @@ function fallback(_req: ExpertRequest, basis: Bilingual, mem: (e?: Partial<Exper
 
 export class LocalExpertProvider implements ExpertProvider {
   readonly id = 'local-rules-v1'
-  async answer(req: ExpertRequest) {
-    return answerLocally(req)
+  async answer(req: ExpertRequest): Promise<ExpertAnswer> {
+    return { ...answerLocally(req), source: 'local' }
   }
 }
 

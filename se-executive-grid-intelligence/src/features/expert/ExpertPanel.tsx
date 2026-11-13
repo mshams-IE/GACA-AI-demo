@@ -1,4 +1,4 @@
-import { ArrowUp, Bot, Loader2, Sparkles } from 'lucide-react'
+import { ArrowUp, Bot, Loader2, ShieldCheck, Sparkles, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { SNAPSHOT } from '../../data/snapshot'
 import { formatTime } from '../../domain/time'
@@ -51,8 +51,58 @@ function RunTurn({ turn }: { turn: ChatTurn }) {
   )
 }
 
-function AnswerTurn({ turn }: { turn: ChatTurn }) {
+const TOOL_LABEL: Record<string, { en: string; ar: string }> = {
+  get_national_situation: { en: 'National situation', ar: 'الوضع الوطني' },
+  get_incident_context: { en: 'Incident context', ar: 'سياق الحادثة' },
+  trace_affected_network: { en: 'Network trace', ar: 'تتبع الشبكة' },
+  assess_substation_condition: { en: 'Asset condition', ar: 'حالة الأصول' },
+  calculate_customer_impact: { en: 'Customer impact', ar: 'أثر العملاء' },
+  evaluate_restoration_options: { en: 'Restoration options', ar: 'خيارات الاستعادة' },
+  validate_recommendation: { en: 'Validation', ar: 'التحقق' },
+  get_substation: { en: 'Substation profile', ar: 'ملف المحطة' },
+  lookup_prepared_analysis: { en: 'Prepared analysis', ar: 'تحليل معد' },
+}
+
+function ToolChips({ names, live }: { names: string[]; live?: boolean }) {
   const { p } = useT()
+  if (!names.length) return null
+  return (
+    <div className="mb-2 flex flex-wrap gap-1.5" data-testid="tool-chips">
+      {names.map((n, i) => (
+        <span key={i} className={`inline-flex items-center gap-1 rounded-full bg-se-pale px-2 py-0.5 text-[0.7rem] font-medium text-se-blue ${live && i === names.length - 1 ? 'animate-pulse' : ''}`}>
+          <Wrench size={11} />
+          {TOOL_LABEL[n] ? p(TOOL_LABEL[n]) : n}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function StreamTurn({ turn }: { turn: ChatTurn }) {
+  const { locale } = useT()
+  const s = turn.stream!
+  return (
+    <div className="fade-up flex gap-2.5" data-testid="expert-stream">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-se-navy text-white">
+        <Bot size={16} />
+      </div>
+      <div className="min-w-0 flex-1 rounded-2xl rounded-ss-sm border border-se-line bg-white p-3.5 text-[0.9rem] leading-relaxed shadow-sm">
+        <ToolChips names={s.tools} live />
+        {s.text ? (
+          <p className="stream-caret whitespace-pre-wrap font-medium text-se-navy">{s.text}</p>
+        ) : (
+          <p className="flex items-center gap-2 text-[0.82rem] text-muted">
+            <Loader2 size={14} className="animate-spin" />
+            {s.tools.length ? (locale === 'ar' ? 'يستعلم من البيانات المحكومة…' : 'Querying governed data…') : locale === 'ar' ? 'يحلل الخبير السياق…' : 'The expert is analysing the context…'}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function AnswerTurn({ turn }: { turn: ChatTurn }) {
+  const { p, locale } = useT()
   const a = turn.answer!
   return (
     <div className="fade-up flex gap-2.5" data-testid="expert-answer" data-intent={a.intent}>
@@ -60,7 +110,8 @@ function AnswerTurn({ turn }: { turn: ChatTurn }) {
         <Bot size={16} />
       </div>
       <div className="min-w-0 flex-1 rounded-2xl rounded-ss-sm border border-se-line bg-white p-3.5 text-[0.9rem] leading-relaxed shadow-sm">
-        <p className="font-medium text-se-navy">{p(a.conclusion)}</p>
+        {a.toolCalls && a.toolCalls.length > 0 && <ToolChips names={a.toolCalls.map((c) => c.name)} />}
+        <p className="whitespace-pre-wrap font-medium text-se-navy">{p(a.conclusion)}</p>
         {a.points.length > 0 && (
           <ul className="mt-2 space-y-1 text-[0.82rem] text-[#33476E]">
             {a.points.map((pt, i) => (
@@ -85,6 +136,14 @@ function AnswerTurn({ turn }: { turn: ChatTurn }) {
             ))}
           </div>
         )}
+        {a.source === 'model' && a.grounding?.verified && (
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E8F6EE] px-2.5 py-1 text-[0.72rem] font-semibold text-[#0F7B45]" data-testid="grounding-chip">
+            <ShieldCheck size={13} />
+            {locale === 'ar'
+              ? a.grounding.checked === 1 ? 'كل الأرقام مطابقة لنتيجة الأداة' : `كل الأرقام مطابقة لـ ${a.grounding.checked} نتائج أدوات`
+              : `Every figure matched to ${a.grounding.checked === 1 ? 'the tool result' : `${a.grounding.checked} tool results`}`}
+          </div>
+        )}
         <ScopeLine turn={turn} />
       </div>
     </div>
@@ -97,11 +156,12 @@ export function ExpertPanel() {
   const busy = useApp((s) => s.expertBusy)
   const substationId = useApp((s) => s.substationId)
   const regionId = useApp((s) => s.regionId)
+  const mode = useApp((s) => s.expertMode)
   const [input, setInput] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
-  }, [chat.length, busy])
+  }, [chat, busy])
   const ss = SNAPSHOT.substations.find((s) => s.id === substationId)
   const region = SNAPSHOT.regions.find((r) => r.id === regionId)
   const submit = (q: string) => {
@@ -121,6 +181,11 @@ export function ExpertPanel() {
           <h2 className="truncate text-[1.02rem] font-semibold">{t('expertName')}</h2>
           <div className="truncate text-[0.72rem] text-muted">
             {t('scope')}: {ss ? p(ss.name) : region ? p(region.name) : t('national')}
+            {mode.kind === 'model' && mode.model && (
+              <span className="ms-1.5" data-testid="expert-model" dir="ltr">
+                · {mode.model}
+              </span>
+            )}
           </div>
         </div>
       </header>
@@ -141,11 +206,13 @@ export function ExpertPanel() {
             </div>
           ) : turn.role === 'run' ? (
             <RunTurn key={turn.id} turn={turn} />
+          ) : turn.stream && !turn.answer ? (
+            <StreamTurn key={turn.id} turn={turn} />
           ) : (
             <AnswerTurn key={turn.id} turn={turn} />
           ),
         )}
-        {busy && (
+        {busy && !chat.some((c) => c.stream && !c.answer) && (
           <div className="flex items-center gap-2 text-[0.82rem] text-muted">
             <Loader2 size={15} className="animate-spin" /> {locale === 'ar' ? 'يحلل الخبير السياق…' : 'The expert is analysing the context…'}
           </div>

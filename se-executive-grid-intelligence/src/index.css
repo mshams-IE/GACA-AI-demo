@@ -289,3 +289,24 @@ html[data-reduced-motion='true'] *::after {
   opacity: 0;
   pointer-events: none;
 }
+
+.agent-live {
+  border-color: #0066cc !important;
+  box-shadow: 0 0 0 4px rgb(0 102 204 / 0.18), 0 0 18px rgb(0 102 204 / 0.35);
+  animation: agent-pulse 1.1s ease-in-out infinite;
+}
+@keyframes agent-pulse {
+  50% { box-shadow: 0 0 0 7px rgb(0 102 204 / 0.08), 0 0 26px rgb(0 102 204 / 0.45); }
+}
+.stream-caret::after {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-inline-start: 2px;
+  vertical-align: -0.12em;
+  background: #0066cc;
+  animation: caret 0.9s steps(1) infinite;
+}
+@keyframes caret { 50% { opacity: 0; } }
+[data-reduced-motion='true'] .agent-live, [data-reduced-motion='true'] .stream-caret::after { animation: none; }

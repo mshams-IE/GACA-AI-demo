@@ -24,6 +24,8 @@ export interface ChatTurn {
   role: 'user' | 'expert' | 'run'
   text?: string
   answer?: ExpertAnswer
+  /** Live model output while the answer is being composed. */
+  stream?: { text: string; tools: string[] }
   scope: TurnScope
   runId?: string
 }
@@ -62,6 +64,8 @@ interface AppState {
   archTraceRequest?: { kind: 'incident'; nonce: number }
   reducedMotion: boolean
   map3d: boolean
+  expertMode: { kind: 'local' | 'model'; model?: string }
+  liveSteps: AgentStepId[]
 
   setLocale: (l: Locale) => void
   setClock: (ms: number) => void
@@ -93,6 +97,9 @@ interface AppState {
   requestArchTrace: (kind: 'incident') => void
   setReducedMotion: (r: boolean) => void
   setMap3d: (on: boolean) => void
+  updateChat: (id: string, patch: Partial<ChatTurn>) => void
+  setExpertMode: (m: AppState['expertMode']) => void
+  setLiveStep: (step: AgentStepId, on: boolean) => void
 }
 
 const LS_KEY = 'se-grid-intel:v2'
@@ -161,6 +168,8 @@ export const useApp = create<AppState>((set) => ({
   archDeployment: 'private',
   reducedMotion: persisted.reducedMotion ?? false,
   map3d: false,
+  expertMode: { kind: 'local' },
+  liveSteps: [],
   ...initial(),
 
   setLocale: (locale) => set({ locale }),
@@ -221,6 +230,9 @@ export const useApp = create<AppState>((set) => ({
   requestArchTrace: (kind) => set({ archTraceRequest: { kind, nonce: Date.now() } }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setMap3d: (map3d) => set({ map3d }),
+  updateChat: (id, patch) => set((s) => ({ chat: s.chat.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+  setExpertMode: (expertMode) => set({ expertMode }),
+  setLiveStep: (step, on) => set((s) => ({ liveSteps: on ? [...new Set([...s.liveSteps, step])] : s.liveSteps.filter((x) => x !== step) })),
 }))
 
 useApp.subscribe((s) => {
