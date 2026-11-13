@@ -34,6 +34,17 @@ Deep links: `#/` (Digital Experts), `#/experts/grid` (introduction), `#/experts/
 - **One conversation.** On the other pages the side panel shows the same conversation with the selected expert, and *Open chat* returns to the workspace.
 - **Portraits.** The six expert portraits (`src/assets/experts/`) are AI-generated for this build and do not depict any real person.
 
+## How the expert understands and answers
+
+Questions are parsed, routed to an answer family and composed into a short reply. The same pipeline serves English and Arabic.
+
+- **Parsing** (`src/services/nlu.ts`). Picks out substations (by id, name or number, with partial names such as "Jeddah"), transformers (including "transformer B" in the current context), feeders, regions, facilities, metrics, rankings ("top 3", "lowest"), comparisons, counts, trends and times ("at 13:00", "two hours ago", "الساعة ١٢"). Gulf dialect is normalised first (وش، ليش، الحين، طاح). Small typos are corrected against the grid vocabulary ("substaton", "higest loadng").
+- **Families** (`src/services/families.ts`). *rank*, *compare*, *metric at a time*, *trend*, *asset detail* and *count* sit alongside the existing situation, cause, customer, restoration and planning answers. A two-part question ("Why did it trip and when will customers be restored?") is split and answered part by part. A name that matches two assets gets a clarifying question with one-tap answers. Out-of-scope requests (crew dispatch, weather, billing, forecasts, SAIDI/SAIFI) get an honest limit and the nearest questions the expert can answer.
+- **Composition** (`src/services/compose.ts`). The reply leads with the direct answer, then two or three supporting facts; longer answers fold behind *Tell me more*. Each persona has its own openers, and phrasing varies across turns. One *Observation from the snapshot* is added when a check finds something the question did not ask about: a transformer above 90% or its alarm, a DGA caution, a facility on backup, a region with under 5% reserve. Observations are not repeated within a conversation and are not predictions.
+- **Follow-ups and provenance.** Suggested next questions are built from the answer (for example *Compare North Riyadh 247 with East Riyadh 305* after a ranking). *How I know* lists the specialists, the data queries, the evidence identifiers and the snapshot version, plus notes where they apply (the health index is a heuristic, MW uses a 0.95 power factor, trends are straight-line). It shows no confidence percentage.
+
+`src/services/questionBank.test.ts` holds 84 English and Arabic questions (paraphrases, dialect, typos, multi-part, ambiguous and out-of-scope). Each names its expected family and, where it applies, an entity and a figure. The test requires at least 90% to reach the right family (currently 100%). It also requires every figure in every answer to trace to the snapshot or a tool result, and every out-of-scope question to get an honest limit with somewhere to go next.
+
 ## Connecting a language model
 
 Without configuration, the Digital Expert answers with the local engine (`src/services/expert.ts`). To use a model, set these three server-side variables. Any OpenAI-compatible chat completions endpoint works, for example a Cloudera AI Inference endpoint ending in `/v1`:
@@ -44,13 +55,22 @@ Without configuration, the Digital Expert answers with the local engine (`src/se
 | `EXPERT_MODEL` | the served model id |
 | `EXPERT_API_KEY` | the endpoint token |
 
+**Azure OpenAI.** Azure is detected from the host (`*.openai.azure.com` or `*.cognitiveservices.azure.com`). The proxy then authenticates with an `api-key` header and sends `max_completion_tokens`. Either form of base URL works:
+
+| Form | `EXPERT_BASE_URL` | `EXPERT_MODEL` |
+| --- | --- | --- |
+| v1 (preferred) | `https://<resource>.openai.azure.com/openai/v1` | the deployment name, e.g. `gpt-4.1` |
+| Resource root | `https://<resource>.openai.azure.com` | the deployment name; the proxy calls `/openai/deployments/<name>/chat/completions?api-version=…` (`EXPERT_API_VERSION`, default `2024-10-21`) |
+
+`GET /api/expert` reports only whether a model is configured and its name, never the endpoint or the key.
+
 Put them in Cursor secrets (Cloud Agents > Secrets), in the hosting environment, or in an uncommitted `.env.local` for `npm run dev`. They are read only by `api/expert.ts`, which `vite dev`/`vite preview` mount at `/api/expert`. The key never reaches the browser.
 
 How an answer is produced:
 
-1. The browser sends the question, recent turns and the tool schemas to `/api/expert`. The proxy validates the request, adds a guard prompt and streams the model's reply back.
-2. When the model requests a tool (`get_incident_context`, `calculate_customer_impact`, `evaluate_restoration_options` and the others in `src/services/llmTools.ts`), the browser runs it against the snapshot and returns the result. The matching node lights up in the AI Operations Team graph.
-3. Before the answer is accepted, every figure in the model's text is checked against the tool results. Asset names and identifiers are excluded, and Arabic digits are normalised. If any figure cannot be matched, the local answer is shown instead. The chip under the answer says which happened.
+1. The browser sends the question, the last six exchanges, a compact situation summary with the asset glossary, and the tool schemas to `/api/expert`. The proxy validates the request, adds a guard prompt and streams the model's reply back.
+2. When the model requests a tool, the browser runs it against the snapshot and returns the result, and the matching specialist lights up in the team strip. Alongside the incident-level tools there are fine-grained ones, each mapped to a specialist: `list_substations`, `get_transformer_telemetry` (now, at an earlier time, hourly trend), `get_feeder`, `list_incidents`, `compare_regions`, `get_event_timeline`, `what_if_second_trip`, `what_if_plan` and `list_facilities` (`src/services/llmTools.ts`).
+3. Before the answer is accepted, every figure in the model's text is checked against the tool results, and every asset identifier must exist in the snapshot. Arabic digits are normalised. If anything cannot be matched, the local answer is shown instead, and the chip under the answer says which happened. Honest limits and clarifying questions are always answered locally.
 4. On timeout, error or a missing configuration, the local engine answers. The header shows the model id only while a model is in use.
 
 To try the model path without a real endpoint:
@@ -58,7 +78,11 @@ To try the model path without a real endpoint:
 ```bash
 node scripts/mock-llm.mjs   # http://127.0.0.1:5199/v1, token "mock-key"
 EXPERT_BASE_URL=http://127.0.0.1:5199/v1 EXPERT_MODEL=mock-llm EXPERT_API_KEY=mock-key npm run dev
+# Azure request shape against the same mock (api-key header, max_completion_tokens):
+EXPERT_PROVIDER=azure EXPERT_BASE_URL=http://127.0.0.1:5199/openai/v1 EXPERT_MODEL=gpt-4.1 EXPERT_API_KEY=mock-key npm run dev
 ```
+
+The mock picks the most specific tool for the question and answers from its output. `GET http://127.0.0.1:5199/__last` shows the shape of the last request (path, auth style, token fields), never the key.
 
 The offline single file (`file://`) has no server, so it always uses the local engine.
 
