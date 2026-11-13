@@ -235,6 +235,14 @@ export function historyEvents(clockMs: number): HistEvent[] {
 
 /* ---------- demand ---------- */
 
+/** Monthly profile value for a calendar day, eased between mid-month points so months do not step. */
+function seasonal(profile: number[], cal: { month: number; date: number }) {
+  const pos = cal.month + (cal.date - 15.5) / 30.4
+  const lo = Math.floor(pos)
+  const t = pos - lo
+  return profile[(lo + 12) % 12] * (1 - t) + profile[(lo + 13) % 12] * t
+}
+
 const weekdayFactor = (weekday: number) => (weekday === 5 ? 0.93 : weekday === 6 ? 0.96 : 1)
 
 /** Daily peak demand (MW), national or for one region. Today is the live regional demand. */
@@ -242,7 +250,7 @@ export function demandPeakMw(clockMs: number, d: number, regionId?: string): num
   if (d === 0) return Math.round(regionSummaries(clockMs).filter((r) => !regionId || r.regionId === regionId).reduce((a, r) => a + r.demandMw, 0))
   const cal = calendarOf(clockMs, d)
   const r = rng(dateNumber(clockMs, d) * 104729 + 3)
-  const f = DEMAND_SEASON[cal.month] * weekdayFactor(cal.weekday) * (0.95 + 0.04 * r())
+  const f = seasonal(DEMAND_SEASON, cal) * weekdayFactor(cal.weekday) * (0.95 + 0.04 * r())
   return Math.round(SNAPSHOT.regions.filter((x) => !regionId || x.id === regionId).reduce((a, x) => a + x.peakDemandMw, 0) * f)
 }
 
@@ -290,8 +298,8 @@ export function transformerDay(clockMs: number, txId: string, d: number): Transf
   if (ref === undefined) return undefined
   const cal = calendarOf(clockMs, d)
   const r = rng(dateNumber(clockMs, d) * 31337 + tx.id.length * 977 + tx.id.charCodeAt(tx.id.length - 1) * 131 + Number(tx.id.replace(/\D/g, '')))
-  const k = ref * PLANNING_PEAK_FACTOR * DEMAND_SEASON[cal.month] * weekdayFactor(cal.weekday) * (0.95 + 0.05 * r())
-  const topOil = AMBIENT_PEAK[cal.month] + (r() - 0.5) * 2 + tx.ratedTopOilRiseK * Math.pow(k, 1.6) * 0.93
+  const k = ref * PLANNING_PEAK_FACTOR * seasonal(DEMAND_SEASON, cal) * weekdayFactor(cal.weekday) * (0.95 + 0.05 * r())
+  const topOil = seasonal(AMBIENT_PEAK, cal) + (r() - 0.5) * 2 + tx.ratedTopOilRiseK * Math.pow(k, 1.6) * 0.93
   return { loadPct: round1(k * 100), topOilC: round1(topOil) }
 }
 

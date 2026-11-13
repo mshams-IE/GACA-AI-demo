@@ -78,7 +78,7 @@ test('"What should we do?" runs the full team and answers with a validated plan'
   await expect(answer.getByTestId('inline-brief')).toBeVisible()
 })
 
-test('a narrow expert hands an out-of-scope question to the Grid Operations Expert', async ({ page }) => {
+test('a narrow expert hands an out-of-scope question to the expert who owns it', async ({ page }) => {
   await open(page, '/experts/asset/chat')
   await expect(page.getByTestId('workspace-name')).toContainText('Asset Health Expert')
   await ask(page, 'How many customers are affected?')
@@ -86,9 +86,9 @@ test('a narrow expert hands an out-of-scope question to the Grid Operations Expe
   await expect(handoff).toBeVisible()
   await expect(page.getByTestId('team-strip')).toHaveCount(0)
   await handoff.click()
-  await expect(page).toHaveURL(/#\/experts\/grid\/chat/)
+  await expect(page).toHaveURL(/#\/experts\/customer\/chat/)
   const last = page.getByTestId('expert-answer').last()
-  await expect(last).toHaveAttribute('data-expert', 'grid', { timeout: 15_000 })
+  await expect(last).toHaveAttribute('data-expert', 'customer', { timeout: 15_000 })
   await expect(last).toHaveAttribute('data-intent', 'customers')
 })
 
