@@ -40,3 +40,17 @@ test('expert prompts follow the current page', async ({ page }) => {
   await page.getByTestId('open-expert-mobile').click()
   await expect(page.getByTestId('prompt-chip').first()).toHaveText('How does this work behind the scenes?')
 })
+
+test('presenter story picker runs the Jeddah story with spotlight and captions', async ({ page }) => {
+  await page.goto('/#/?lang=en')
+  await page.getByTestId('presenter-toggle').click()
+  await page.getByTestId('story-jeddah').click()
+  await page.getByTestId('presenter-captions').click()
+  await page.getByTestId('presenter-next').click()
+  await expect(page.getByTestId('presenter-caption')).toContainText('Jeddah North 133')
+  await expect(page.getByTestId('presenter-spotlight')).toBeVisible()
+  await page.getByTestId('presenter-next').click()
+  await page.getByTestId('presenter-next').click()
+  await expect(page.getByTestId('presenter-title')).toHaveText('Substation investigation')
+  await expect(page).toHaveURL(/ss=SS-JED-133/)
+})

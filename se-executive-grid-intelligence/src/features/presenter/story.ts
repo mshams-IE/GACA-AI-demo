@@ -1,7 +1,7 @@
 import { SNAPSHOT } from '../../data/snapshot'
 import { toMs } from '../../domain/time'
 import type { Bilingual } from '../../domain/types'
-import { askExpert, go, startInvestigation } from '../../app/controllers'
+import { askExpert, go, performExpertAction, startInvestigation } from '../../app/controllers'
 import { useApp } from '../../app/store'
 
 export interface StoryStep {
@@ -12,6 +12,15 @@ export interface StoryStep {
   /** Autoplay waits for this before advancing. */
   ready?: () => boolean
   playUntilUtc?: string
+  /** CSS selector of the element the step talks about. */
+  spotlight?: string
+}
+
+export interface Story {
+  id: 'riyadh' | 'jeddah' | 'abha'
+  title: Bilingual
+  summary: Bilingual
+  steps: StoryStep[]
 }
 
 const t = (hhmm: string) => `2026-08-12T${hhmm}:00Z`
@@ -26,6 +35,7 @@ export const STORY: StoryStep[] = [
       ar: 'الساعة 12:55 في الرياض في يوم ذروة صيفي. الطلب الإقليمي في الرياض أعلى من التوقع بـ 220 ميجاواط والسعة المتاحة أقل بـ 380 ميجاواط. جدة تستعيد عطل كابل.',
     },
     durationMs: 11000,
+    spotlight: '[data-testid=kpi-row]',
     enter: () => {
       const s = useApp.getState()
       s.resetSession()
@@ -42,6 +52,7 @@ export const STORY: StoryStep[] = [
     },
     durationMs: 12000,
     playUntilUtc: t('10:12'),
+    spotlight: '#main [data-testid=grid-map]',
     enter: () => {
       const s = useApp.getState()
       go('/')
@@ -58,6 +69,7 @@ export const STORY: StoryStep[] = [
       ar: 'بعد تسعين دقيقة تجاوز المحول المتبقي حرارة الإنذار. ننتقل من المملكة إلى الرياض ثم إلى المحطة.',
     },
     durationMs: 9000,
+    spotlight: '#main [data-testid=grid-map]',
     enter: () => {
       const s = useApp.getState()
       s.setClockPlaying(false)
@@ -87,6 +99,7 @@ export const STORY: StoryStep[] = [
       ar: 'يطرح المسؤول سؤالاً واحداً بلغته. يجيب الخبير من النطاق الحالي ويحتفظ بالسياق لأسئلة المتابعة.',
     },
     durationMs: 9000,
+    spotlight: 'aside [data-testid=expert-panel]',
     enter: () => {
       void askExpert(lang() === 'ar' ? 'بماذا يجب أن أقلق الآن؟' : 'What should I be concerned about right now?')
     },
@@ -117,11 +130,26 @@ export const STORY: StoryStep[] = [
       ar: '5 ملايين ريال تستعيد جميع العملاء المنقطعين خلال 12 ساعة. 7 ملايين لا تستعيد عملاء أكثر لكنها تزيل خطر الفصل الثاني على المحول المتبقي.',
     },
     durationMs: 14000,
+    spotlight: '[data-testid=plan-summary]',
     enter: () => {
       const s = useApp.getState()
       s.setAgentExpanded(false)
       go('/planning')
       later(5500, () => void askExpert(lang() === 'ar' ? 'ما الذي يتغير مع 7 مليون ريال؟' : 'What changes with SAR 7 million?'))
+    },
+  },
+  {
+    title: { en: 'What if the second transformer trips?', ar: 'ماذا لو فصل المحول الثاني؟' },
+    narration: {
+      en: 'The last in-service transformer carries 9,567 more connections, including the water pumping station. Raise the heat and demand and watch it approach its trip setting.',
+      ar: 'المحول العامل الأخير يغذي 9,567 توصيلة إضافية بما فيها محطة ضخ المياه. ارفع الحرارة والطلب وشاهد اقترابه من إعداد الفصل.',
+    },
+    durationMs: 13000,
+    spotlight: '[data-testid=whatif-card]',
+    enter: () => {
+      performExpertAction({ kind: 'simulate_second_trip', label: { en: '', ar: '' } })
+      later(3500, () => useApp.getState().setWhatIf({ ambientDeltaC: 4 }))
+      later(6500, () => useApp.getState().setPlanning({ demandGrowthPct: 8 }))
     },
   },
   {
@@ -132,7 +160,10 @@ export const STORY: StoryStep[] = [
     },
     durationMs: 12000,
     enter: () => {
-      useApp.getState().setAgentExpanded(false)
+      const s = useApp.getState()
+      s.setAgentExpanded(false)
+      s.setWhatIf({ secondTrip: false, ambientDeltaC: 0 })
+      s.setPlanning({ demandGrowthPct: 0 })
       go('/briefs')
     },
   },
@@ -150,4 +181,88 @@ export const STORY: StoryStep[] = [
       later(500, () => useApp.getState().requestArchTrace('incident'))
     },
   },
+]
+
+function regionalStory(id: 'jeddah' | 'abha', regionId: string, substationId: string, title: Bilingual, summary: Bilingual, situation: Bilingual, questions: [Bilingual, Bilingual]): Story {
+  return {
+    id,
+    title,
+    summary,
+    steps: [
+      {
+        title: { en: 'National situation', ar: 'الوضع الوطني' },
+        narration: situation,
+        durationMs: 9000,
+        spotlight: '#main [data-testid=grid-map]',
+        enter: () => {
+          const s = useApp.getState()
+          s.resetSession()
+          s.setClock(toMs(SNAPSHOT.defaultClockUtc))
+          go('/')
+        },
+      },
+      {
+        title: { en: `Drill into ${title.en}`, ar: `التعمق في ${title.ar}` },
+        narration: { en: 'From the Kingdom to the region, then to the affected substation.', ar: 'من المملكة إلى المنطقة ثم إلى المحطة المتأثرة.' },
+        durationMs: 8000,
+        spotlight: '#main [data-testid=grid-map]',
+        enter: () => {
+          useApp.getState().selectRegion(regionId)
+          later(1900, () => useApp.getState().selectSubstation(substationId))
+        },
+      },
+      {
+        title: { en: 'Substation investigation', ar: 'التحقيق في المحطة' },
+        narration: { en: 'Feeders, timeline and the restoration estimate for this incident.', ar: 'المغذيات والجدول الزمني وتقدير الاستعادة لهذا الحادث.' },
+        durationMs: 10000,
+        enter: () => {
+          const s = useApp.getState()
+          if (s.substationId !== substationId) s.selectSubstation(substationId, { fly: false })
+          go('/outages')
+        },
+      },
+      {
+        title: { en: 'Ask the expert', ar: 'اسأل الخبير' },
+        narration: { en: 'Two questions an executive would ask, answered from the current scope.', ar: 'سؤالان قد يطرحهما المسؤول، والإجابة من النطاق الحالي.' },
+        durationMs: 12000,
+        spotlight: 'aside [data-testid=expert-panel]',
+        enter: () => {
+          void askExpert(questions[0][lang()]).then(() => later(4000, () => void askExpert(questions[1][lang()])))
+        },
+      },
+    ],
+  }
+}
+
+export const STORIES: Story[] = [
+  {
+    id: 'riyadh',
+    title: { en: 'Riyadh transformer trip', ar: 'فصل محول الرياض' },
+    summary: { en: 'Full journey: trip, investigation, options, what-if, brief and architecture', ar: 'الرحلة الكاملة: الفصل والتحقيق والخيارات وماذا لو والملخص والبنية' },
+    steps: STORY,
+  },
+  regionalStory(
+    'jeddah',
+    'makkah',
+    'SS-JED-133',
+    { en: 'Jeddah cable fault', ar: 'عطل كابل جدة' },
+    { en: 'Underground cable fault in restoration', ar: 'عطل كابل أرضي قيد الاستعادة' },
+    { en: 'Jeddah North 133 lost a feeder to an underground cable fault this morning; crews are restoring it.', ar: 'فقدت محطة شمال جدة 133 مغذياً بسبب عطل كابل أرضي صباح اليوم، والفرق تعمل على الاستعادة.' },
+    [
+      { en: 'Which customers are affected?', ar: 'من هم العملاء المتأثرون؟' },
+      { en: 'When will customers be restored?', ar: 'متى تعود الخدمة للعملاء؟' },
+    ],
+  ),
+  regionalStory(
+    'abha',
+    'asir',
+    'SS-ABH-027',
+    { en: 'Abha dust storm', ar: 'عاصفة أبها الترابية' },
+    { en: 'Overhead line faults after a dust storm', ar: 'أعطال خطوط هوائية بعد عاصفة ترابية' },
+    { en: 'A dust storm over Asir tripped two overhead feeders at Abha 027 shortly before 14:00.', ar: 'تسببت عاصفة ترابية فوق عسير في فصل مغذيين هوائيين في أبها 027 قبيل الساعة 14:00.' },
+    [
+      { en: 'Why did the feeders trip?', ar: 'لماذا فصلت المغذيات؟' },
+      { en: 'When will customers be restored?', ar: 'متى تعود الخدمة للعملاء؟' },
+    ],
+  ),
 ]

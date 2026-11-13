@@ -370,3 +370,11 @@ html[data-reduced-motion='true'] *::after {
   .pack-print { display: block !important; }
   .pack-slide { box-shadow: none; border-radius: 0; break-after: page; }
 }
+
+.spotlight {
+  box-shadow: 0 0 0 9999px rgb(0 15 48 / 0.45), 0 0 0 3px #1fbc8e, 0 0 32px 6px rgb(31 188 142 / 0.45);
+  transition: left 0.45s ease, top 0.45s ease, width 0.45s ease, height 0.45s ease;
+  animation: spot-in 0.5s ease-out;
+}
+@keyframes spot-in { from { opacity: 0; } }
+[data-reduced-motion='true'] .spotlight { transition: none; animation: none; }
