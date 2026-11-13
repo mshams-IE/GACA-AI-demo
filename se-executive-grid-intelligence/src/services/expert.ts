@@ -406,7 +406,7 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
         intent: 'cause',
         conclusion: L(`${inc.driverConfirmed ? 'Confirmed cause' : 'Suspected driver'}: ${inc.suspectedDriver.en}`, `${inc.driverConfirmed ? 'السبب المؤكد' : 'السبب المشتبه'}: ${inc.suspectedDriver.ar}`),
         points: [...inc.evidence, L(`Uncertainty: ${inc.uncertainty.en}`, `عدم اليقين: ${inc.uncertainty.ar}`)],
-        metrics: [{ label: L('Cause status', 'حالة السبب'), value: inc.driverConfirmed ? 'confirmed' : 'suspected', tone: inc.driverConfirmed ? 'positive' : 'warning' }],
+        metrics: [{ label: L('Cause status', 'حالة السبب'), value: inc.driverConfirmed ? L('confirmed', 'مؤكد') : L('suspected', 'مشتبه به'), tone: inc.driverConfirmed ? 'positive' : 'warning' }],
         actions: [{ kind: 'open_substation', substationId: inc.substationId, label: L('View timeline and telemetry', 'عرض الجدول الزمني والقياسات') }],
         basis,
         memory: mem({ intent: 'cause' }),
