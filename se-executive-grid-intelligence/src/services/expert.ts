@@ -51,6 +51,7 @@ export type ExpertAction =
   | { kind: 'open_brief'; label: Bilingual }
   | { kind: 'focus_region'; regionId: string; label: Bilingual }
   | { kind: 'open_architecture'; trace?: 'incident'; label: Bilingual }
+  | { kind: 'simulate_second_trip'; label: Bilingual }
 
 export interface ExpertAnswer {
   intent: Intent
@@ -360,7 +361,10 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
           { label: L('Top-oil', 'حرارة الزيت'), value: `${r1(tel.topOilC)} °C`, tone: tel.topOilC >= tx.topOilAlarmC ? 'critical' : 'neutral' },
           { label: L('Connections exposed', 'توصيلات معرضة'), value: n0(busConn), tone: 'warning' },
         ],
-        actions: [{ kind: 'open_planning', budgetSarM: 7, label: L('See plan with demand response', 'عرض الخطة مع الاستجابة للطلب') }],
+        actions: [
+          { kind: 'simulate_second_trip', label: L('Simulate the second trip', 'محاكاة الفصل الثاني') },
+          { kind: 'open_planning', budgetSarM: 7, label: L('See plan with demand response', 'عرض الخطة مع الاستجابة للطلب') },
+        ],
         basis,
         memory: mem(),
       }

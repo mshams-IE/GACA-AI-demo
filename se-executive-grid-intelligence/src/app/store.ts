@@ -65,6 +65,7 @@ interface AppState {
   reducedMotion: boolean
   map3d: boolean
   expertMode: { kind: 'local' | 'model'; model?: string }
+  whatIf: { secondTrip: boolean; ambientDeltaC: number }
   liveSteps: AgentStepId[]
 
   setLocale: (l: Locale) => void
@@ -100,6 +101,7 @@ interface AppState {
   updateChat: (id: string, patch: Partial<ChatTurn>) => void
   setExpertMode: (m: AppState['expertMode']) => void
   setLiveStep: (step: AgentStepId, on: boolean) => void
+  setWhatIf: (patch: Partial<AppState['whatIf']>) => void
 }
 
 const LS_KEY = 'se-grid-intel:v2'
@@ -169,6 +171,7 @@ export const useApp = create<AppState>((set) => ({
   reducedMotion: persisted.reducedMotion ?? false,
   map3d: false,
   expertMode: { kind: 'local' },
+  whatIf: { secondTrip: false, ambientDeltaC: 0 },
   liveSteps: [],
   ...initial(),
 
@@ -232,6 +235,7 @@ export const useApp = create<AppState>((set) => ({
   setMap3d: (map3d) => set({ map3d }),
   updateChat: (id, patch) => set((s) => ({ chat: s.chat.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
   setExpertMode: (expertMode) => set({ expertMode }),
+  setWhatIf: (patch) => set((s) => ({ whatIf: { ...s.whatIf, ...patch } })),
   setLiveStep: (step, on) => set((s) => ({ liveSteps: on ? [...new Set([...s.liveSteps, step])] : s.liveSteps.filter((x) => x !== step) })),
 }))
 

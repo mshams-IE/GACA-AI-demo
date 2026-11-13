@@ -54,3 +54,16 @@ test('3D view tilts the map and explains column height', async ({ page }) => {
   await toggle.click()
   await expect(page.getByTestId('legend-3d')).toHaveCount(0)
 })
+
+test('second-trip what-if shows the added connections and mitigations', async ({ page }) => {
+  await page.goto('/#/planning?lang=en')
+  const card = page.getByTestId('whatif-card')
+  await expect(card).toContainText('TX-RYD-247-B')
+  await page.getByTestId('whatif-toggle').click()
+  await expect(page.getByTestId('whatif-added')).toContainText('+9,567')
+  await expect(page.getByTestId('whatif-mitigations')).toContainText('SAR 0.35M')
+  await expect(page.getByTestId('whatif-warning')).toHaveCount(0)
+  await page.getByTestId('heat-slider').fill('6')
+  await page.getByTestId('growth-slider').fill('12')
+  await expect(page.getByTestId('whatif-warning')).toBeVisible()
+})

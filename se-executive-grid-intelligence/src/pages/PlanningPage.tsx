@@ -6,6 +6,7 @@ import { isIncidentActive } from '../domain/analytics'
 import { evaluatePlan, type OptionAssessment, type PlanEvaluation } from '../domain/planning'
 import { formatHoursRange } from '../domain/time'
 import { AssignButton } from '../features/planning/AssignDialog'
+import { WhatIfCard } from '../features/planning/WhatIfCard'
 import { Card, Segmented } from '../features/shared/ui'
 import { fmtInt, useT } from '../app/i18n'
 import { activeRun, useApp } from '../app/store'
@@ -248,6 +249,8 @@ export function PlanningPage() {
               {t('indicative')}
             </div>
           </div>
+
+          <WhatIfCard incidentId={inc.id} clockMs={minute} />
 
           <div className="grid gap-5 xl:grid-cols-2">
             <Card title={locale === 'ar' ? 'العملاء المستعادون عبر الزمن' : 'Customers restored over time'}>

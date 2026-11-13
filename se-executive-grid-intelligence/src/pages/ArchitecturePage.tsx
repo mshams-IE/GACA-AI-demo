@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../app/i18n'
+import { CountUp } from '../features/shared/CountUp'
 import { activeRun, useApp } from '../app/store'
 import { go } from '../app/controllers'
 import type { Bilingual } from '../domain/types'
@@ -117,26 +118,6 @@ function Legend({ locale }: { locale: 'en' | 'ar' }) {
       </span>
     </div>
   )
-}
-
-function CountUp({ value, durationMs = 1400 }: { value: number; durationMs?: number }) {
-  const [v, setV] = useState(0)
-  useEffect(() => {
-    if (prefersReducedMotion()) {
-      setV(value)
-      return
-    }
-    const start = performance.now()
-    let raf = 0
-    const tick = (t: number) => {
-      const k = Math.min(1, (t - start) / durationMs)
-      setV(Math.round(value * (1 - Math.pow(1 - k, 3))))
-      if (k < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [value, durationMs])
-  return <>{v.toLocaleString('en-US')}</>
 }
 
 function ModelConnection() {

@@ -179,6 +179,11 @@ export function performExpertAction(a: ExpertAction) {
       go('/architecture')
       if (a.trace) setTimeout(() => useApp.getState().requestArchTrace('incident'), 600)
       break
+    case 'simulate_second_trip':
+      go('/planning')
+      useApp.getState().setWhatIf({ secondTrip: true })
+      setTimeout(() => document.querySelector('[data-testid=whatif-card]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400)
+      break
   }
 }
 
