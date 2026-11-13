@@ -91,7 +91,7 @@ export function CommandWall() {
     navigate({ pathname: '/', search: window.location.hash.split('?')[1] ?? '' })
   }
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && exit()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !useApp.getState().reportSubstationId && exit()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })

@@ -4,6 +4,8 @@ import { formatTime, toMs } from '../domain/time'
 import { KpiRow } from '../features/dashboard/KpiRow'
 import { IncidentList, RegionalReserve } from '../features/dashboard/IncidentList'
 import { GridMap } from '../features/map/GridMap'
+import { AgentDock } from '../features/agents/AgentPanel'
+import { ExpertPanel } from '../features/expert/ExpertPanel'
 import { Card } from '../features/shared/ui'
 import { useT } from '../app/i18n'
 import { useApp } from '../app/store'
@@ -43,19 +45,25 @@ export function OverviewPage() {
         )}
       </PageHeader>
       <KpiRow />
-      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_27rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="card h-[max(30rem,calc(100vh-33rem))] overflow-hidden !rounded-[20px]">
-          <GridMap />
+      <div className="card h-[max(34rem,calc(100vh-30rem))] overflow-hidden !rounded-[20px]" data-testid="overview-map">
+        <GridMap />
+      </div>
+      <div className="grid gap-5 xl:h-[44rem] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]" data-testid="overview-row">
+        <div className="card flex min-h-[34rem] flex-col overflow-hidden">
+          <AgentDock embedded />
         </div>
         <div className="flex min-h-0 flex-col gap-5">
-          <Card title={t('priorityIncidents')} className="min-h-0">
-            <div className="scroll-thin max-h-[calc(100vh-36rem)] min-h-[12rem] overflow-y-auto pe-1">
+          <Card title={t('priorityInsights')} className="flex min-h-0 flex-1 flex-col">
+            <div className="scroll-thin min-h-[12rem] flex-1 overflow-y-auto pe-1 xl:min-h-0" data-testid="priority-insights">
               <IncidentList limit={5} />
             </div>
           </Card>
           <Card title={t('regionalReserve')}>
             <RegionalReserve />
           </Card>
+        </div>
+        <div className="card flex min-h-[34rem] flex-col overflow-hidden">
+          <ExpertPanel />
         </div>
       </div>
     </div>

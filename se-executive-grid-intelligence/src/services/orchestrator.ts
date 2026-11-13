@@ -34,15 +34,36 @@ export const STEP_TOOL: Record<AgentStepId, string> = {
   briefing: 'buildExecutiveBrief',
 }
 
-/** Relative pacing per step so parallel specialists finish at different moments. */
-const STEP_WEIGHT: Record<AgentStepId, number> = {
-  orchestrator: 0.8,
-  topology: 1.3,
-  diagnostics: 1.7,
-  customer: 1.1,
-  planning: 1.6,
-  validation: 1.0,
-  briefing: 1.0,
+/** Step durations in units of `paceMs` (seconds at the default pace of 1000 ms). */
+export const STEP_SECONDS: Record<AgentStepId, number> = {
+  orchestrator: 2.5,
+  topology: 4,
+  diagnostics: 5.5,
+  customer: 3.5,
+  planning: 4.5,
+  validation: 3,
+  briefing: 3.5,
+}
+
+/** Longest dependency chain, used for the overall progress estimate. */
+export const CRITICAL_PATH_SECONDS = (() => {
+  const memo = new Map<AgentStepId, number>()
+  const finish = (id: AgentStepId): number => {
+    if (!memo.has(id)) memo.set(id, STEP_SECONDS[id] + Math.max(0, ...STEP_DEPS[id].map(finish)))
+    return memo.get(id)!
+  }
+  return Math.max(...STEP_ORDER.map(finish))
+})()
+
+const A = (en: string, ar: string): Bilingual => ({ en, ar })
+export const STEP_ACTIVITIES: Record<AgentStepId, Bilingual[]> = {
+  orchestrator: [A('Reading the incident record and scope', 'قراءة سجل الحادثة والنطاق'), A('Locating the substation in the snapshot', 'تحديد المحطة في اللقطة'), A('Dispatching three specialists', 'توزيع المهام على ثلاثة مختصين')],
+  topology: [A('Reading feeder states from the snapshot', 'قراءة حالة المغذيات من اللقطة'), A('Tracing downstream feeders', 'تتبع المغذيات اللاحقة'), A('Checking declared ties for transfer headroom', 'فحص الروابط المعلنة وهامش النقل')],
+  diagnostics: [A('Reading transformer loading against rating', 'مقارنة تحميل المحولات بالقدرة الاسمية'), A('Comparing top-oil with alarm and trip settings', 'مقارنة حرارة الزيت بحدود الإنذار والفصل'), A('Scoring the health index', 'احتساب مؤشر الصحة'), A('Checking N-1 security', 'فحص أمان N-1')],
+  customer: [A('Matching feeders to customer groups', 'ربط المغذيات بمجموعات العملاء'), A('De-duplicating customer groups', 'إزالة تكرار مجموعات العملاء'), A('Flagging critical facilities on backup', 'تحديد المنشآت الحرجة على الاحتياطي')],
+  planning: [A('Listing restoration options in scope', 'حصر خيارات الاستعادة ضمن النطاق'), A('Testing combinations within the budget', 'اختبار التركيبات ضمن الميزانية'), A('Ranking by connections restored in the window', 'الترتيب حسب التوصيلات المستعادة خلال النافذة')],
+  validation: [A('Checking transfer limits and power factor', 'فحص حدود النقل ومعامل القدرة'), A('Confirming critical facilities are covered', 'التأكد من تغطية المنشآت الحرجة'), A('Recording warnings for the brief', 'تسجيل التنبيهات للملخص')],
+  briefing: [A('Drafting the Arabic brief', 'صياغة الملخص بالعربية'), A('Drafting the English brief', 'صياغة الملخص بالإنجليزية'), A('Attaching evidence references', 'إرفاق مراجع الأدلة')],
 }
 
 export interface FailureInjection {
@@ -180,7 +201,7 @@ export class AgentRunner {
     for (let attempt = 1; attempt <= 2; attempt++) {
       const callStart = this.now()
       this.setStep(id, { attempts: attempt })
-      const delay = this.opts.paceMs * STEP_WEIGHT[id]
+      const delay = this.opts.paceMs * STEP_SECONDS[id]
       let result: ToolResult<unknown> | undefined
       let error: Bilingual | undefined
       try {
@@ -191,7 +212,7 @@ export class AgentRunner {
           throw new Error(f.mode === 'permanent' ? 'Data source unavailable for this asset' : 'Timed out reading snapshot partition')
         }
         const fn = this.toolFor(id)
-        const [r] = await Promise.all([Promise.resolve().then(fn), delay ? sleep(delay) : Promise.resolve()])
+        const [r] = await Promise.all([Promise.resolve().then(fn), delay ? this.paced(id, delay) : Promise.resolve()])
         result = r
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
@@ -206,6 +227,7 @@ export class AgentRunner {
               ? {
                   ...s,
                   state: 'completed',
+                  activity: undefined,
                   finishedAtMs: this.now(),
                   toolCalls: [...s.toolCalls, { tool: STEP_TOOL[id], startedAtMs: callStart, finishedAtMs: this.now(), attempt, inputs: result!.inputs, findings: result!.findings, evidenceRefs: result!.evidenceRefs }],
                   summary: summarise(id, result!.data),
@@ -231,6 +253,19 @@ export class AgentRunner {
       }
       this.fail(id, error!)
       return
+    }
+  }
+
+  /** Wait `total` ms while announcing each activity phase of the step. */
+  private async paced(id: AgentStepId, total: number) {
+    const phases = STEP_ACTIVITIES[id]
+    for (const activity of phases) {
+      if (!this.alive()) return
+      this.mutate((r) => {
+        r.steps = r.steps.map((s) => (s.id === id ? { ...s, activity } : s))
+        r.events.push({ type: 'step.progress', atMs: this.now(), stepId: id, message: activity })
+      })
+      await sleep(total / phases.length)
     }
   }
 

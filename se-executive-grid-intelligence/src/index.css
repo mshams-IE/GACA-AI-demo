@@ -378,3 +378,24 @@ html[data-reduced-motion='true'] *::after {
 }
 @keyframes spot-in { from { opacity: 0; } }
 [data-reduced-motion='true'] .spotlight { transition: none; animation: none; }
+
+.robot { display: inline-flex; flex-shrink: 0; }
+.robot svg { overflow: visible; }
+.robot-queued .robot-figure { opacity: 0.45; filter: grayscale(0.7); }
+.robot-cancelled .robot-figure, .robot-stale .robot-figure { opacity: 0.6; filter: grayscale(0.5); }
+.robot-running .robot-figure { animation: robot-bob 1.1s ease-in-out infinite; transform-origin: 32px 60px; }
+.robot-running .robot-eye { animation: robot-blink 2.6s infinite; transform-origin: 32px 25px; }
+.robot-running .robot-tip { animation: robot-tip 0.9s ease-in-out infinite; }
+.robot-running .robot-needle { animation: robot-needle 1.4s ease-in-out infinite; transform-origin: 32px 25px; }
+.robot-scan { animation: robot-scan 1.3s ease-in-out infinite alternate; }
+.robot-badge { animation: robot-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); transform-origin: 52px 13px; }
+@keyframes robot-bob { 50% { transform: translateY(-2.5px) rotate(-2deg); } }
+@keyframes robot-blink { 0%, 44%, 52%, 100% { transform: scaleY(1); } 48% { transform: scaleY(0.1); } }
+@keyframes robot-tip { 50% { opacity: 0.35; } }
+@keyframes robot-needle { 0% { transform: rotate(-60deg); } 50% { transform: rotate(40deg); } 100% { transform: rotate(-60deg); } }
+@keyframes robot-scan { from { transform: translateX(0); } to { transform: translateX(30px); } }
+@keyframes robot-pop { from { transform: scale(0); } }
+.robot-card-done { animation: robot-card-done 0.9s ease-out; }
+@keyframes robot-card-done { 0% { box-shadow: 0 0 0 0 rgb(14 138 102 / 0.5); } 100% { box-shadow: 0 0 0 14px rgb(14 138 102 / 0); } }
+[data-reduced-motion='true'] .robot *, [data-reduced-motion='true'] .robot-card-done { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .robot *, .robot-card-done { animation: none !important; } }

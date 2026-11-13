@@ -56,6 +56,8 @@ interface AppState {
   briefs: BriefDraft[]
   scale: number
   agentExpanded: boolean
+  /** Substation whose investigation window is open. */
+  reportSubstationId?: string
   selectedStep?: AgentStepId
   mapCommand?: MapCommand
   presenterOpen: boolean
@@ -82,6 +84,7 @@ interface AppState {
   putRun: (run: AgentRun) => void
   setActiveRun: (id?: string) => void
   setFailure: (f?: FailureInjection) => void
+  setPace: (paceMs: number) => void
   pushChat: (t: ChatTurn) => void
   setExpertMemory: (m?: ExpertTurnMemory) => void
   setExpertBusy: (b: boolean) => void
@@ -90,6 +93,7 @@ interface AppState {
   saveBrief: (b: BriefDraft) => void
   setScale: (s: number) => void
   setAgentExpanded: (e: boolean) => void
+  openReport: (substationId?: string) => void
   selectStep: (id?: AgentStepId) => void
   setPresenterOpen: (o: boolean) => void
   showToast: (text: Bilingual) => void
@@ -153,7 +157,7 @@ const initial = () => ({
   runs: {},
   activeRunId: undefined,
   failure: undefined,
-  paceMs: 850,
+  paceMs: 1000,
   chat: [],
   expertMemory: undefined,
   expertBusy: false,
@@ -217,6 +221,7 @@ export const useApp = create<AppState>((set) => ({
   putRun: (run) => set((s) => ({ runs: { ...s.runs, [run.id]: run } })),
   setActiveRun: (activeRunId) => set({ activeRunId }),
   setFailure: (failure) => set({ failure }),
+  setPace: (paceMs) => set({ paceMs }),
   pushChat: (t) => set((s) => ({ chat: [...s.chat, t] })),
   setExpertMemory: (expertMemory) => set({ expertMemory }),
   setExpertBusy: (expertBusy) => set({ expertBusy }),
@@ -225,6 +230,7 @@ export const useApp = create<AppState>((set) => ({
   saveBrief: (b) => set((s) => ({ briefs: [b, ...s.briefs.filter((x) => x.id !== b.id)].slice(0, 12) })),
   setScale: (scale) => set({ scale }),
   setAgentExpanded: (agentExpanded) => set({ agentExpanded }),
+  openReport: (reportSubstationId) => set({ reportSubstationId }),
   selectStep: (selectedStep) => set({ selectedStep }),
   setPresenterOpen: (presenterOpen) => set({ presenterOpen }),
   showToast: (text) => set({ toast: { text, nonce: Date.now() } }),

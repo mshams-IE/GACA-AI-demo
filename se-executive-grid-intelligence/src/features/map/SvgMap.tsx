@@ -119,6 +119,7 @@ export function SvgMap({ compact = false }: { compact?: boolean }) {
               data-testid={`ss-marker-${ss.id}`}
               onClick={() => {
                 useApp.getState().selectSubstation(ss.id)
+                if (!compact) useApp.getState().openReport(ss.id)
                 setPopup(ss.id)
               }}
             >

@@ -1,23 +1,14 @@
-import { Background, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
-import { AlertTriangle, Bot, CheckCircle2, ClipboardCheck, FileText, Gauge, Maximize2, Network, Play, ShieldCheck, Square, Users, Workflow, X } from 'lucide-react'
-import { memo, useMemo } from 'react'
+import { Background, Handle, Position, ReactFlow, useReactFlow, useStore, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import { Bot, Maximize2, Play, Square, Timer, X } from 'lucide-react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { SNAPSHOT } from '../../data/snapshot'
 import type { AgentRun, AgentStepId, StepRun } from '../../domain/types'
-import { STEP_DEPS, STEP_ORDER, STEP_TOOL, stepLabel } from '../../services/orchestrator'
+import { CRITICAL_PATH_SECONDS, STEP_DEPS, STEP_ORDER, STEP_TOOL, stepLabel } from '../../services/orchestrator'
 import { cancelInvestigation, go, startInvestigation } from '../../app/controllers'
 import { useT } from '../../app/i18n'
 import { activeRun, useApp } from '../../app/store'
 import { KeyValueList, STEP_STATE_STYLE, StepStateChip } from '../shared/ui'
-
-const ICON: Record<AgentStepId, typeof Bot> = {
-  orchestrator: Workflow,
-  topology: Network,
-  diagnostics: Gauge,
-  customer: Users,
-  planning: ClipboardCheck,
-  validation: ShieldCheck,
-  briefing: FileText,
-}
+import { ROBOT_STATUS, RobotAvatar } from './RobotAvatar'
 
 const SHORT: Record<AgentStepId, { en: string; ar: string }> = {
   orchestrator: { en: 'Orchestrator', ar: 'المنسق' },
@@ -33,36 +24,45 @@ type StepNodeData = { step: StepRun; label: string; tool: string; compact: boole
 
 const StepNode = memo(function StepNode({ data }: NodeProps<Node<StepNodeData>>) {
   const { step, label, tool, compact, rtl, selected, durationMs } = data
+  const { p, locale } = useT()
   const st = STEP_STATE_STYLE[step.state]
-  const Icon = ICON[step.id]
   const live = useApp((s) => s.liveSteps.includes(step.id))
+  const side = { in: rtl ? Position.Right : Position.Left, out: rtl ? Position.Left : Position.Right }
+  const activity = step.state === 'running' && step.activity ? p(step.activity) : undefined
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border-2 bg-white text-start shadow-sm transition-colors ${live ? 'agent-live' : ''}`}
+      className={`relative overflow-hidden rounded-2xl border-2 bg-white text-start shadow-sm transition-colors ${live ? 'agent-live' : ''} ${step.state === 'completed' ? 'robot-card-done' : ''}`}
       data-live={live || undefined}
-      style={{ borderColor: selected ? '#001F5E' : step.state === 'queued' ? '#E6E9EF' : st.fg, width: compact ? 138 : 210, padding: compact ? '6px 8px' : '10px 12px' }}
+      style={{ borderColor: selected ? '#001F5E' : step.state === 'queued' ? '#E6E9EF' : st.fg, width: compact ? 172 : 240, padding: compact ? '8px 10px' : '10px 12px' }}
       data-testid={`agent-node-${step.id}`}
       data-state={step.state}
     >
-      <Handle type="target" position={compact ? Position.Top : rtl ? Position.Right : Position.Left} />
-      <div className="flex items-center gap-1.5">
-        <span className="flex shrink-0 items-center justify-center rounded-md" style={{ background: st.bg, color: st.fg, width: compact ? 20 : 28, height: compact ? 20 : 28 }}>
-          {step.state === 'completed' ? <CheckCircle2 size={compact ? 13 : 16} /> : step.state === 'failed' ? <AlertTriangle size={compact ? 13 : 16} /> : <Icon size={compact ? 13 : 16} />}
-        </span>
-        <span className="truncate font-semibold text-se-navy" style={{ fontSize: compact ? 12.5 : 14 }}>
-          {label}
-        </span>
-      </div>
-      {!compact && (
-        <div className="mt-1.5 flex items-center justify-between gap-2">
-          <code className="truncate text-[10.5px] text-muted" dir="ltr">
-            {tool}
-          </code>
-          <span className="num text-[10.5px] text-muted">{durationMs !== undefined ? `${(durationMs / 1000).toFixed(1)}s` : ''}</span>
+      <Handle id="top" type="target" position={compact ? Position.Top : side.in} />
+      <Handle id="in" type="target" position={side.in} style={{ opacity: 0 }} />
+      <div className="flex items-center gap-2">
+        <RobotAvatar id={step.id} state={live && step.state === 'queued' ? 'running' : step.state} size={compact ? 40 : 50} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold text-se-navy" style={{ fontSize: compact ? 12.5 : 14.5 }}>
+            {label}
+          </div>
+          <span className="mt-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-px font-semibold" style={{ background: st.bg, color: st.fg, fontSize: compact ? 10 : 11 }} data-testid={`agent-status-${step.id}`}>
+            {step.state === 'running' && <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: st.fg }} />}
+            {ROBOT_STATUS[step.state][locale]}
+            {durationMs !== undefined && step.state === 'completed' && <span className="num font-medium">· {(durationMs / 1000).toFixed(1)}s</span>}
+          </span>
         </div>
-      )}
+      </div>
+      <div className="mt-1.5 truncate text-muted" style={{ fontSize: compact ? 10.5 : 11.5, minHeight: compact ? 15 : 17 }} data-testid={`agent-activity-${step.id}`}>
+        {activity ??
+          (compact ? (
+            step.state === 'completed' && step.summary ? p(step.summary) : ''
+          ) : (
+            <code dir="ltr">{tool}</code>
+          ))}
+      </div>
       {(step.state === 'running' || live) && <div className="running-bar absolute inset-x-0 bottom-0 h-1" />}
-      <Handle type="source" position={compact ? Position.Bottom : rtl ? Position.Left : Position.Right} />
+      <Handle id="bottom" type="source" position={compact ? Position.Bottom : side.out} />
+      <Handle id="out" type="source" position={side.out} style={{ opacity: 0 }} />
     </div>
   )
 })
@@ -70,29 +70,33 @@ const StepNode = memo(function StepNode({ data }: NodeProps<Node<StepNodeData>>)
 const nodeTypes = { step: StepNode }
 
 function layout(compact: boolean, rtl: boolean): Record<AgentStepId, { x: number; y: number }> {
+  const m = rtl ? -1 : 1
   if (compact) {
-    const cx = 150
+    const dx = 196
     return {
-      orchestrator: { x: cx, y: 0 },
-      topology: { x: cx - 146, y: 62 },
-      diagnostics: { x: cx, y: 62 },
-      customer: { x: cx + 146, y: 62 },
-      planning: { x: cx, y: 124 },
-      validation: { x: cx, y: 186 },
-      briefing: { x: cx, y: 248 },
+      orchestrator: { x: 0, y: 0 },
+      topology: { x: -dx * m, y: 118 },
+      diagnostics: { x: 0, y: 118 },
+      customer: { x: dx * m, y: 118 },
+      planning: { x: -dx * m, y: 246 },
+      validation: { x: 0, y: 246 },
+      briefing: { x: dx * m, y: 246 },
     }
   }
-  const col = (i: number) => (rtl ? (4 - i) * 260 : i * 260)
+  const col = (i: number) => (rtl ? (4 - i) * 300 : i * 300)
   return {
-    orchestrator: { x: col(0), y: 120 },
+    orchestrator: { x: col(0), y: 150 },
     topology: { x: col(1), y: 0 },
-    diagnostics: { x: col(1), y: 120 },
-    customer: { x: col(1), y: 240 },
-    planning: { x: col(2), y: 120 },
-    validation: { x: col(3), y: 120 },
-    briefing: { x: col(4), y: 120 },
+    diagnostics: { x: col(1), y: 150 },
+    customer: { x: col(1), y: 300 },
+    planning: { x: col(2), y: 150 },
+    validation: { x: col(3), y: 150 },
+    briefing: { x: col(4), y: 150 },
   }
 }
+
+/** In the compact layout the last three steps run along one row and connect side to side. */
+const SIDE_EDGES = new Set(['planning-validation', 'validation-briefing'])
 
 function emptySteps(): StepRun[] {
   return STEP_ORDER.map((id) => ({ id, state: 'queued', dependsOn: STEP_DEPS[id], attempts: 0, toolCalls: [], assumptions: [] }))
@@ -130,6 +134,8 @@ function AgentGraph({ run, compact }: { run?: AgentRun; compact: boolean }) {
         source: d,
         target: s.id,
         animated: active,
+        type: compact ? 'smoothstep' : 'default',
+        ...(compact && SIDE_EDGES.has(`${d}-${s.id}`) ? { sourceHandle: 'out', targetHandle: 'in' } : { sourceHandle: 'bottom', targetHandle: 'top' }),
         style: { stroke: s.state === 'failed' || src.state === 'failed' ? '#D92D20' : done ? '#0066CC' : '#C9D3E3', strokeWidth: done ? 2 : 1.5 },
       }
     }),
@@ -141,7 +147,7 @@ function AgentGraph({ run, compact }: { run?: AgentRun; compact: boolean }) {
       edges={edges}
       nodeTypes={nodeTypes}
       fitView
-      fitViewOptions={{ padding: compact ? 0.08 : 0.15 }}
+      fitViewOptions={{ padding: compact ? 0.06 : 0.12 }}
       nodesDraggable={false}
       nodesConnectable={false}
       panOnDrag={!compact}
@@ -152,8 +158,22 @@ function AgentGraph({ run, compact }: { run?: AgentRun; compact: boolean }) {
       onNodeClick={(_, n) => selectStep(n.id as AgentStepId)}
     >
       <Background gap={18} size={1} color="#E6E9EF" />
+      <AutoFit padding={compact ? 0.06 : 0.12} />
     </ReactFlow>
   )
+}
+
+/** Keep the whole team in view when the panel around the graph changes size. */
+function AutoFit({ padding }: { padding: number }) {
+  const { fitView } = useReactFlow()
+  const el = useStore((s) => s.domNode)
+  useEffect(() => {
+    if (!el) return
+    const ro = new ResizeObserver(() => void fitView({ padding }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el, fitView, padding])
+  return null
 }
 
 function RunHeader({ run }: { run?: AgentRun }) {
@@ -188,6 +208,65 @@ function RunHeader({ run }: { run?: AgentRun }) {
           <Maximize2 size={14} />
         </button>
       )}
+    </div>
+  )
+}
+
+const PHASE: { steps: AgentStepId[]; label: { en: string; ar: string } }[] = [
+  { steps: ['briefing'], label: { en: 'Executive briefing', ar: 'الإحاطة التنفيذية' } },
+  { steps: ['validation'], label: { en: 'Validating the recommendation', ar: 'التحقق من التوصية' } },
+  { steps: ['planning'], label: { en: 'Response planning', ar: 'تخطيط الاستجابة' } },
+  { steps: ['topology', 'diagnostics', 'customer'], label: { en: 'Three specialists in parallel', ar: 'ثلاثة مختصين بالتوازي' } },
+  { steps: ['orchestrator'], label: { en: 'Gathering context', ar: 'جمع السياق' } },
+]
+
+function useTicker(active: boolean) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(id)
+  }, [active])
+  return now
+}
+
+const clock = (ms: number) => {
+  const s = Math.round(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+function RunProgress({ run }: { run?: AgentRun }) {
+  const { locale } = useT()
+  const paceMs = useApp((s) => s.paceMs)
+  const running = run?.state === 'running'
+  const now = useTicker(running)
+  if (!run) return null
+  const elapsed = Math.max(0, (running ? now : (run.finishedAtMs ?? now)) - run.startedAtMs)
+  const estimate = CRITICAL_PATH_SECONDS * paceMs
+  const pct = run.state === 'completed' ? 100 : Math.min(97, estimate ? (elapsed / estimate) * 100 : 0)
+  const active = run.steps.filter((s) => s.state === 'running').map((s) => s.id)
+  const phase = running ? PHASE.find((ph) => ph.steps.some((x) => active.includes(x)))?.label : undefined
+  const label = phase
+    ? phase[locale]
+    : run.state === 'completed'
+      ? locale === 'ar' ? 'اكتمل التحقيق' : 'Investigation complete'
+      : STEP_STATE_STYLE[run.state][locale]
+  const color = run.state === 'failed' ? '#D92D20' : run.state === 'completed' ? '#0E8A66' : run.state === 'running' ? '#0066CC' : '#9A6200'
+  return (
+    <div className="rounded-xl bg-se-surface px-3 py-2" data-testid="run-progress" data-state={run.state}>
+      <div className="flex items-center justify-between gap-2 text-[0.78rem]">
+        <span className="truncate font-semibold" style={{ color }} data-testid="run-phase">
+          {label}
+        </span>
+        <span className="num flex shrink-0 items-center gap-1 text-muted" data-testid="run-elapsed">
+          <Timer size={13} />
+          {clock(elapsed)}
+          {running && <span className="opacity-70">/ ~{clock(estimate)}</span>}
+        </span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+        <div className="h-full rounded-full transition-[width] duration-300 ease-linear" style={{ width: `${pct}%`, background: color }} />
+      </div>
     </div>
   )
 }
@@ -314,19 +393,22 @@ function EventStream({ run, limit }: { run?: AgentRun; limit?: number }) {
   )
 }
 
-export function AgentDock({ fill }: { fill?: boolean }) {
+export function AgentDock({ fill, embedded }: { fill?: boolean; embedded?: boolean }) {
   const run = useApp(activeRun)
   const selected = useApp((s) => s.selectedStep)
   return (
-    <section className={`flex flex-col gap-2 border-b border-se-line p-4 ${fill ? 'min-h-0 flex-1' : 'h-[46%] shrink-0'}`} data-testid="agent-dock">
+    <section className={`flex flex-col gap-2 p-4 ${embedded ? 'min-h-0 flex-1' : `border-b border-se-line ${fill ? 'min-h-0 flex-1' : 'h-[52%] shrink-0'}`}`} data-testid="agent-dock">
       <RunHeader run={run} />
-      <div className="relative min-h-[11rem] flex-1 rounded-xl border border-se-line bg-se-surface/60">
+      <RunProgress run={run} />
+      <div className={`relative flex-1 rounded-xl border border-se-line bg-se-surface/60 ${embedded ? 'min-h-[18rem]' : 'min-h-[11rem]'}`}>
         <AgentGraph run={run} compact />
       </div>
       <RunBanner run={run} />
-      <div className="scroll-thin max-h-[9.5rem] overflow-y-auto">
-        <StepDetail run={run} stepId={selected} />
-      </div>
+      {(!embedded || selected) && (
+        <div className="scroll-thin max-h-[7.5rem] overflow-y-auto">
+          <StepDetail run={run} stepId={selected} />
+        </div>
+      )}
     </section>
   )
 }
@@ -350,6 +432,9 @@ export function AgentExpanded() {
           <div className="min-w-0 flex-1">
             <RunHeader run={run} />
             <div className="num mt-1 text-[0.8rem] text-muted">{scopeLine}</div>
+            <div className="mt-2 max-w-[40rem]">
+              <RunProgress run={run} />
+            </div>
           </div>
           <label className="flex items-center gap-2 text-[0.8rem] text-muted">
             {t('injectFailure')}

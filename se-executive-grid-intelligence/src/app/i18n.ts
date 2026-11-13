@@ -28,6 +28,7 @@ const D = {
   critical: { en: 'critical', ar: 'حرج' },
   ofNetwork: { en: 'of substations', ar: 'من المحطات' },
   priorityIncidents: { en: 'Priority incidents', ar: 'الحوادث ذات الأولوية' },
+  priorityInsights: { en: 'Priority insights', ar: 'رؤى ذات أولوية' },
   regionalReserve: { en: 'Regional supply reserve', ar: 'احتياطي التغذية الإقليمي' },
   layerOutage: { en: 'Outages', ar: 'الانقطاعات' },
   layerHealth: { en: 'Asset health', ar: 'صحة الأصول' },

@@ -6,6 +6,7 @@ import { toMs } from '../domain/time'
 import { AgentDock, AgentExpanded } from '../features/agents/AgentPanel'
 import { ExpertPanel } from '../features/expert/ExpertPanel'
 import { PresenterBar } from '../features/presenter/PresenterBar'
+import { SubstationReportDialog } from '../features/substation/SubstationReportDialog'
 import { bindNavigate } from './controllers'
 import { useT, type DictKey } from './i18n'
 import { useApp } from './store'
@@ -70,6 +71,8 @@ function useUrlSync() {
     const growth = Number(params.get('growth'))
     const win = Number(params.get('window'))
     if (budget || growth || win) s.setPlanning({ budgetSarM: budget || s.budgetSarM, demandGrowthPct: growth || 0, windowHours: win || s.windowHours })
+    const pace = Number(params.get('pace'))
+    if (pace > 0 && pace <= 4) s.setPace(1000 * pace)
     const ss = params.get('ss')
     const region = params.get('region')
     if (ss && SNAPSHOT.substations.some((x) => x.id === ss)) s.selectSubstation(ss)
@@ -124,6 +127,7 @@ export function Shell() {
   const [mobileDock, setMobileDock] = useState<'none' | 'expert' | 'team'>('none')
   const expanded = useApp((s) => s.agentExpanded)
   const wide = location.pathname === '/architecture'
+  const embedded = location.pathname === '/'
   useClockTicker()
   useDocumentAttributes()
   useUrlSync()
@@ -133,6 +137,7 @@ export function Shell() {
     return (
       <div dir={dir} className="h-full">
         <Outlet />
+        <SubstationReportDialog />
         <Toast />
       </div>
     )
@@ -163,10 +168,12 @@ export function Shell() {
         <main className="scroll-thin min-w-0 flex-1 overflow-y-auto pb-20 lg:pb-0" id="main">
           <Outlet />
         </main>
-        <aside className={`no-print hidden w-[25vw] min-w-[24rem] max-w-[34rem] shrink-0 flex-col border-s border-se-line bg-white ${wide ? '' : 'xl:flex'}`} aria-label="expert and operations team">
-          <AgentDock />
-          <ExpertPanel />
-        </aside>
+        {!embedded && (
+          <aside className={`no-print hidden w-[25vw] min-w-[24rem] max-w-[34rem] shrink-0 flex-col border-s border-se-line bg-white ${wide ? '' : 'xl:flex'}`} aria-label="expert and operations team">
+            <AgentDock />
+            <ExpertPanel />
+          </aside>
+        )}
       </div>
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-se-line bg-white py-1.5 lg:hidden" aria-label="primary mobile">
         {NAV.map(({ to, key, icon: Icon }) => (
@@ -176,7 +183,7 @@ export function Shell() {
           </NavLink>
         ))}
       </nav>
-      <div className={`no-print fixed bottom-20 end-4 z-40 flex flex-col gap-2 ${wide ? 'lg:bottom-6' : 'xl:hidden'}`}>
+      <div className={`no-print fixed bottom-20 end-4 z-40 flex-col gap-2 ${embedded ? 'hidden' : 'flex'} ${wide ? 'lg:bottom-6' : 'xl:hidden'}`}>
         <button type="button" className="btn btn-ghost bg-white shadow-lg" onClick={() => setMobileDock('team')} data-testid="open-team-mobile">
           <Network size={18} /> {t('opsTeam')}
         </button>
@@ -184,7 +191,7 @@ export function Shell() {
           <MessageSquare size={18} /> {t('expertName')}
         </button>
       </div>
-      {mobileDock !== 'none' && (
+      {mobileDock !== 'none' && !embedded && (
         <div className={`fixed z-[60] flex flex-col bg-white ${wide ? 'inset-0 shadow-2xl xl:inset-y-0 xl:end-0 xl:start-auto xl:w-[30rem]' : 'inset-0 xl:hidden'}`} dir={dir}>
           <div className="flex items-center justify-between border-b border-se-line px-4 py-3">
             <div className="seg">
@@ -203,6 +210,7 @@ export function Shell() {
         </div>
       )}
       {expanded && <AgentExpanded />}
+      <SubstationReportDialog />
       <PresenterBar />
       <Toast />
     </div>

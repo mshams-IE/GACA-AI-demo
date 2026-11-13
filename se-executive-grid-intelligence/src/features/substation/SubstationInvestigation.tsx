@@ -22,7 +22,7 @@ const STAGE_LABEL: Record<IncidentObservation['kind'], Bilingual> = {
   response: { en: 'Response', ar: 'الاستجابة' },
 }
 
-function LoadBars({ substationId }: { substationId: string }) {
+export function LoadBars({ substationId }: { substationId: string }) {
   const { t, locale } = useT()
   const clockMs = useApp((s) => s.clockMs)
   const ss = IDX.substation.get(substationId)!

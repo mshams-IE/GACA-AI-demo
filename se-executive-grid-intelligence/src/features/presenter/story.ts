@@ -110,7 +110,7 @@ export const STORY: StoryStep[] = [
       en: 'Topology, diagnostics and customer specialists work in parallel, then planning, validation and briefing. Every result carries its tool inputs and evidence.',
       ar: 'يعمل متخصصو الطوبولوجيا والتشخيص وأثر العملاء بالتوازي، ثم التخطيط والتحقق والإحاطة. كل نتيجة تحمل مدخلات أداتها وأدلتها.',
     },
-    durationMs: 8000,
+    durationMs: 20000,
     ready: () => {
       const s = useApp.getState()
       const run = s.activeRunId ? s.runs[s.activeRunId] : undefined

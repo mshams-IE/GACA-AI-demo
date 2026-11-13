@@ -63,7 +63,7 @@ describe('orchestrator', () => {
 
   it('cancels and ignores late results', async () => {
     const { sink, runs } = memorySink()
-    const runner = new AgentRunner('t', scope, sink, { paceMs: 20 })
+    const runner = new AgentRunner('t', scope, sink, { paceMs: 8 })
     const p = runner.start()
     await new Promise((r) => setTimeout(r, 30))
     runner.cancel()

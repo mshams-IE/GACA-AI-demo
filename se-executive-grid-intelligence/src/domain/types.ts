@@ -254,6 +254,8 @@ export interface StepRun {
   assumptions: Bilingual[]
   error?: Bilingual
   note?: Bilingual
+  /** What the specialist is doing right now, while running. */
+  activity?: Bilingual
 }
 
 export interface RunScope {
@@ -271,6 +273,7 @@ export interface RunEvent {
   type:
     | 'run.started'
     | 'step.started'
+    | 'step.progress'
     | 'tool.completed'
     | 'step.failed'
     | 'step.retrying'

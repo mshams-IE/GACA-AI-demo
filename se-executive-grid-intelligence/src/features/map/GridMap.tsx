@@ -415,6 +415,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
                 onClick={(e) => {
                   e.stopPropagation()
                   useApp.getState().selectSubstation(id)
+                  if (!compact) useApp.getState().openReport(id)
                 }}
                 className="relative rounded-full border-[3px] border-white shadow-md transition-transform hover:scale-125"
                 style={{ width: sz, height: sz, background: color, outline: selected ? '3px solid #001F5E' : 'none' }}
