@@ -7,6 +7,7 @@ import { formatTime, type TimeWindow } from '../domain/time'
 import type { AgentRun, AgentStepId, Bilingual, KeyValue, Locale } from '../domain/types'
 import { toMs } from '../domain/time'
 import { parseSlots, splitParts, type Slots } from './nlu'
+import { answerHistory, type HistAsk } from './historyAnswers'
 import { SUBSTATION_INTENTS, answerAsset, answerAtTime, answerClarify, answerCompare, answerCount, answerLimit, answerRank, answerTrend, nearestQuestions } from './families'
 
 export type Intent =
@@ -33,6 +34,8 @@ export type Intent =
   | 'trend'
   | 'asset_detail'
   | 'count'
+  | 'visualize'
+  | 'history'
   | 'multi'
   | 'clarify'
   | 'limit'
@@ -65,6 +68,17 @@ export interface ExpertTurnMemory {
   atMs?: number
   /** Observations already offered, so they are not repeated. */
   noticed?: string[]
+  /** Last history query, so "show it as a chart" or "by cause" can reuse it. */
+  hist?: HistAsk
+}
+
+export interface AnswerChart {
+  kind: 'line' | 'bar'
+  title: Bilingual
+  x: Bilingual[]
+  series: { key: string; label: Bilingual; values: (number | null)[]; unit: string; kind?: 'line' | 'bar'; axis?: 'left' | 'right' }[]
+  refs?: { value: number; label: Bilingual }[]
+  horizontal?: boolean
 }
 
 export type ExpertAction =
@@ -100,6 +114,7 @@ export interface ExpertAnswer {
   insight?: Bilingual
   /** Suggested next questions built from this answer. */
   followUps?: Bilingual[]
+  chart?: AnswerChart
   /** Where the answer came from. */
   howIKnow?: { specialists: AgentStepId[]; tools: string[]; evidence: string[]; notes: Bilingual[] }
 }
@@ -170,17 +185,22 @@ export function classify(question: string, previous?: ExpertTurnMemory, clockMs 
 
 function classifyOne(question: string, previous: ExpertTurnMemory | undefined, clockMs: number): Intent {
   const slots = parseSlots(question, clockMs)
-  return refineIntent(classifyBase(slots.text, previous), slots)
+  return refineIntent(classifyBase(slots.text, previous), slots, previous)
 }
+
+const REUSE_HIST = /\b(by|per|each|across)\s+(cause|region|substation|transformer|day|week|month)|حسب|لكل/
 
 const RANK_METRICS = ['loading', 'top_oil', 'health', 'reserve', 'unserved']
 
 /** Moves a question to a data-driven answer family when its slots ask for one. */
-export function refineIntent(base: Intent, s: Slots): Intent {
-  if (s.outOfScope) return 'limit'
+export function refineIntent(base: Intent, s: Slots, previous?: ExpertTurnMemory): Intent {
+  const histQ = s.chart || !!s.hist?.windows.length || s.histMetric === 'dga' || s.histMetric === 'customer_hours'
+  if (s.outOfScope && !(s.outOfScope === 'weather' && histQ)) return 'limit'
+  if (histQ) return s.chart || s.trend ? 'visualize' : 'history'
   const named = s.regionIds.length + s.substationIds.length + s.transformerIds.length
   if (s.compare && (named >= 2 || (named === 1 && /\b(with|to|against|versus|vs)\b| مع /.test(s.text))) && !/option|خيار|بدائل|sar|ريال|million|مليون/.test(s.text)) return 'compare'
   if (KEEP.includes(base)) return base
+  if (previous?.hist && (s.granularity || REUSE_HIST.test(s.text))) return previous.intent === 'visualize' ? 'visualize' : 'history'
   if (s.ambiguousSubstations.length > 1 && !s.substationIds.length && !s.transformerIds.length && SUBSTATION_INTENTS.includes(base)) return 'clarify'
   const entities = s.regionIds.length + s.substationIds.length + s.transformerIds.length
   if (s.compare && entities >= 2) return 'compare'
@@ -292,6 +312,9 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
       return answerClarify(fam)
     case 'limit':
       return answerLimit(fam)
+    case 'visualize':
+    case 'history':
+      return answerHistory(fam)
 
     case 'concern_now': {
       const k = computeKpis(ctx.clockMs, ctx.window)

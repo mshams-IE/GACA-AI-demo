@@ -82,6 +82,23 @@ describe('remote expert provider', () => {
     expect(bodies[1].messages.some((m) => m.role === 'tool')).toBe(true)
   })
 
+  it('answers history from the history tool and keeps the locally drawn chart', async () => {
+    const q = 'Generate a visualization graph for the last 30 days outages'
+    const out = runLlmTool('get_outage_history', { days: 30 }, req(q)) as { windows: { total: number }[]; today: number }
+    const { fetchImpl } = scripted([sse([toolChunk('get_outage_history', { days: 30 })]), sse(textChunks(`There were ${out.windows[0].total} incidents in the last 30 days, ${out.today} of them today.`))])
+    const a = await new RemoteExpertProvider('test-model', () => [], { fetchImpl }).answer(req(q))
+    expect(a.source).toBe('model')
+    expect(a.grounding?.verified).toBe(true)
+    expect(a.chart?.x).toHaveLength(30)
+    expect(a.howIKnow?.specialists).toEqual(['topology'])
+    expect(a.howIKnow?.notes.some((n) => n.en.includes('reference data, 12 months'))).toBe(true)
+  })
+
+  it('rejects history windows beyond the 12 months held', () => {
+    expect(runLlmTool('get_outage_history', { period: 'the last 2 years' }, req('x'))).toHaveProperty('error')
+    expect(runLlmTool('get_asset_history', { transformer_id: 'TX-RYD-999-Z' }, req('x'))).toHaveProperty('error')
+  })
+
   it('falls back to the local answer when the model invents a figure', async () => {
     const { fetchImpl } = scripted([sse(textChunks('Exactly 987,654 customers are out.'))])
     let resets = 0

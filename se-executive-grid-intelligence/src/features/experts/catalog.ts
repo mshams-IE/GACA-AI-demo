@@ -1,5 +1,6 @@
 import type { AgentStepId, Bilingual } from '../../domain/types'
 import type { Intent } from '../../services/expert'
+import type { HistDomain } from '../../domain/history'
 import grid from '../../assets/experts/grid.jpg'
 import asset from '../../assets/experts/asset.jpg'
 import customer from '../../assets/experts/customer.jpg'
@@ -23,6 +24,8 @@ export interface ExpertDef {
   team: AgentStepId[]
   /** Question types it answers itself; anything else is handed to the Grid Operations Expert. */
   intents: Intent[] | 'all'
+  /** Reference-history domains it can chart and summarise. */
+  historyDomains: HistDomain[] | 'all'
   starters: Bilingual[]
   skills: Bilingual[]
   portrait: string
@@ -47,6 +50,7 @@ export const EXPERTS: ExpertDef[] = [
     greeting: L('Good afternoon. I am following the national network. What would you like to know?', 'مساء الخير. أتابع الشبكة الوطنية. ماذا تود أن تعرف؟'),
     team: ALL_STEPS,
     intents: 'all',
+    historyDomains: 'all',
     starters: [
       L('What should I be concerned about right now?', 'بماذا يجب أن أقلق الآن؟'),
       L('Why did the transformer trip?', 'لماذا فصل المحول؟'),
@@ -71,7 +75,8 @@ export const EXPERTS: ExpertDef[] = [
     ),
     greeting: L('Hello. Which asset would you like me to look at?', 'مرحباً. أي أصل تود أن أفحصه؟'),
     team: ['orchestrator', 'diagnostics', 'topology'],
-    intents: ['attention', 'substation_status', 'cause', 'second_trip', 'concern_now', 'rank', 'compare', 'metric_at_time', 'trend', 'asset_detail', 'count', ...ALWAYS],
+    intents: ['attention', 'substation_status', 'cause', 'second_trip', 'concern_now', 'rank', 'compare', 'metric_at_time', 'trend', 'asset_detail', 'count', 'visualize', 'history', ...ALWAYS],
+    historyDomains: ['asset'],
     starters: [
       L('Which substations need attention?', 'أي المحطات تحتاج انتباهاً؟'),
       L('Why did the transformer trip?', 'لماذا فصل المحول؟'),
@@ -94,7 +99,8 @@ export const EXPERTS: ExpertDef[] = [
     ),
     greeting: L('Hello. Shall we look at who is affected right now?', 'مرحباً. هل نبدأ بمن تأثر الآن؟'),
     team: ['orchestrator', 'customer', 'topology'],
-    intents: ['customers', 'critical_facility', 'restoration_eta', 'region_impact', 'count', 'compare', 'rank', ...ALWAYS],
+    intents: ['customers', 'critical_facility', 'restoration_eta', 'region_impact', 'count', 'compare', 'rank', 'visualize', 'history', ...ALWAYS],
+    historyDomains: ['customer', 'outages'],
     starters: [
       L('Which customers are affected?', 'من هم العملاء المتأثرون؟'),
       L('Is the hospital supplied?', 'هل المستشفى مغذى بالكهرباء؟'),
@@ -117,7 +123,8 @@ export const EXPERTS: ExpertDef[] = [
     ),
     greeting: L('Hello. What budget and time window are we working with?', 'مرحباً. ما الميزانية والنافذة الزمنية التي نعمل بها؟'),
     team: ['orchestrator', 'planning', 'validation', 'briefing'],
-    intents: ['compare_options', 'budget_change', 'demand_scenario', 'restoration_eta', 'brief', 'recommend', ...ALWAYS],
+    intents: ['compare_options', 'budget_change', 'demand_scenario', 'restoration_eta', 'brief', 'recommend', 'visualize', 'history', ...ALWAYS],
+    historyDomains: ['budget', 'demand'],
     starters: [
       L('Compare options within SAR 5 million', 'قارن الخيارات ضمن 5 مليون ريال'),
       L('What changes with SAR 7 million?', 'ما الذي يتغير مع 7 مليون ريال؟'),
@@ -138,6 +145,7 @@ export const EXPERTS: ExpertDef[] = [
     greeting: L('', ''),
     team: [],
     intents: [],
+    historyDomains: [],
     starters: [],
     skills: [L('crews', 'الفرق'), L('work orders', 'أوامر العمل')],
     portrait: field,
@@ -153,6 +161,7 @@ export const EXPERTS: ExpertDef[] = [
     greeting: L('', ''),
     team: [],
     intents: [],
+    historyDomains: [],
     starters: [],
     skills: [L('demand', 'الطلب'), L('peak', 'الذروة'), L('forecast', 'التوقع')],
     portrait: forecast,

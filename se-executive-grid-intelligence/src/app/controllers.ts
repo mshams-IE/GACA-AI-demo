@@ -4,6 +4,7 @@ import { HOUR, toIso } from '../domain/time'
 import type { Bilingual, ExecutiveAction } from '../domain/types'
 import { classify, LocalExpertProvider, type ExpertAction, type ExpertProvider } from '../services/expert'
 import { planTeam } from '../services/team'
+import { bestExpertFor } from '../services/routing'
 import { expertById } from '../features/experts/catalog'
 import { AgentRunner, type RunOptions } from '../services/orchestrator'
 import { probeExpertEndpoint, RemoteExpertProvider, type HistoryTurn } from '../services/remoteExpert'
@@ -108,7 +109,7 @@ export async function askExpert(question: string) {
   const plan = planTeam(classify(q, st.expertMemory, st.clockMs), expert, st.expertMemory, q)
 
   if (!plan.inScope) {
-    const lead = expertById('grid')
+    const lead = bestExpertFor(plan.intent, q, expert.id, st.expertMemory, st.clockMs)
     st.pushChat({
       id: turnId,
       role: 'expert',
@@ -117,12 +118,12 @@ export async function askExpert(question: string) {
       answer: {
         intent: plan.intent,
         conclusion: L(
-          `That question is outside my focus. ${lead.persona.en}, our ${lead.name.en}, can answer it with the full team.`,
-          `هذا السؤال خارج نطاق تركيزي. يستطيع ${lead.persona.ar}، ${lead.name.ar}، الإجابة عنه مع الفريق كاملاً.`,
+          `That question is outside my focus. ${lead.persona.en}, our ${lead.name.en}, works on exactly this and can answer it.`,
+          `هذا السؤال خارج نطاق تركيزي. هذا من اختصاص ${lead.persona.ar}، ${lead.name.ar}، ويمكن الإجابة عنه هناك.`,
         ),
         points: [],
         metrics: [],
-        actions: [{ kind: 'handoff', expertId: lead.id, question: q, label: L(`Ask the ${lead.name.en}`, `اسأل ${lead.name.ar}`) }],
+        actions: [{ kind: 'handoff', expertId: lead.id, question: q, label: L(`Ask ${lead.persona.en}, ${lead.name.en}`, `اسأل ${lead.persona.ar}، ${lead.name.ar}`) }],
         basis: L(`${expert.name.en} · scope check`, `${expert.name.ar} · فحص النطاق`),
         memory: st.expertMemory ?? { intent: plan.intent },
         source: 'local',

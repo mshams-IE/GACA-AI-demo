@@ -4,7 +4,7 @@ import { SNAPSHOT } from '../../data/snapshot'
 import { formatTime } from '../../domain/time'
 import type { AgentStepId, Bilingual } from '../../domain/types'
 import { withLead } from '../../services/compose'
-import type { ExpertAnswer, Intent } from '../../services/expert'
+import type { AnswerChart, ExpertAnswer, Intent } from '../../services/expert'
 import { stepLabel } from '../../services/orchestrator'
 import { askExpert, performExpertAction } from '../../app/controllers'
 import { fmtInt, useT } from '../../app/i18n'
@@ -13,6 +13,7 @@ import { expertById } from '../experts/catalog'
 import { RobotAvatar } from '../agents/RobotAvatar'
 import { GridMap } from '../map/GridMap'
 import { TelemetryCharts } from '../substation/TelemetryCharts'
+import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { KeyValueList, StepStateChip } from '../shared/ui'
 import { canListen, canSpeak, listen, speak, stopSpeaking } from '../voice/voice'
 
@@ -304,6 +305,69 @@ function Points({ points, large }: { points: Bilingual[]; large?: boolean }) {
   )
 }
 
+const CHART_COLORS = ['#0066CC', '#E08A00', '#1FBC8E', '#8A94A6']
+
+function chartValue(v: unknown, unit: string) {
+  const n = Number(v)
+  const s = Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en-US') : Number.isInteger(n) ? String(n) : n.toFixed(1)
+  return unit === ' SAR M' ? `SAR ${s}M` : `${s}${unit}`
+}
+
+function ChartBlock({ chart, large }: { chart: AnswerChart; large?: boolean }) {
+  const { p, locale } = useT()
+  const ar = locale === 'ar'
+  const rows = chart.x.map((x, i) => {
+    const row: Record<string, string | number | null> = { x: p(x) }
+    for (const s of chart.series) row[s.key] = s.values[i]
+    return row
+  })
+  const right = chart.series.some((s) => s.axis === 'right')
+  const horizontal = !!chart.horizontal
+  const height = horizontal ? Math.max(160, rows.length * 30 + 40) : large ? 280 : 220
+  const unitOf = (key: string) => chart.series.find((s) => s.key === key)?.unit ?? ''
+  return (
+    <figure className="mt-3 rounded-xl border border-se-line bg-white px-3 pb-2 pt-3" data-testid="answer-chart">
+      <figcaption className="mb-1 text-[0.8rem] font-semibold text-ink" dir={ar ? 'rtl' : 'ltr'}>
+        {p(chart.title)}
+      </figcaption>
+      <div style={{ height }} dir="ltr">
+        <ResponsiveContainer>
+          <ComposedChart data={rows} layout={horizontal ? 'vertical' : 'horizontal'} margin={{ top: 6, right: right ? 4 : 14, bottom: 0, left: horizontal ? 8 : -6 }}>
+            <CartesianGrid stroke="#EEF1F6" vertical={horizontal} horizontal={!horizontal} />
+            {horizontal ? (
+              <>
+                <XAxis type="number" tick={{ fontSize: 11, fill: '#5B6B8C' }} tickFormatter={(v) => chartValue(v, '')} />
+                <YAxis type="category" dataKey="x" width={150} tick={{ fontSize: 11, fill: '#33415C' }} />
+              </>
+            ) : (
+              <>
+                <XAxis dataKey="x" tick={{ fontSize: 11, fill: '#5B6B8C' }} minTickGap={18} reversed={ar} />
+                <YAxis yAxisId="left" orientation={ar ? 'right' : 'left'} tick={{ fontSize: 11, fill: '#5B6B8C' }} tickFormatter={(v) => chartValue(v, '')} width={52} domain={chart.kind === 'line' ? ['auto', 'auto'] : [0, 'auto']} />
+                {right && <YAxis yAxisId="right" orientation={ar ? 'left' : 'right'} tick={{ fontSize: 11, fill: '#8A94A6' }} tickFormatter={(v) => chartValue(v, '')} width={56} />}
+              </>
+            )}
+            <Tooltip formatter={(v, name, item) => [chartValue(v, unitOf(String(item.dataKey))), name]} />
+            {chart.series.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
+            {!horizontal &&
+              chart.refs?.map((r) => (
+                <ReferenceLine key={r.value} yAxisId="left" y={r.value} stroke="#C0392B" strokeDasharray="5 4" label={{ value: `${p(r.label)} ${chartValue(r.value, unitOf(chart.series[0].key))}`, position: 'insideTopLeft', fontSize: 10, fill: '#9A2B1F' }} />
+              ))}
+            {chart.series.map((s, k) => {
+              const kind = s.kind ?? chart.kind
+              const axis = horizontal ? undefined : s.axis ?? 'left'
+              return kind === 'bar' ? (
+                <Bar key={s.key} dataKey={s.key} name={p(s.label)} yAxisId={axis} fill={CHART_COLORS[k % CHART_COLORS.length]} radius={horizontal ? [0, 4, 4, 0] : [3, 3, 0, 0]} maxBarSize={horizontal ? 18 : 28} isAnimationActive={false} />
+              ) : (
+                <Line key={s.key} dataKey={s.key} name={p(s.label)} yAxisId={axis} stroke={CHART_COLORS[k % CHART_COLORS.length]} strokeWidth={2.2} dot={rows.length <= 14} connectNulls isAnimationActive={false} />
+              )
+            })}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </figure>
+  )
+}
+
 function AnswerParts({ parts, large }: { parts: ExpertAnswer[]; large?: boolean }) {
   const { p } = useT()
   return (
@@ -413,6 +477,7 @@ function ExpertTurn({ turn, large, latest }: { turn: ChatTurn; large?: boolean; 
               {p(withLead(a))}
             </p>
             {a.parts ? <AnswerParts parts={a.parts} large={large} /> : <Points points={a.points} large={large} />}
+            {a.chart && <ChartBlock chart={a.chart} large={large} />}
             {a.insight && (
               <div className="mt-3 flex gap-2 rounded-xl border border-[#F1E3B5] bg-[#FFF9E8] px-3 py-2 text-[0.82rem] text-[#5B4A12]" data-testid="expert-insight">
                 <Lightbulb size={15} className="mt-0.5 shrink-0 text-[#B98900]" aria-hidden />

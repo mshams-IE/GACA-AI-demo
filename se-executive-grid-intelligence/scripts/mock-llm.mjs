@@ -13,6 +13,16 @@ function pickTool(q) {
   const fd = q.match(/FD-\d{3}-\d{2}/)?.[0]
   const at = q.match(/\b(\d{1,2}:\d{2})\b/)?.[1]
   if (fd) return ['get_feeder', { feeder_id: fd }]
+  const days = q.match(/(\d+)\s*(?:days?|يوم)/i)?.[1]
+  const hist = /chart|graph|plot|visuali|history|last (?:week|month|year|\d+)|past \d+|this (?:week|month|year)|months?\b|summer|winter|رسم|بياني|آخر \d+|الشهر|الصيف|الشتاء/i.test(q)
+  if (hist) {
+    const args = days ? { days: Number(days) } : {}
+    if (/budget|spend|ميزاني|إنفاق|انفاق/i.test(q)) return ['get_budget_history', args]
+    if (/demand|الطلب/i.test(q)) return ['get_demand_history', args]
+    if (/dga|top-oil|loading|health|TX-|الزيت|تحميل/i.test(q)) return ['get_asset_history', { ...args, ...(tx ? { transformer_id: tx } : {}) }]
+    if (/customer-hours|customer hours|ساعات/i.test(q)) return ['get_customer_history', { ...args, metric: 'customer_hours' }]
+    return ['get_outage_history', args]
+  }
   if (tx || at || /top-oil|temperature|حرارة/i.test(q)) return ['get_transformer_telemetry', { transformer_id: tx ?? 'TX-RYD-247-B', ...(at ? { at_time: at } : {}) }]
   if (/second trip|فصل ثان/i.test(q)) return ['what_if_second_trip', {}]
   if (/\b(top|highest|rank|most loaded)\b|أعلى|اعلى|أكثر/i.test(q)) return ['list_substations', { sort_by: 'loading', limit: 3, ...(/riyadh|الرياض/i.test(q) ? { region_id: 'riyadh' } : {}) }]
@@ -43,6 +53,13 @@ function answer(name, out, ar, q) {
         : `${out.id} top-oil was ${p.topOilC} °C at ${p.time}; loading is now ${out.now.loadPct}%.`
     }
     if (name === 'get_feeder' && out.id) return ar ? `المغذي ${out.id} يخدم ${fmt(out.connections)} توصيلة.` : `${out.id} serves ${fmt(out.connections)} connections and carries ${out.loadMw} MW.`
+    if (/_history$/.test(name) && out.windows?.length) {
+      const w = out.windows[0]
+      const figure = w.total ?? w.peak ?? w.average
+      return ar
+        ? `خلال ${w.label}، بلغ الإجمالي ${fmt(figure)}${out.today !== undefined ? `، واليوم ${fmt(out.today)}` : ''}.`
+        : `Over ${w.label}, the total was ${fmt(figure)}${out.today !== undefined ? `, with ${fmt(out.today)} today` : ''}.`
+    }
     if (name === 'list_facilities') return ar ? `هناك ${out.total} مرافق مطابقة.` : `There are ${out.total} matching facilities in the snapshot.`
   } catch {
     /* fall through to the generic answer */

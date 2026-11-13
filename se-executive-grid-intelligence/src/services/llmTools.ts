@@ -4,6 +4,8 @@ import { IDX, activeInterruptions, feederStatus, policyLimitMva, substationCondi
 import { HOUR, displayDayStart, formatIsoDate, formatTime, toIso, toMs } from '../domain/time'
 import type { AgentStepId, KeyValue, Locale, RunScope } from '../domain/types'
 import { answerLocally, type ExpertRequest } from './expert'
+import type { HistMetric } from '../domain/history'
+import { HIST_TOOL_METRICS, runHistoryTool } from './historyTools'
 import {
   assessSubstationCondition, calculateCustomerImpact, evaluateRestorationOptions, getIncidentContext, traceAffectedNetwork, validateRecommendation, type ToolResult,
 } from './tools'
@@ -24,6 +26,24 @@ const fn = (name: string, description: string, properties: Record<string, unknow
   type: 'function',
   function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } },
 })
+
+const histArgs = (metrics: HistMetric[], ids: ('region' | 'substation' | 'transformer')[]) => ({
+  metric: { type: 'string', enum: metrics, description: `Measure; defaults to ${metrics[0]}.` },
+  days: { type: 'number', description: 'Window ending today, 1 to 365 days. 12 months of reference history are held.' },
+  period: { type: 'string', description: 'Named period instead of days, e.g. "last month", "this week", "June", "summer", "this year", "compare summer and winter".' },
+  group_by: { type: 'string', enum: ['day', 'week', 'month', 'cause', 'region', 'substation', 'transformer'], description: 'Time buckets (default: day up to 45 days, week up to 183, else month) or a breakdown.' },
+  ...(ids.includes('region') ? { region_id: { type: 'string', description: 'Region id, e.g. riyadh.' } } : {}),
+  ...(ids.includes('substation') ? { substation_id: { type: 'string', description: 'Substation id, e.g. SS-RYD-247.' } } : {}),
+  ...(ids.includes('transformer') ? { transformer_id: { type: 'string', description: 'Transformer id, e.g. TX-RYD-247-B.' } } : {}),
+})
+
+const HISTORY_TOOLS: ToolSchema[] = [
+  fn('get_outage_history', 'Reference outage history (12 months, daily): incidents, interrupted connections and restoration time by day, week or month, by cause or region. Today comes from the live snapshot.', histArgs(HIST_TOOL_METRICS.get_outage_history, ['region', 'substation'])),
+  fn('get_asset_history', 'Reference asset history (12 months): daily peak top-oil and loading per transformer, monthly health index (heuristic), overtemperature trips and DGA samples.', histArgs(HIST_TOOL_METRICS.get_asset_history, ['region', 'substation', 'transformer'])),
+  fn('get_customer_history', 'Reference customer-impact history (12 months, daily): interrupted connections, customer-hours, critical-facility supply events and average restoration hours.', histArgs(HIST_TOOL_METRICS.get_customer_history, ['region', 'substation'])),
+  fn('get_budget_history', 'Reference budget history (12 months, monthly): restoration and maintenance spend against allocation in SAR millions, by category, and actions approved.', histArgs(HIST_TOOL_METRICS.get_budget_history, [])),
+  fn('get_demand_history', 'Reference demand history (12 months, daily): national or regional peak demand in MW with the Saudi seasonal profile.', histArgs(HIST_TOOL_METRICS.get_demand_history, ['region'])),
+]
 
 export const LLM_TOOLS: ToolSchema[] = [
   fn('get_national_situation', 'National KPIs, active incidents and regional supply reserve at the current clock.'),
@@ -70,6 +90,7 @@ export const LLM_TOOLS: ToolSchema[] = [
     category: { type: 'string', enum: ['hospital', 'water', 'civil_defence', 'clinic', 'telecom'] },
     status: { type: 'string', enum: ['on_backup', 'at_risk', 'supplied'] },
   }),
+  ...HISTORY_TOOLS,
   fn('lookup_prepared_analysis', 'The workspace’s own prepared analysis for a question in the current scope, including figures and recommended next actions.', { question: { type: 'string' } }, ['question']),
 ]
 
@@ -92,6 +113,11 @@ export const TOOL_STEP: Record<string, AgentStepId> = {
   what_if_second_trip: 'diagnostics',
   what_if_plan: 'planning',
   list_facilities: 'customer',
+  get_outage_history: 'topology',
+  get_asset_history: 'diagnostics',
+  get_customer_history: 'customer',
+  get_budget_history: 'planning',
+  get_demand_history: 'planning',
 }
 
 const kv = (items: KeyValue[], l: Locale) => items.map((k) => ({ label: k.label[l], value: typeof k.value === 'string' ? k.value : k.value[l] }))
@@ -143,6 +169,7 @@ export function runLlmTool(name: string, args: Record<string, unknown>, req: Exp
     const cond = substationCondition(id, c.clockMs)
     return { id, name: ss.name[l], status: cond.status, maxLoadPct: Math.round(cond.maxLoadPct), healthIndex: cond.healthIndex, nMinus1Secure: cond.nMinus1, interruptedFeeders: cond.interruptedFeeders, reasons: cond.reasons.map((r) => r[l]) }
   }
+  if (name in HIST_TOOL_METRICS) return runHistoryTool(name, args, req)
   const fine = runFineTool(name, args, req)
   if (fine !== undefined) return fine
   if (name === 'lookup_prepared_analysis') {

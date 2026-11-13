@@ -5,6 +5,8 @@ import { toMs } from '../domain/time'
 import { withLead } from './compose'
 import { LocalExpertProvider, type ExpertAnswer, type ExpertContext, type ExpertRequest, type Intent } from './expert'
 import { LLM_TOOLS, runLlmTool, ungroundedNumbers } from './llmTools'
+import { historyEvidence } from './historyAnswers'
+import { parseSlots } from './nlu'
 
 /**
  * Evaluation bank: realistic executive questions in English and Arabic, including paraphrases,
@@ -119,6 +121,24 @@ export const BANK: Case[] = [
   { q: 'حالة المحول B', intent: 'asset_detail', entity: 'TX-RYD-247-B' },
   { q: 'وش الطقس بكرة؟', intent: 'limit' },
   { q: 'عطني نظرة على عسير', intent: 'asset_detail', figure: '3,554' },
+  // reference history and charts
+  { q: 'Generate a visualization graph for the last 30 days outages', intent: 'visualize', figure: '45' },
+  { q: 'chart outages by region this month', intent: 'visualize', entity: 'Riyadh', figure: '22%' },
+  { q: 'plot TX-RYD-247-B top-oil over the last 30 days', intent: 'visualize', entity: 'TX-RYD-247-B', figure: '92.8 °C' },
+  { q: 'customer-hours last week', intent: 'history', figure: '110,695' },
+  { q: 'budget spend over the last 12 months', intent: 'history', figure: 'SAR 164.9M' },
+  { q: 'compare summer and winter outages', intent: 'history', figure: '1.7' },
+  { q: 'peak demand in June', intent: 'history', figure: '65,973 MW' },
+  { q: 'this month against the 12-month average', intent: 'history', figure: '1.9' },
+  { q: 'DGA trend for TX-RYD-247-A', intent: 'visualize', entity: 'TX-RYD-247-A', figure: '3.4 ppm' },
+  { q: 'outages over the last 2 years', intent: 'limit' },
+  { q: 'آخر 30 يوم انقطاعات رسم بياني', intent: 'visualize', figure: '45' },
+  { q: 'رسم بياني للإنفاق خلال آخر 12 شهرا', intent: 'visualize', figure: '164.9' },
+  { q: 'ذروة الطلب في الصيف مقارنة بالشتاء', intent: 'history', figure: '65,459' },
+  { q: 'ساعات انقطاع العملاء الأسبوع الماضي', intent: 'history', figure: '110,695' },
+  { q: 'كم عدد الحوادث في يونيو؟', intent: 'history' },
+  { q: 'أي منطقة سجلت أكثر انقطاعات خلال الشهر الماضي؟', intent: 'history', entity: 'الرياض' },
+  { q: 'الانقطاعات خلال السنتين الماضيتين', intent: 'limit' },
 ]
 
 const ctx: ExpertContext = { clockMs: toMs(SNAPSHOT.defaultClockUtc), window: 'today', budgetSarM: 5, windowHours: 12, demandGrowthPct: 0 }
@@ -140,7 +160,7 @@ function governedSources(req: ExpertRequest): string[] {
   const pct = Number(/(\d+(?:\.\d+)?)\s*%/.exec(req.question)?.[1])
   const scenario = Number.isFinite(pct) ? [JSON.stringify(runLlmTool('what_if_plan', { demand_growth_pct: pct }, req)), JSON.stringify(runLlmTool('validate_recommendation', { demand_growth_pct: pct }, req))] : []
   const hit = sourceCache.get(key)
-  if (hit) return [...hit, ...scenario, req.question]
+  if (hit) return [...hit, ...scenario, ...historyOf(req), req.question]
   const out = [JSON.stringify(SNAPSHOT)]
   for (const t of LLM_TOOLS) out.push(JSON.stringify(runLlmTool(t.function.name, {}, req)))
   for (const sort of ['loading', 'customers', 'health', 'status']) out.push(JSON.stringify(runLlmTool('list_substations', { sort_by: sort, limit: 30 }, req)))
@@ -151,8 +171,10 @@ function governedSources(req: ExpertRequest): string[] {
     out.push(JSON.stringify(telemetrySeries(tx.id).map((p) => [p.loadMva, p.loadPct, p.topOilC, p.ambientC])))
   }
   sourceCache.set(key, out)
-  return [...out, ...scenario, req.question]
+  return [...out, ...scenario, ...historyOf(req), req.question]
 }
+
+const historyOf = (req: ExpertRequest) => [JSON.stringify(historyEvidence(parseSlots(req.question, req.context.clockMs), req.context, req.previous))]
 
 describe('question bank', () => {
   it('has around 80 questions in both languages', () => {

@@ -39,10 +39,10 @@ export async function probeExpertEndpoint(timeoutMs = 2500): Promise<{ configure
 }
 
 const PERSONA: Record<string, string> = {
-  grid: 'Faisal, the Grid Operations Expert: calm, operational, leads with what matters now',
-  asset: 'the Asset Health Expert: precise about telemetry, limits and condition',
-  customer: 'the Customer Impact Expert: plain-spoken about who is affected and for how long',
-  planning: 'the Restoration Planning Expert: weighs options, cost and trade-offs',
+  grid: 'Faisal, the Grid Operations Expert: calm, operational, leads with what matters now; covers outages, substations and their 12-month outage history',
+  asset: 'Noura, the Asset Health Expert: precise about telemetry, limits and condition; covers transformer and DGA history',
+  customer: 'Omar, the Customer Impact Expert: plain-spoken about who is affected and for how long; covers customer-impact and outage history',
+  planning: 'Sarah, the Restoration Planning Expert: weighs options, cost and trade-offs; covers budget and demand history',
 }
 
 /** One-line situation summary and asset glossary, so the model names real assets. */
@@ -70,6 +70,8 @@ export function systemPrompt(req: ExpertRequest) {
     'Use only asset identifiers from the glossary or tool results. If a name matches more than one asset, ask one short clarifying question instead of guessing.',
     'Describe causes as a "suspected driver" unless the tool says the driver is confirmed. Never give probabilities, confidence percentages, SAIDI or SAIFI. Transformer ratings are MVA; convert to MW only with the stated 0.95 power factor.',
     'Load-transfer figures are indicative, not switching plans. You cannot operate breakers, switch, dispatch crews or contact customers; suggest assigning actions for operational review instead.',
+    'For past days, weeks or months call the matching history tool (get_outage_history, get_asset_history, get_customer_history, get_budget_history, get_demand_history). They hold 12 months of reference data; today comes from the live snapshot. Quote totals, peaks and averages from the result; when today differs from the seasonal norm, say so plainly. The app draws any chart from the same data, so do not describe one. Never claim more than 12 months.',
+    'Do not refer the user to another expert; the app routes questions to the right expert itself.',
     'All times are Asia/Riyadh (AST).',
     scopeSummary(req),
     `Current scope: snapshot ${SNAPSHOT.version}; clock ${formatTime(c.clockMs, 'en')}; region ${region?.name.en ?? 'national'}; substation ${ss ? `${ss.id} ${ss.name.en}` : 'none'}; incident ${c.incidentId ?? 'none'}; budget SAR ${c.budgetSarM}M; window ${c.windowHours} h; demand +${c.demandGrowthPct}%.`,
@@ -204,6 +206,7 @@ export class RemoteExpertProvider implements ExpertProvider {
         const notes: Bilingual[] = [
           { en: `Written by ${this.model ?? 'the model'} from tool results; every figure and identifier was checked against them.`, ar: `صاغها ${this.model ?? 'النموذج'} من نتائج الأدوات؛ وتمت مطابقة كل رقم ومعرّف معها.` },
           { en: `Operating snapshot ${SNAPSHOT.version}; times in Asia/Riyadh.`, ar: `اللقطة التشغيلية ${SNAPSHOT.version}؛ الأوقات بتوقيت الرياض.` },
+          ...(composed.howIKnow?.notes ?? []).filter((n) => n.en.includes('reference data')),
         ]
         return {
           ...composed,

@@ -4,6 +4,9 @@ import { IDX, telemetryAt, transformerState } from '../domain/network'
 import { formatIsoDate, formatTime } from '../domain/time'
 import type { Bilingual } from '../domain/types'
 import type { ExpertAnswer, ExpertRequest, Intent } from './expert'
+import { METRIC_DOMAIN, type HistDomain } from '../domain/history'
+import { HISTORY_TOOL } from './historyAnswers'
+import { topicOwner } from './routing'
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 const r1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
@@ -148,6 +151,19 @@ function followUpsFor(a: ExpertAnswer, clockMs: number, asked = ''): Bilingual[]
     case 'demand_scenario':
       out.push(q('Why?', 'لماذا؟'), q('What about the other option?', 'وماذا عن الخيار الآخر؟'), q('What if demand rises by 8%?', 'ماذا لو ارتفع الطلب 8%؟'))
       break
+    case 'visualize':
+    case 'history': {
+      const h = m.hist
+      if (!h) break
+      const dom = METRIC_DOMAIN[h.metric]
+      if (a.intent === 'history') out.push(q('Show this as a chart', 'اعرض ذلك في رسم بياني'))
+      if (!h.by && (h.metric === 'incidents' || h.metric === 'connections' || h.metric === 'customer_hours')) out.push(q('Break it down by cause', 'قسّمها حسب السبب'), q('Break it down by region', 'قسّمها حسب المنطقة'))
+      if (h.metric === 'spend') out.push(q('Break it down by cause', 'قسّمها حسب السبب'))
+      if (h.windows.length === 1 && h.windows[0].from - h.windows[0].to < 120) out.push(q(`Compare summer and winter ${dom === 'asset' ? 'top-oil' : dom === 'budget' ? 'spend' : dom === 'demand' ? 'peak demand' : 'outages'}`, `قارن ${dom === 'asset' ? 'حرارة الزيت' : dom === 'budget' ? 'الإنفاق' : dom === 'demand' ? 'ذروة الطلب' : 'الانقطاعات'} بين الصيف والشتاء`))
+      if (dom === 'asset' && h.metric !== 'dga') out.push(q('Plot the DGA trend for TX-RYD-247-A', 'ارسم اتجاه تحليل الغازات لـ TX-RYD-247-A'))
+      if (h.windows[0]?.from !== 364) out.push(q('Show the last 12 months', 'اعرض آخر 12 شهراً'))
+      break
+    }
     case 'multi':
       for (const p of a.parts ?? []) out.push(...followUpsFor(p, clockMs, asked))
       break
@@ -199,11 +215,21 @@ function notesOf(a: ExpertAnswer, insight: boolean): Bilingual[] {
   if (/health index/.test(all)) notes.push(L('The health index is a heuristic, not a condition assessment.', 'مؤشر الصحة تقديري وليس تقييماً للحالة.'))
   if (/\bMW\b/.test(all) && /feeder|FD-/.test(all)) notes.push(L('Feeder MW uses a 0.95 power factor.', 'ميجاواط المغذي بمعامل قدرة 0.95.'))
   if (a.intent === 'trend') notes.push(L('Trends are straight-line extrapolations, not forecasts.', 'الاتجاهات استقراء خطي وليست تنبؤات.'))
+  if (a.memory.hist && (a.intent === 'history' || a.intent === 'visualize'))
+    notes.push(L(`${HIST_SOURCE[METRIC_DOMAIN[a.memory.hist.metric]].en} (reference data, 12 months); today comes from the operating snapshot.`, `${HIST_SOURCE[METRIC_DOMAIN[a.memory.hist.metric]].ar} (بيانات مرجعية، 12 شهراً)؛ وقيم اليوم من اللقطة التشغيلية.`))
   if (insight) notes.push(L('“I also noticed” is an observation from the snapshot, not a prediction.', '«لاحظت أيضاً» ملاحظة من اللقطة وليست تنبؤاً.'))
   return notes
 }
 
-const LOWER_START = /^(Over|By|Within|At|The|There|Without|Neither|Suspected|Priority|In|On|Of|Across|Yes|No|Two|Three|None|All)\b/
+const HIST_SOURCE: Record<HistDomain, Bilingual> = {
+  outages: L('Outage history', 'سجل الانقطاعات'),
+  asset: L('Asset history', 'سجل الأصول'),
+  customer: L('Customer impact history', 'سجل أثر العملاء'),
+  budget: L('Budget history', 'سجل الميزانية'),
+  demand: L('Demand history', 'سجل الطلب'),
+}
+
+const LOWER_START = /^(Over|Today|Summer|Winter|Spring|Autumn|By|Within|At|The|There|Without|Neither|Suspected|Priority|In|On|Of|Across|Yes|No|Two|Three|None|All)\b/
 
 /** Conclusion with the persona opener; an English opener ending in a comma runs into the sentence. */
 export function withLead(a: Pick<ExpertAnswer, 'lead' | 'conclusion'>): Bilingual {
@@ -212,14 +238,33 @@ export function withLead(a: Pick<ExpertAnswer, 'lead' | 'conclusion'>): Bilingua
   return L(`${a.lead.en} ${en}`, `${a.lead.ar} ${a.conclusion.ar}`)
 }
 
+/** An unanswerable question points to the expert whose subject it is, or names them when they are on request. */
+function withReferral(a: ExpertAnswer, req: ExpertRequest): ExpertAnswer {
+  if (a.intent !== 'unknown' && a.intent !== 'limit') return a
+  if (a.actions.some((x) => x.kind === 'handoff')) return a
+  const owner = topicOwner(req.question)
+  if (!owner || owner.id === (req.expertId ?? 'grid')) return a
+  if (!owner.available) {
+    const said = `${a.conclusion.en} ${a.points.map((p) => p.en).join(' ')}`
+    if (said.includes(owner.name.en)) return a
+    return { ...a, points: [...a.points, L(`${owner.persona.en}, our ${owner.name.en}, covers this and is available on request.`, `يغطي هذا ${owner.persona.ar}، ${owner.name.ar}، وهو متاح عند الطلب.`)] }
+  }
+  if (a.intent === 'limit') return a
+  return {
+    ...a,
+    actions: [{ kind: 'handoff', expertId: owner.id, question: req.question, label: L(`Ask ${owner.persona.en}, ${owner.name.en}`, `اسأل ${owner.persona.ar}، ${owner.name.ar}`) }, ...a.actions],
+  }
+}
+
 /** Shapes a local answer into a conversational reply: opener, one observation, follow-ups and provenance. */
 export function composeAnswer(a: ExpertAnswer, req: ExpertRequest): ExpertAnswer {
   const clockMs = req.context.clockMs
   const turn = req.turn ?? 0
-  if (QUIET.includes(a.intent)) return { ...a, followUps: a.followUps ?? followUpsFor(a, clockMs, req.question), memory: { ...a.memory, noticed: req.previous?.noticed } }
+  if (QUIET.includes(a.intent)) return { ...withReferral(a, req), followUps: a.followUps ?? followUpsFor(a, clockMs, req.question), memory: { ...a.memory, noticed: req.previous?.noticed } }
+  const hist = a.intent === 'history' || a.intent === 'visualize'
   const said = textOf(a).join(' ')
   const noticed = req.previous?.noticed ?? []
-  const pick = snapshotInsights(clockMs).find((i) => !noticed.includes(i.key) && !i.mentions.some((m) => said.includes(m)))
+  const pick = hist ? undefined : snapshotInsights(clockMs).find((i) => !noticed.includes(i.key) && !i.mentions.some((m) => said.includes(m)))
   const lead = opener(req.expertId, turn)
   const notice = NOTICE[turn % NOTICE.length]
   return {
@@ -229,7 +274,7 @@ export function composeAnswer(a: ExpertAnswer, req: ExpertRequest): ExpertAnswer
     followUps: followUpsFor(a, clockMs, req.question),
     howIKnow: {
       specialists: [],
-      tools: INTENT_TOOLS[a.intent] ?? [...new Set((a.parts ?? []).flatMap((p) => INTENT_TOOLS[p.intent] ?? []))],
+      tools: hist && a.memory.hist ? [HISTORY_TOOL[METRIC_DOMAIN[a.memory.hist.metric]]] : INTENT_TOOLS[a.intent] ?? [...new Set((a.parts ?? []).flatMap((p) => INTENT_TOOLS[p.intent] ?? []))],
       evidence: evidenceOf(a),
       notes: notesOf(a, !!pick),
     },

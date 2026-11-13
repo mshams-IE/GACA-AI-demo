@@ -615,7 +615,7 @@ export function answerClarify(a: FamilyArgs): ExpertAnswer {
 
 const LIMITS: Record<string, { why: Bilingual; nearest: Bilingual[]; expert?: Bilingual }> = {
   crews: {
-    why: L('I have no crew, dispatch or work-order data, and I cannot send anyone. Field coordination needs the Field Operations Expert, available on request.', 'لا تتوفر لدي بيانات الفرق أو الإرسال أو أوامر العمل، ولا يمكنني إرسال أحد. يحتاج التنسيق الميداني إلى خبير العمليات الميدانية المتاح عند الطلب.'),
+    why: L('I have no crew, dispatch or work-order data, and I cannot send anyone. Field coordination needs Khalid, our Field Operations Expert, available on request.', 'لا تتوفر لدي بيانات الفرق أو الإرسال أو أوامر العمل، ولا يمكنني إرسال أحد. يحتاج التنسيق الميداني إلى خالد، خبير العمليات الميدانية، المتاح عند الطلب.'),
     nearest: [L('When will customers be restored?', 'متى تعود الخدمة للعملاء؟'), L('Compare options within SAR 5 million', 'قارن الخيارات ضمن 5 مليون ريال')],
   },
   billing: {
@@ -623,11 +623,15 @@ const LIMITS: Record<string, { why: Bilingual; nearest: Bilingual[]; expert?: Bi
     nearest: [L('Which customers are affected?', 'من هم العملاء المتأثرون؟'), L('Is the hospital supplied?', 'هل المستشفى مغذى بالكهرباء؟')],
   },
   reliability_index: {
-    why: L('I do not report SAIDI or SAIFI: this snapshot covers one operating day, not the period those indices need. I can give interrupted connections and customer-minutes for today.', 'لا أقدم مؤشري SAIDI وSAIFI: تغطي هذه البيانات يوم تشغيل واحداً وليس الفترة التي يحتاجها المؤشران. يمكنني تقديم التوصيلات المنقطعة ودقائق الانقطاع لليوم.'),
-    nearest: [L('How many customers are affected?', 'كم عدد العملاء المتأثرين؟'), L('Which region has the greatest outage impact?', 'أي منطقة لديها أكبر أثر للانقطاع؟')],
+    why: L('I do not report SAIDI or SAIFI: those are regulated indices calculated from the full customer base and official interruption records, which I do not hold. I can give interrupted connections and customer-hours over the last 12 months of reference history.', 'لا أقدم مؤشري SAIDI وSAIFI: فهما مؤشران تنظيميان يُحسبان من قاعدة العملاء الكاملة وسجلات الانقطاع الرسمية، وهي غير متوفرة لدي. يمكنني تقديم التوصيلات المنقطعة وساعات انقطاع العملاء خلال آخر 12 شهراً من السجل المرجعي.'),
+    nearest: [L('Customer-hours over the last 12 months', 'ساعات انقطاع العملاء خلال آخر 12 شهراً'), L('Which region has the greatest outage impact?', 'أي منطقة لديها أكبر أثر للانقطاع؟')],
+  },
+  history_range: {
+    why: L('I hold 12 months of daily reference history, so I cannot go further back or compare year on year. I can show the last 12 months or any window within them.', 'أحتفظ بسجل مرجعي يومي لمدة 12 شهراً، لذا لا يمكنني الرجوع أبعد من ذلك أو المقارنة سنة بسنة. يمكنني عرض آخر 12 شهراً أو أي فترة ضمنها.'),
+    nearest: [L('Chart outages over the last 12 months', 'ارسم الانقطاعات خلال آخر 12 شهراً'), L('Compare summer and winter outages', 'قارن انقطاعات الصيف والشتاء')],
   },
   forecast: {
-    why: L('I work on today’s operating snapshot and do not forecast future days. The Demand Forecasting Expert is available on request. I can test a demand increase against today’s plan.', 'أعمل على بيانات تشغيل اليوم ولا أتوقع الأيام القادمة. خبيرة توقع الطلب متاحة عند الطلب. يمكنني اختبار زيادة في الطلب على خطة اليوم.'),
+    why: L('I work on today’s operating snapshot and do not forecast future days. Mei, our Demand Forecasting Expert, is available on request. I can test a demand increase against today’s plan.', 'أعمل على بيانات تشغيل اليوم ولا أتوقع الأيام القادمة. مي، خبيرة توقع الطلب، متاحة عند الطلب. يمكنني اختبار زيادة في الطلب على خطة اليوم.'),
     nearest: [L('What if demand rises by 8%?', 'ماذا لو ارتفع الطلب 8%؟'), L('Is TX-RYD-247-B loading rising?', 'هل تحميل TX-RYD-247-B في ارتفاع؟')],
   },
   weather: {

@@ -80,6 +80,29 @@ export function formatIsoDate(iso: string | number): string {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
+export const DAY = 86_400_000
+
+/** Displayed Riyadh calendar fields of a snapshot moment (month 0–11, weekday 0 = Sunday). */
+export function displayCalendar(ms: number) {
+  const d = new Date(ms + displayOffsetMs + RIYADH_OFFSET_MS)
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth(), date: d.getUTCDate(), weekday: d.getUTCDay() }
+}
+
+/** "13 Nov" */
+export function formatShortDate(ms: number, locale: Locale): string {
+  return fmt(locale, { day: 'numeric', month: 'short' }).format(ms + displayOffsetMs)
+}
+
+/** "Nov 2026" */
+export function formatMonthYear(ms: number, locale: Locale): string {
+  return fmt(locale, { month: 'short', year: 'numeric' }).format(ms + displayOffsetMs)
+}
+
+/** "November" */
+export function formatMonthName(ms: number, locale: Locale): string {
+  return fmt(locale, { month: 'long' }).format(ms + displayOffsetMs)
+}
+
 export function formatDuration(ms: number, locale: Locale): string {
   const totalMin = Math.max(0, Math.round(ms / MINUTE))
   const h = Math.floor(totalMin / 60)
