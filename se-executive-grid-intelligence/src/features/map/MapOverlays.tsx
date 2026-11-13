@@ -1,4 +1,4 @@
-import { Activity, ArrowUpRight, Building2, Droplets, HeartPulse, Home, MessageSquare, ShieldAlert } from 'lucide-react'
+import { Activity, ArrowUpRight, Box, Building2, Droplets, HeartPulse, Home, MessageSquare, ShieldAlert } from 'lucide-react'
 import { SNAPSHOT } from '../../data/snapshot'
 import { fmt1, fmtInt, useT } from '../../app/i18n'
 import { useApp, type MapLayer } from '../../app/store'
@@ -24,9 +24,29 @@ export function LayerSwitch() {
   )
 }
 
+export function Map3dToggle() {
+  const { locale } = useT()
+  const on = useApp((s) => s.map3d)
+  const set = useApp((s) => s.setMap3d)
+  return (
+    <button
+      type="button"
+      onClick={() => set(!on)}
+      aria-pressed={on}
+      data-testid="map-3d-toggle"
+      title={locale === 'ar' ? 'عرض ثلاثي الأبعاد' : '3D view'}
+      className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[0.8rem] font-semibold shadow-sm transition-colors ${on ? 'border-se-navy bg-se-navy text-white' : 'border-se-line bg-white text-se-navy hover:border-se-blue'}`}
+    >
+      <Box size={15} />
+      3D
+    </button>
+  )
+}
+
 export function Legend() {
   const { t, locale } = useT()
   const layer = useApp((s) => s.layer)
+  const map3d = useApp((s) => s.map3d)
   return (
     <div className="card pointer-events-auto px-4 py-3 text-[0.78rem]" data-testid="map-legend">
       <div className="eyebrow mb-2">{t('legend')}</div>
@@ -72,6 +92,12 @@ export function Legend() {
         </svg>
         <span>{t('tieOpen')}</span>
       </div>
+      {map3d && (
+        <div className="mt-1.5 flex max-w-[14rem] items-start gap-2 text-muted" data-testid="legend-3d">
+          <Box size={14} className="mt-0.5 shrink-0 text-se-navy" />
+          <span>{locale === 'ar' ? 'الارتفاع: التوصيلات المنقطعة، أو التحميل عند استمرار التغذية' : 'Height: interrupted connections, or loading where supply is intact'}</span>
+        </div>
+      )}
     </div>
   )
 }

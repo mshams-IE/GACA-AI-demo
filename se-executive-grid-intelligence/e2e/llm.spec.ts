@@ -44,3 +44,13 @@ test('without a configured endpoint the local engine answers', async ({ page }) 
   await expect(page.getByTestId('expert-answer').last()).toContainText('13,032')
   await expect(page.getByTestId('expert-model')).toHaveCount(0)
 })
+
+test('3D view tilts the map and explains column height', async ({ page }) => {
+  await page.goto('/#/?lang=en')
+  const toggle = page.getByTestId('map-3d-toggle').first()
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('legend-3d').first()).toBeVisible()
+  await toggle.click()
+  await expect(page.getByTestId('legend-3d')).toHaveCount(0)
+})

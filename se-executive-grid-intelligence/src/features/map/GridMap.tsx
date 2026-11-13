@@ -1,7 +1,7 @@
 import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { ExpressionSpecification } from 'maplibre-gl'
-import type { FeatureCollection, LineString, Point } from 'geojson'
+import type { FeatureCollection, LineString, Point, Polygon } from 'geojson'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { SNAPSHOT } from '../../data/snapshot'
@@ -10,7 +10,8 @@ import { activeInterruptions, statusRank } from '../../domain/network'
 import { fmtInt, useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
 import { STATUS_COLOR, healthColor } from '../shared/ui'
-import { BackToKingdom, Breadcrumb, FacilityPin, LayerSwitch, Legend, SubstationPopover } from './MapOverlays'
+import { prefersReducedMotion } from '../shared/motion'
+import { BackToKingdom, Breadcrumb, FacilityPin, LayerSwitch, Legend, Map3dToggle, SubstationPopover } from './MapOverlays'
 import { SvgMap } from './SvgMap'
 import { useMapData, type MapData } from './useMapData'
 
@@ -69,6 +70,39 @@ function serviceGeo(data: MapData): FeatureCollection<Point> {
   }
 }
 
+function ring(center: [number, number], km: number): [number, number][] {
+  const [lng, lat] = center
+  const dLat = km / 111
+  const dLng = km / (111 * Math.cos((lat * Math.PI) / 180))
+  const pts: [number, number][] = []
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * Math.PI * 2
+    pts.push([lng + dLng * Math.cos(a), lat + dLat * Math.sin(a)])
+  }
+  return pts
+}
+
+/** Substation columns: height follows interrupted connections, or loading when supply is intact. */
+function columnGeo(data: MapData, layer: string, focusRegion?: string): FeatureCollection<Polygon> {
+  return {
+    type: 'FeatureCollection',
+    features: data.substations.map(({ ss, cond, interrupted }) => {
+      const height = interrupted > 0 ? 6_000 + interrupted * 1.6 : 1_500 + Math.max(0, cond.maxLoadPct) * 90
+      const color = layer === 'health' ? healthColor(cond.healthIndex) : layer === 'customer' ? (interrupted ? '#0066CC' : '#9FB3D1') : STATUS_COLOR[cond.status]
+      return {
+        type: 'Feature',
+        properties: { id: ss.id, height, color, dim: focusRegion && ss.regionId !== focusRegion ? 1 : 0 },
+        geometry: { type: 'Polygon', coordinates: [ring(ss.coordinates, focusRegion ? 1.6 : 6)] },
+      }
+    }),
+  }
+}
+
+const DASH_STEPS: number[][] = [
+  [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+  [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5],
+]
+
 function regionFocusBounds(regionId: string): [number, number, number, number] {
   const pts = SNAPSHOT.substations.filter((s) => s.regionId === regionId).map((s) => s.coordinates)
   if (!pts.length) return REGION_BBOX[regionId] as [number, number, number, number]
@@ -104,6 +138,8 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
   const regionId = useApp((s) => s.regionId)
   const substationId = useApp((s) => s.substationId)
   const mapCommand = useApp((s) => s.mapCommand)
+  const map3d = useApp((s) => s.map3d)
+  const tilted = useRef(false)
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
@@ -119,6 +155,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
             feeders: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
             ties: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
             service: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+            columns: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
           },
           layers: [
             { id: 'bg', type: 'background', paint: { 'background-color': '#DCEAF8' } },
@@ -126,8 +163,30 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
             { id: 'region-line', type: 'line', source: 'regions', paint: { 'line-color': '#9FB3D1', 'line-width': 1 } },
             { id: 'region-hover', type: 'line', source: 'regions', paint: { 'line-color': '#0066CC', 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, ['boolean', ['feature-state', 'hover'], false], 2, 0] } },
             { id: 'feeder-line', type: 'line', source: 'feeders', minzoom: 9, paint: { 'line-color': ['match', ['get', 'status'], 'interrupted', '#D92D20', 'partial', '#E08A00', '#1FBC8E'], 'line-width': ['case', ['==', ['get', 'focus'], 1], 3.5, 2], 'line-opacity': 0.9 } },
+            { id: 'feeder-flow', type: 'line', source: 'feeders', minzoom: 9, filter: ['!=', ['get', 'status'], 'interrupted'], paint: { 'line-color': '#FFFFFF', 'line-width': 1.6, 'line-opacity': 0.85, 'line-dasharray': [0, 4, 3] } },
             { id: 'tie-line', type: 'line', source: 'ties', minzoom: 9, paint: { 'line-color': '#0066CC', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+            { id: 'tie-glow', type: 'line', source: 'ties', minzoom: 9, paint: { 'line-color': '#0066CC', 'line-width': 8, 'line-blur': 4, 'line-opacity': 0.25 } },
             { id: 'service-pt', type: 'circle', source: 'service', minzoom: 9, paint: { 'circle-radius': 5, 'circle-color': ['match', ['get', 'status'], 'interrupted', '#D92D20', 'partial', '#E08A00', '#1FBC8E'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } },
+            {
+              id: 'region-extrude',
+              type: 'fill-extrusion',
+              source: 'regions',
+              layout: { visibility: 'none' },
+              paint: {
+                'fill-extrusion-color': ['match', ['coalesce', ['feature-state', 'level'], 0], 3, '#E5533F', 2, '#F0A43A', 1, '#F6CF7A', '#D5E2F2'],
+                'fill-extrusion-height': ['coalesce', ['feature-state', 'h'], 0],
+                'fill-extrusion-opacity': 0.82,
+              },
+            },
+            {
+              id: 'columns',
+              type: 'fill-extrusion',
+              source: 'columns',
+              minzoom: 6.2,
+              maxzoom: 10.4,
+              layout: { visibility: 'none' },
+              paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.88 },
+            },
           ],
         },
         bounds: KSA_BBOX as [number, number, number, number],
@@ -211,7 +270,19 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
       })
       setEls({ cities, regions, subs, facs })
       setZoom(map.getZoom())
+      let step = -1
+      let last = 0
+      const animate = (t: number) => {
+        anim = requestAnimationFrame(animate)
+        if (prefersReducedMotion() || map.getZoom() < 9 || t - last < 70) return
+        last = t
+        step = (step + 1) % DASH_STEPS.length
+        map.setPaintProperty('feeder-flow', 'line-dasharray', DASH_STEPS[step])
+        map.setPaintProperty('tie-glow', 'line-opacity', 0.15 + 0.2 * Math.abs(Math.sin(t / 600)))
+      }
+      anim = requestAnimationFrame(animate)
     })
+    let anim = 0
     let userMoved = false
     map.on('dragstart', () => (userMoved = true))
     map.on('wheel', () => (userMoved = true))
@@ -224,6 +295,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
     return () => {
       ro.disconnect()
       cancelAnimationFrame(raf)
+      cancelAnimationFrame(anim)
       map.remove()
       mapRef.current = null
     }
@@ -236,12 +308,26 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
     if (!map || !loaded) return
     map.setPaintProperty('region-fill', 'fill-color', layer === 'customer' ? FILL_CUSTOMER : FILL_OUTAGE)
     for (const r of data.regions) {
-      map.setFeatureState({ source: 'regions', id: r.regionId }, { level: regionLevel(layer, r), selected: r.regionId === regionId, dim: !!regionId && r.regionId !== regionId })
+      map.setFeatureState(
+        { source: 'regions', id: r.regionId },
+        { level: regionLevel(layer, r), selected: r.regionId === regionId, dim: !!regionId && r.regionId !== regionId, h: regionId ? 0 : r.interrupted > 0 ? 25_000 + r.interrupted * 9 : 6_000 },
+      )
     }
     ;(map.getSource('feeders') as maplibregl.GeoJSONSource).setData(feederGeo(data, substationId))
     ;(map.getSource('ties') as maplibregl.GeoJSONSource).setData(tieGeo(data))
     ;(map.getSource('service') as maplibregl.GeoJSONSource).setData(serviceGeo(data))
+    ;(map.getSource('columns') as maplibregl.GeoJSONSource).setData(columnGeo(data, layer, regionId))
   }, [data, layer, regionId, substationId, loaded])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !loaded) return
+    map.setLayoutProperty('columns', 'visibility', map3d ? 'visible' : 'none')
+    map.setLayoutProperty('region-extrude', 'visibility', map3d && !regionId ? 'visible' : 'none')
+    if (!tilted.current === !map3d) return
+    tilted.current = map3d
+    map.easeTo({ pitch: map3d ? 52 : 0, bearing: map3d ? (locale === 'ar' ? 14 : -14) : 0, duration: prefersReducedMotion() ? 0 : 1200 })
+  }, [map3d, loaded, locale, regionId])
 
   useEffect(() => {
     const map = mapRef.current
@@ -368,8 +454,9 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
             <Breadcrumb />
             <BackToKingdom />
           </div>
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto flex items-center gap-2">
             <LayerSwitch />
+            <Map3dToggle />
           </div>
         </div>
       )}
