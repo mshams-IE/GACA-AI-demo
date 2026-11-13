@@ -1,4 +1,4 @@
-import { ArrowUp, Bot, Loader2, ShieldCheck, Sparkles, Wrench } from 'lucide-react'
+import { ArrowUp, Bot, Loader2, Mic, ShieldCheck, Sparkles, Square, Volume2, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { SNAPSHOT } from '../../data/snapshot'
 import { formatTime } from '../../domain/time'
@@ -7,6 +7,7 @@ import { askExpert, performExpertAction } from '../../app/controllers'
 import { useT } from '../../app/i18n'
 import { useApp, type ChatTurn } from '../../app/store'
 import { KeyValueList, StepStateChip } from '../shared/ui'
+import { canListen, canSpeak, listen, speak, stopSpeaking } from '../voice/voice'
 
 function ScopeLine({ turn }: { turn: ChatTurn }) {
   const { t, p, locale } = useT()
@@ -78,6 +79,23 @@ function ToolChips({ names, live }: { names: string[]; live?: boolean }) {
   )
 }
 
+function SpeakButton({ text }: { text: string }) {
+  const { locale } = useT()
+  const [on, setOn] = useState(false)
+  if (!canSpeak()) return null
+  const toggle = () => {
+    if (on) return stopSpeaking()
+    setOn(true)
+    void speak(text, locale).then(() => setOn(false))
+  }
+  return (
+    <button type="button" onClick={toggle} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.72rem] font-semibold ${on ? 'bg-se-blue text-white' : 'text-se-blue hover:bg-se-pale'}`} data-testid="speak-answer" aria-pressed={on}>
+      {on ? <Square size={11} /> : <Volume2 size={13} />}
+      {on ? (locale === 'ar' ? 'إيقاف' : 'Stop') : locale === 'ar' ? 'استمع' : 'Listen'}
+    </button>
+  )
+}
+
 function StreamTurn({ turn }: { turn: ChatTurn }) {
   const { locale } = useT()
   const s = turn.stream!
@@ -144,7 +162,10 @@ function AnswerTurn({ turn }: { turn: ChatTurn }) {
               : `Every figure matched to ${a.grounding.checked === 1 ? 'the tool result' : `${a.grounding.checked} tool results`}`}
           </div>
         )}
-        <ScopeLine turn={turn} />
+        <div className="flex items-end justify-between gap-2">
+          <ScopeLine turn={turn} />
+          <SpeakButton text={[p(a.conclusion), ...a.points.map((x) => p(x))].join('. ')} />
+        </div>
       </div>
     </div>
   )
@@ -158,6 +179,22 @@ export function ExpertPanel() {
   const regionId = useApp((s) => s.regionId)
   const mode = useApp((s) => s.expertMode)
   const [input, setInput] = useState('')
+  const [listening, setListening] = useState(false)
+  const stopListening = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => stopListening.current?.(), [])
+  const toggleMic = () => {
+    if (listening) return stopListening.current?.()
+    stopSpeaking()
+    setListening(true)
+    stopListening.current = listen(
+      locale,
+      (text, final) => {
+        setInput(text)
+        if (final) submit(text)
+      },
+      () => setListening(false),
+    )
+  }
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
@@ -233,7 +270,20 @@ export function ExpertPanel() {
           }}
           className="flex items-center gap-2 rounded-2xl border border-se-line bg-se-surface px-3 py-1.5 focus-within:border-se-blue"
         >
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={t('ask')} className="min-w-0 flex-1 bg-transparent py-1.5 text-[0.92rem] outline-none" aria-label={t('ask')} data-testid="expert-input" />
+          {canListen() && (
+            <button
+              type="button"
+              onClick={toggleMic}
+              disabled={busy}
+              className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${listening ? 'mic-live bg-sev-red text-white' : 'text-se-blue hover:bg-se-pale'} disabled:opacity-40`}
+              aria-label={locale === 'ar' ? 'تحدث' : 'Speak'}
+              aria-pressed={listening}
+              data-testid="expert-mic"
+            >
+              <Mic size={16} />
+            </button>
+          )}
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={listening ? (locale === 'ar' ? 'أستمع…' : 'Listening…') : t('ask')} className="min-w-0 flex-1 bg-transparent py-1.5 text-[0.92rem] outline-none" aria-label={t('ask')} data-testid="expert-input" />
           <button type="submit" disabled={!input.trim() || busy} className="flex h-8 w-8 items-center justify-center rounded-full bg-se-blue text-white disabled:opacity-40" aria-label={t('send')}>
             <ArrowUp size={16} />
           </button>

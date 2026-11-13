@@ -310,3 +310,17 @@ html[data-reduced-motion='true'] *::after {
 }
 @keyframes caret { 50% { opacity: 0; } }
 [data-reduced-motion='true'] .agent-live, [data-reduced-motion='true'] .stream-caret::after { animation: none; }
+
+.mic-live::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2px solid rgb(217 45 32 / 0.5);
+  animation: mic-ring 1.2s ease-out infinite;
+}
+@keyframes mic-ring {
+  from { transform: scale(0.9); opacity: 1; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+[data-reduced-motion='true'] .mic-live::before { animation: none; }
