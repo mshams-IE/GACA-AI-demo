@@ -135,6 +135,10 @@ export function performExpertAction(a: ExpertAction) {
     case 'focus_region':
       s.selectRegion(a.regionId)
       break
+    case 'open_architecture':
+      go('/architecture')
+      if (a.trace) setTimeout(() => useApp.getState().requestArchTrace('incident'), 600)
+      break
   }
 }
 

@@ -4,6 +4,7 @@ import { OverviewPage } from './pages/OverviewPage'
 import { OutagesPage } from './pages/OutagesPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { BriefsPage } from './pages/BriefsPage'
+import { ArchitecturePage } from './pages/ArchitecturePage'
 
 export default function App() {
   return (
@@ -14,6 +15,7 @@ export default function App() {
           <Route path="outages" element={<OutagesPage />} />
           <Route path="planning" element={<PlanningPage />} />
           <Route path="briefs" element={<BriefsPage />} />
+          <Route path="architecture" element={<ArchitecturePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

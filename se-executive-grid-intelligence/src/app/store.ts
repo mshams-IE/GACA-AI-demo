@@ -5,6 +5,7 @@ import type { AgentRun, AgentStepId, Bilingual, ExecutiveAction, Locale } from '
 import { markStale, type FailureInjection } from '../services/orchestrator'
 import type { ExpertAnswer, ExpertTurnMemory } from '../services/expert'
 import type { BriefDraft } from '../services/tools'
+import type { Deployment } from '../features/architecture/archModel'
 
 export type MapLayer = 'outage' | 'health' | 'customer'
 
@@ -57,6 +58,10 @@ interface AppState {
   mapCommand?: MapCommand
   presenterOpen: boolean
   toast?: { text: Bilingual; nonce: number }
+  archDeployment: Deployment
+  archTraceRequest?: { kind: 'incident'; nonce: number }
+  reducedMotion: boolean
+  map3d: boolean
 
   setLocale: (l: Locale) => void
   setClock: (ms: number) => void
@@ -84,6 +89,10 @@ interface AppState {
   setPresenterOpen: (o: boolean) => void
   showToast: (text: Bilingual) => void
   resetSession: () => void
+  setArchDeployment: (d: Deployment) => void
+  requestArchTrace: (kind: 'incident') => void
+  setReducedMotion: (r: boolean) => void
+  setMap3d: (on: boolean) => void
 }
 
 const LS_KEY = 'se-grid-intel:v2'
@@ -92,6 +101,7 @@ interface Persisted {
   briefs: BriefDraft[]
   locale: Locale
   scale: number
+  reducedMotion?: boolean
 }
 function loadPersisted(): Partial<Persisted> {
   try {
@@ -148,6 +158,9 @@ export const useApp = create<AppState>((set) => ({
   briefs: persisted.briefs ?? [],
   scale: persisted.scale ?? 1,
   presenterOpen: false,
+  archDeployment: 'private',
+  reducedMotion: persisted.reducedMotion ?? false,
+  map3d: false,
   ...initial(),
 
   setLocale: (locale) => set({ locale }),
@@ -204,11 +217,15 @@ export const useApp = create<AppState>((set) => ({
   setPresenterOpen: (presenterOpen) => set({ presenterOpen }),
   showToast: (text) => set({ toast: { text, nonce: Date.now() } }),
   resetSession: () => set({ ...initial(), mapCommand: { kind: 'kingdom', nonce: Date.now() } }),
+  setArchDeployment: (archDeployment) => set({ archDeployment }),
+  requestArchTrace: (kind) => set({ archTraceRequest: { kind, nonce: Date.now() } }),
+  setReducedMotion: (reducedMotion) => set({ reducedMotion }),
+  setMap3d: (map3d) => set({ map3d }),
 }))
 
 useApp.subscribe((s) => {
   try {
-    const p: Persisted = { actions: s.actions, briefs: s.briefs, locale: s.locale, scale: s.scale }
+    const p: Persisted = { actions: s.actions, briefs: s.briefs, locale: s.locale, scale: s.scale, reducedMotion: s.reducedMotion }
     localStorage.setItem(LS_KEY, JSON.stringify(p))
   } catch {
     /* storage unavailable */

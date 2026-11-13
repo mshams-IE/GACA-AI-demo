@@ -19,6 +19,7 @@ export type Intent =
   | 'budget_change'
   | 'demand_scenario'
   | 'brief'
+  | 'architecture'
   | 'other_option'
   | 'why'
   | 'unknown'
@@ -49,6 +50,7 @@ export type ExpertAction =
   | { kind: 'open_planning'; budgetSarM?: number; demandGrowthPct?: number; label: Bilingual }
   | { kind: 'open_brief'; label: Bilingual }
   | { kind: 'focus_region'; regionId: string; label: Bilingual }
+  | { kind: 'open_architecture'; trace?: 'incident'; label: Bilingual }
 
 export interface ExpertAnswer {
   intent: Intent
@@ -107,6 +109,7 @@ export function classify(question: string, previous?: ExpertTurnMemory): Intent 
   const q = normalise(question)
   if (/^(why\??|لماذا\??|ليش\??|why is that\??|why not\??)$/.test(q) || (q.length < 10 && has(q, ['why', 'لماذا']) && previous)) return 'why'
   if (has(q, ['other option', 'alternative', 'the other', 'الخيار الاخر', 'البديل', 'الخيار الثاني'])) return 'other_option'
+  if (has(q, ['architecture', 'how does this work', 'how does it work', 'how it works', 'technology behind', 'which platform', 'cloudera', 'البنيه', 'كيف يعمل', 'المنصه', 'التقنيه خلف', 'التقنيه وراء'])) return 'architecture'
   if (has(q, ['brief', 'summary', 'ملخص', 'احاطه', 'موجز'])) return 'brief'
   if (has(q, ['demand rise', 'demand increase', 'demand grows', 'if demand', '% demand', 'ارتفع الطلب', 'زاد الطلب', 'زياده الطلب', 'نمو الطلب']) || (parsePercent(question) !== undefined && has(q, ['demand', 'الطلب']))) return 'demand_scenario'
   if (has(q, ['what changes', 'with sar', 'more budget', 'extra budget', '10 million', '7 million', 'ما الذي يتغير', 'ميزانيه اكبر', 'ماذا يتغير', 'ميزانيه اضافيه']) && parseBudget(question) !== undefined && !has(q, ['compare', 'قارن'])) return 'budget_change'
@@ -427,6 +430,27 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
       }
     }
 
+    case 'architecture':
+      return {
+        intent,
+        conclusion: L(
+          'Every answer here follows one governed path on Cloudera: grid events are ingested by DataFlow, detected in real time by Streaming, stored once in open Iceberg tables, and analysed by agents that call audited tools before the language model writes a word.',
+          'كل إجابة هنا تتبع مساراً واحداً محكوماً على Cloudera: تُستوعب أحداث الشبكة عبر DataFlow، وتُكتشف لحظياً عبر Streaming، وتُحفظ مرة واحدة في جداول Iceberg المفتوحة، ويحللها وكلاء يستدعون أدوات مدققة قبل أن يكتب النموذج اللغوي أي كلمة.',
+        ),
+        points: [
+          L('Numbers come from tools over governed data, never from the language model', 'الأرقام تأتي من أدوات على بيانات محكومة، وليس من النموذج اللغوي'),
+          L('SDX applies one set of security policies and lineage across every engine', 'تطبق SDX مجموعة واحدة من سياسات الأمن وتتبع الأصل عبر كل المحركات'),
+          L('The same stack runs on private cloud inside the Kingdom, a public cloud region, or both', 'تعمل المنظومة نفسها على سحابة خاصة داخل المملكة أو منطقة سحابية عامة أو كليهما'),
+        ],
+        metrics: [],
+        actions: [
+          { kind: 'open_architecture', trace: 'incident', label: L('Show the 13:05 incident path', 'اعرض مسار حادث 13:05') },
+          { kind: 'open_architecture', label: L('Open the architecture', 'افتح البنية التقنية') },
+        ],
+        basis,
+        memory: mem(),
+      }
+
     default:
       return fallback(req, basis, mem)
   }
@@ -533,6 +557,7 @@ export const SUGGESTED_PROMPTS: Bilingual[] = [
   L('What changes with SAR 7 million?', 'ما الذي يتغير مع 7 مليون ريال؟'),
   L('What if demand rises by 8%?', 'ماذا لو ارتفع الطلب 8%؟'),
   L('Prepare my executive brief', 'أعد ملخصي التنفيذي'),
+  L('How does this work behind the scenes?', 'كيف يعمل النظام من الداخل؟'),
 ]
 
 export const FOLLOW_UPS: Bilingual[] = [L('Why?', 'لماذا؟'), L('What about the other option?', 'وماذا عن الخيار الآخر؟')]

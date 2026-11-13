@@ -1,4 +1,4 @@
-import { ClipboardList, FileText, LayoutDashboard, MessageSquare, Network, Zap } from 'lucide-react'
+import { ClipboardList, FileText, LayoutDashboard, Layers, MessageSquare, Network, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { SNAPSHOT } from '../data/snapshot'
@@ -16,6 +16,7 @@ const NAV: { to: string; key: DictKey; icon: typeof LayoutDashboard }[] = [
   { to: '/outages', key: 'navOutages', icon: Zap },
   { to: '/planning', key: 'navPlanning', icon: ClipboardList },
   { to: '/briefs', key: 'navBriefs', icon: FileText },
+  { to: '/architecture', key: 'navArchitecture', icon: Layers },
 ]
 
 function useClockTicker() {
@@ -50,6 +51,10 @@ function useDocumentAttributes() {
   useEffect(() => {
     document.documentElement.style.setProperty('--scale', String(scale))
   }, [scale])
+  const reduced = useApp((s) => s.reducedMotion)
+  useEffect(() => {
+    document.documentElement.dataset.reducedMotion = String(reduced)
+  }, [reduced])
 }
 
 /** Two-way sync of the selection and planning scope with URL search params. */
@@ -118,6 +123,7 @@ export function Shell() {
   const location = useLocation()
   const [mobileDock, setMobileDock] = useState<'none' | 'expert' | 'team'>('none')
   const expanded = useApp((s) => s.agentExpanded)
+  const wide = location.pathname === '/architecture'
   useClockTicker()
   useDocumentAttributes()
   useUrlSync()
@@ -149,7 +155,7 @@ export function Shell() {
         <main className="scroll-thin min-w-0 flex-1 overflow-y-auto pb-20 lg:pb-0" id="main">
           <Outlet />
         </main>
-        <aside className="no-print hidden w-[25vw] min-w-[24rem] max-w-[34rem] shrink-0 flex-col border-s border-se-line bg-white xl:flex" aria-label="expert and operations team">
+        <aside className={`no-print hidden w-[25vw] min-w-[24rem] max-w-[34rem] shrink-0 flex-col border-s border-se-line bg-white ${wide ? '' : 'xl:flex'}`} aria-label="expert and operations team">
           <AgentDock />
           <ExpertPanel />
         </aside>
@@ -162,7 +168,7 @@ export function Shell() {
           </NavLink>
         ))}
       </nav>
-      <div className="no-print fixed bottom-20 end-4 z-40 flex flex-col gap-2 xl:hidden">
+      <div className={`no-print fixed bottom-20 end-4 z-40 flex flex-col gap-2 ${wide ? 'lg:bottom-6' : 'xl:hidden'}`}>
         <button type="button" className="btn btn-ghost bg-white shadow-lg" onClick={() => setMobileDock('team')} data-testid="open-team-mobile">
           <Network size={18} /> {t('opsTeam')}
         </button>
@@ -171,7 +177,7 @@ export function Shell() {
         </button>
       </div>
       {mobileDock !== 'none' && (
-        <div className="fixed inset-0 z-[60] flex flex-col bg-white xl:hidden" dir={dir}>
+        <div className={`fixed z-[60] flex flex-col bg-white ${wide ? 'inset-0 shadow-2xl xl:inset-y-0 xl:end-0 xl:start-auto xl:w-[30rem]' : 'inset-0 xl:hidden'}`} dir={dir}>
           <div className="flex items-center justify-between border-b border-se-line px-4 py-3">
             <div className="seg">
               <button type="button" aria-pressed={mobileDock === 'expert'} onClick={() => setMobileDock('expert')}>

@@ -8,6 +8,7 @@ const D = {
   navOutages: { en: 'Outages & Substations', ar: 'الانقطاعات والمحطات' },
   navPlanning: { en: 'Response Planning', ar: 'تخطيط الاستجابة' },
   navBriefs: { en: 'Executive Briefs', ar: 'الملخصات التنفيذية' },
+  navArchitecture: { en: 'Technology Architecture', ar: 'البنية التقنية' },
   poweredBy: { en: 'Powered by Cloudera', ar: 'Powered by Cloudera' },
   kingdom: { en: 'Kingdom of Saudi Arabia', ar: 'المملكة العربية السعودية' },
   backToKingdom: { en: 'Back to Kingdom', ar: 'العودة للمملكة' },

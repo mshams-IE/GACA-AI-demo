@@ -136,4 +136,18 @@ export const STORY: StoryStep[] = [
       go('/briefs')
     },
   },
+  {
+    title: { en: 'How it works, on Cloudera', ar: 'كيف يعمل، على Cloudera' },
+    narration: {
+      en: 'The same trip, end to end: the breaker event is ingested, detected in seconds, stored once with lineage, and investigated by agents that call audited tools before the language model writes a word.',
+      ar: 'الفصل نفسه من البداية إلى النهاية: يُستوعب حدث القاطع، ويُكتشف خلال ثوانٍ، ويُحفظ مرة واحدة مع تتبع الأصل، ويحقق فيه وكلاء يستدعون أدوات مدققة قبل أن يكتب النموذج اللغوي أي كلمة.',
+    },
+    durationMs: 16000,
+    enter: () => {
+      const s = useApp.getState()
+      s.setAgentExpanded(false)
+      go('/architecture')
+      later(500, () => useApp.getState().requestArchTrace('incident'))
+    },
+  },
 ]
