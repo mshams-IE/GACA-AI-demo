@@ -4,7 +4,7 @@ test.use({ viewport: { width: 1920, height: 1080 } })
 
 async function openApp(page: Page, hash = '/', lang?: 'en') {
   await page.addInitScript(() => localStorage.clear())
-  const q = lang ? `${hash.includes('?') ? '&' : '?'}lang=${lang}` : ''
+  const q = `${hash.includes('?') ? '&' : '?'}pace=0.25${lang ? `&lang=${lang}` : ''}`
   await page.goto(`/#${hash}${q}`)
   await expect(page.getByTestId('kpi-row').or(page.getByTestId('page-outages')).or(page.getByTestId('page-planning')).or(page.getByTestId('page-briefs')).first()).toBeVisible()
 }
@@ -33,6 +33,9 @@ test('map drills from Kingdom to region to substation and back', async ({ page }
   await expect(page.getByTestId('back-to-kingdom')).toBeVisible()
   await expect(page.getByTestId('kpi-kpiCustomers').getByTestId('kpi-value')).toHaveText('18,047')
   await page.getByTestId('ss-marker-SS-RYD-247').click()
+  await expect(page.getByTestId('report-window')).toBeVisible()
+  await page.getByTestId('report-close').click()
+  await expect(page.getByTestId('substation-report')).toHaveCount(0)
   await expect(page.getByTestId('substation-popover')).toBeVisible({ timeout: 6000 })
   await expect(page.getByTestId('substation-popover')).toContainText('North Riyadh 247')
   await page.getByTestId('back-to-kingdom').click()
@@ -147,7 +150,66 @@ test('mobile layout keeps the expert reachable', async ({ browser }) => {
   await expect(page.getByTestId('kpi-row')).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
+  await expect(page.locator('[data-testid=expert-input]:visible')).toHaveCount(1)
+  await page.goto('/#/outages?lang=en')
   await page.getByTestId('open-expert-mobile').click()
   await expect(page.locator('[data-testid=expert-input]:visible')).toHaveCount(1)
   await page.close()
+})
+
+test('overview puts the map full width with the team, insights and expert underneath', async ({ page }) => {
+  await openApp(page, '/', 'en')
+  const map = await page.getByTestId('overview-map').boundingBox()
+  const main = await page.locator('#main').boundingBox()
+  expect(map!.width).toBeGreaterThan(main!.width - 80)
+  const row = page.getByTestId('overview-row')
+  for (const id of ['agent-dock', 'priority-insights', 'expert-panel']) await expect(row.getByTestId(id)).toBeVisible()
+  await expect(page.locator('aside')).toHaveCount(0)
+  await expect(page.getByTestId('agent-dock')).toHaveCount(1)
+  await expect(page.getByTestId('expert-panel')).toHaveCount(1)
+})
+
+test('robot specialists show working, parallel and done states with elapsed time', async ({ page }) => {
+  await openApp(page, '/', 'en')
+  await page.getByTestId('run-investigation').click()
+  await expect(page.getByTestId('run-phase')).toHaveText('Gathering context')
+  await expect(page.getByTestId('robot-orchestrator')).toHaveAttribute('data-state', 'running')
+  await expect(page.getByTestId('agent-activity-orchestrator')).not.toBeEmpty()
+  await expect(page.getByTestId('run-phase')).toHaveText('Three specialists in parallel', { timeout: 5000 })
+  for (const id of ['topology', 'diagnostics', 'customer']) await expect(page.getByTestId(`robot-${id}`)).toHaveAttribute('data-state', 'running')
+  await expect(page.getByTestId('robot-planning')).toHaveAttribute('data-state', 'queued')
+  await expect(page.getByTestId('recommendation-ready')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('run-phase')).toHaveText('Investigation complete')
+  await expect(page.getByTestId('run-elapsed')).toHaveText(/0:0[4-6]/)
+  for (const id of ['orchestrator', 'topology', 'diagnostics', 'customer', 'planning', 'validation', 'briefing']) {
+    await expect(page.getByTestId(`robot-${id}`)).toHaveAttribute('data-state', 'completed')
+    await expect(page.getByTestId(`agent-status-${id}`)).toContainText('Done')
+  }
+})
+
+test('clicking a substation opens the investigation window, then the report', async ({ page }) => {
+  await openApp(page, '/?ss=SS-RYD-247', 'en')
+  await page.getByTestId('ss-marker-SS-RYD-247').click()
+  const win = page.getByTestId('report-window')
+  await expect(win).toHaveAttribute('data-phase', 'working')
+  await expect(page.getByTestId('report-agent-orchestrator')).toBeVisible()
+  await expect(win).toHaveAttribute('data-phase', 'report', { timeout: 6000 })
+  await expect(page.getByTestId('report-findings')).toContainText('13,032 connections are interrupted')
+  await expect(page.getByTestId('report-findings')).toContainText('Suspected driver')
+  for (const id of ['report-transformers', 'report-feeders', 'report-customers', 'report-events', 'report-options', 'report-evidence']) await expect(page.getByTestId(id)).toBeVisible()
+  await expect(page.getByTestId('report-transformers').getByTestId('telemetry')).toBeVisible()
+  await expect(page.getByTestId('report-feeders').getByTestId('one-line')).toBeVisible()
+  await expect(page.getByTestId('report-options')).toContainText('operational review')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('substation-report')).toHaveCount(0)
+})
+
+test('the investigation window can skip ahead and run the full investigation', async ({ page }) => {
+  await openApp(page, '/?ss=SS-RYD-247', 'en')
+  await page.getByTestId('ss-marker-SS-RYD-247').click()
+  await page.getByTestId('report-skip').click()
+  await expect(page.getByTestId('report-window')).toHaveAttribute('data-phase', 'report')
+  await page.getByTestId('report-run-investigation').click()
+  await expect(page.getByTestId('substation-report')).toHaveCount(0)
+  await expect(page.getByTestId('recommendation-ready')).toBeVisible({ timeout: 15_000 })
 })

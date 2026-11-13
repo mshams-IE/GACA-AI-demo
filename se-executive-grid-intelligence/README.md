@@ -55,6 +55,10 @@ The offline single file (`file://`) has no server, so it always uses the local e
 ## Executive features
 
 - **Voice.** The microphone in the expert input listens in Arabic (ar-SA) or English (en-US), and 🔊 reads an answer aloud. Both use the browser's Web Speech API and are hidden when it is unavailable.
+- **Map-first Overview.** The map spans the dashboard. The AI Operations Team, Priority Insights and the Digital Expert sit in a row underneath; other pages keep them in the side panel.
+- **Robot specialists.** Each of the seven agents has its own robot. A robot dims while queued, animates while working with a live activity line ("Comparing top-oil with alarm and trip settings"), and shows a badge when done, failed or blocked.
+- **Paced investigations.** A full run takes about 19 seconds: context gathering, three specialists in parallel, response planning, validation and the executive brief. The team header shows the current phase, a progress bar and elapsed time. Append `?pace=0.25` to the URL for a run four times faster (used by the browser tests).
+- **Substation investigation window.** Clicking a substation on any map opens a window where five specialists work on that substation for about 6 seconds, then a report: executive findings, transformer temperatures and loading trends, feeder connectivity, customer impact, events, response options and supporting evidence. *Skip to report* jumps ahead, *Run full investigation* starts the seven-agent run, and Esc closes it. Every figure comes from `src/domain/substationReport.ts`, built on the same functions as the rest of the app. The pacing is presentational; the data calls are not.
 - **3D map.** The 3D button tilts the map. Regions rise by interrupted connections, substations become columns by loading, and feeders show animated flow.
 - **What-if.** On Response Planning, *What if TX-RYD-247-B also trips?* shows its loading and estimated top-oil temperature against alarm and trip settings, plus current against post-trip interruptions. The heat slider and the demand assumption change the result. It is an indicative steady-state calculation, not a protection study and not a likelihood.
 - **Command wall** (`#/wall`, monitor button in the top bar). A full-screen view for a control-room display with KPIs, the map, a ticker and an automatic regional tour. Esc exits.
@@ -69,7 +73,7 @@ Open the presenter bar with the clapperboard button in the top bar and pick a st
 
 1. **National situation** (12:55 AST). Show the four KPIs; each ⓘ explains its definition. Point out the Riyadh stress notice: demand is 220 MW above forecast and regional capacity is 380 MW lower.
 2. **A transformer trips.** The clock replays through 13:05 AST, when TX-RYD-247-A at North Riyadh 247 trips. Six feeders and 13,032 connections lose supply, including a hospital on one of its two feeders.
-3. **Drill into Riyadh.** The map flies Kingdom → Riyadh → North Riyadh 247. A popover shows loading, interruptions and health.
+3. **Drill into Riyadh.** The map flies Kingdom → Riyadh → North Riyadh 247. A popover shows loading, interruptions and health. Clicking the marker opens the substation investigation window.
 4. **Substation investigation.** Walk through:
    - load against the 90% policy limit;
    - top-oil temperature crossing the alarm and trip thresholds;
@@ -79,7 +83,7 @@ Open the presenter bar with the clapperboard button in the top bar and pick a st
 
    The cause is presented as a *suspected driver* until inspection confirms it.
 5. **Ask the expert.** "What should I be concerned about right now?" Then try follow-ups such as "why?", "what about the other option?" or "this substation". Every answer shows the scope it used.
-6. **The operations team investigates.** The expanded graph shows the orchestrator, then topology, diagnostics and customer impact in parallel, then planning, validation and briefing. Click any node to see its tool inputs, findings and evidence.
+6. **The operations team investigates.** The run takes about 19 seconds. The expanded graph shows the orchestrator, then topology, diagnostics and customer impact in parallel, then planning, validation and briefing. Click any node to see its tool inputs, findings and evidence.
 7. **Compare options.**
    - At SAR 5M, two load transfers plus the mobile substation restore all 13,032 connections within 12 h. 9,567 connections stay exposed to a second trip.
    - At SAR 7M, the plan also removes that exposure.

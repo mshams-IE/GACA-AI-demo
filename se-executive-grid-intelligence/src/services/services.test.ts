@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SNAPSHOT } from '../data/snapshot'
 import type { AgentRun, RunScope } from '../domain/types'
 import { toMs } from '../domain/time'
-import { AgentRunner, markStale, type RunSink } from './orchestrator'
+import { AgentRunner, CRITICAL_PATH_SECONDS, STEP_ACTIVITIES, STEP_ORDER, markStale, type RunSink } from './orchestrator'
 import { SUGGESTED_PROMPTS, answerLocally, classify, type ExpertContext } from './expert'
 
 const scope: RunScope = {
@@ -123,5 +123,22 @@ describe('digital expert', () => {
     const a = answerLocally({ question: 'ما الذي يتغير مع ٧ مليون ريال؟', locale: 'ar', context: { ...ctx, incidentId: 'INC-RYD-0812-01' } })
     expect(a.intent).toBe('budget_change')
     expect(a.scopePatch?.budgetSarM).toBe(7)
+  })
+})
+
+describe('investigation pacing', () => {
+  it('takes about 19 seconds on the critical path at the default pace', () => {
+    expect(CRITICAL_PATH_SECONDS).toBeCloseTo(19, 5)
+  })
+
+  it('announces every activity phase of each step while it runs', async () => {
+    const { sink } = memorySink()
+    const run = (await new AgentRunner('t', scope, sink, { paceMs: 2 }).start())!
+    expect(run.state).toBe('completed')
+    for (const id of STEP_ORDER) {
+      const msgs = run.events.filter((e) => e.type === 'step.progress' && e.stepId === id).map((e) => e.message.en)
+      expect(msgs).toEqual(STEP_ACTIVITIES[id].map((a) => a.en))
+    }
+    expect(run.steps.every((s) => s.activity === undefined)).toBe(true)
   })
 })
