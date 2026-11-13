@@ -1,11 +1,11 @@
-import { Download, FileText, Play, Printer } from 'lucide-react'
+import { Download, FileText, Play, Printer, Presentation } from 'lucide-react'
 import { useState } from 'react'
 import { formatDateTime, formatTime, toMs } from '../domain/time'
 import type { ExecutiveAction, Locale } from '../domain/types'
 import { BRIEF_SECTIONS, downloadBrief } from '../features/briefs/briefHtml'
 import { AssignButton } from '../features/planning/AssignDialog'
 import { Card, Segmented } from '../features/shared/ui'
-import { startInvestigation } from '../app/controllers'
+import { go, startInvestigation } from '../app/controllers'
 import { translate, useT } from '../app/i18n'
 import { activeRun, useApp } from '../app/store'
 import type { BriefDraft } from '../services/tools'
@@ -116,8 +116,12 @@ export function BriefsPage() {
   return (
     <div className="space-y-5 p-6" data-testid="page-briefs">
       <PageHeader title={t('navBriefs')} subtitle={brief ? `${brief.id} · ${isCurrent ? run!.id : locale === 'ar' ? 'من السجل' : 'from history'}` : undefined}>
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-primary" onClick={() => go('/pack')} data-testid="open-pack">
+            <Presentation size={16} /> {locale === 'ar' ? 'عرض الحزمة التنفيذية' : 'Present executive pack'}
+          </button>
         {brief && (
-          <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Segmented ariaLabel="language" value={mode} onChange={setMode} options={[{ value: 'both', label: t('bilingual') }, { value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
             <button type="button" className="btn btn-ghost" onClick={() => window.print()} data-testid="print-brief">
               <Printer size={16} /> {t('print')}
@@ -133,6 +137,7 @@ export function BriefsPage() {
             />
           </div>
         )}
+        </div>
       </PageHeader>
       {run?.state === 'stale' && brief && isCurrent === false && (
         <div className="rounded-xl bg-sev-amber-soft px-4 py-2 text-[0.85rem] text-[#7a4d00]">{t('staleNotice')}</div>

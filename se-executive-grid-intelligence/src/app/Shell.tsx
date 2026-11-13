@@ -129,6 +129,14 @@ export function Shell() {
   useUrlSync()
   useEffect(() => bindNavigate((path) => navigate({ pathname: path, search: location.search })), [navigate, location.search])
 
+  if (location.pathname === '/wall' || location.pathname === '/pack')
+    return (
+      <div dir={dir} className="h-full">
+        <Outlet />
+        <Toast />
+      </div>
+    )
+
   return (
     <div dir={dir} className="flex h-full flex-col bg-se-surface text-ink">
       <TopBar />

@@ -1,5 +1,6 @@
 import { ArrowUp, Bot, Loader2, Mic, ShieldCheck, Sparkles, Square, Volume2, Wrench } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { SNAPSHOT } from '../../data/snapshot'
 import { formatTime } from '../../domain/time'
 import { FOLLOW_UPS, SUGGESTED_PROMPTS } from '../../services/expert'
@@ -171,6 +172,32 @@ function AnswerTurn({ turn }: { turn: ChatTurn }) {
   )
 }
 
+const SP = SUGGESTED_PROMPTS
+const ROUTE_PROMPTS: Record<string, number[]> = {
+  '/': [0, 1, 2, 7, 12],
+  '/outages': [3, 4, 5, 6, 7, 8],
+  '/planning': [7, 9, 10, 11, 8],
+  '/briefs': [12, 0, 10],
+  '/architecture': [13, 0, 3],
+}
+
+function useContextPrompts(followUp: boolean) {
+  const { pathname } = useLocation()
+  const regionId = useApp((s) => s.regionId)
+  const substationId = useApp((s) => s.substationId)
+  return useMemo(() => {
+    const idx = ROUTE_PROMPTS[pathname] ?? ROUTE_PROMPTS['/']
+    let list = idx.map((i) => SP[i])
+    if (pathname === '/' && substationId) list = [SP[3], SP[5], SP[7], ...list.filter((x) => x !== SP[3] && x !== SP[5] && x !== SP[7])]
+    else if (pathname === '/' && regionId) {
+      const r = SNAPSHOT.regions.find((x) => x.id === regionId)!
+      list = [{ en: `Which substations need attention in ${r.name.en}?`, ar: `أي المحطات تحتاج انتباهاً في ${r.name.ar}؟` }, ...list.filter((x) => x !== SP[2])]
+    }
+    const rest = SP.filter((x) => !list.includes(x))
+    return followUp ? [...FOLLOW_UPS, ...list, ...rest].slice(0, 8) : [...list, ...rest].slice(0, 9)
+  }, [pathname, regionId, substationId, followUp])
+}
+
 export function ExpertPanel() {
   const { t, p, locale } = useT()
   const chat = useApp((s) => s.chat)
@@ -206,7 +233,7 @@ export function ExpertPanel() {
     setInput('')
     void askExpert(q)
   }
-  const prompts = chat.length === 0 ? SUGGESTED_PROMPTS : [...FOLLOW_UPS, ...SUGGESTED_PROMPTS.slice(8, 12)]
+  const prompts = useContextPrompts(chat.length > 0)
   return (
     <section className="flex min-h-0 flex-1 flex-col" data-testid="expert-panel">
       <header className="flex items-center gap-3 px-4 pb-2 pt-3">

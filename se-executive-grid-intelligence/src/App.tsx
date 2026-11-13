@@ -5,6 +5,8 @@ import { OutagesPage } from './pages/OutagesPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { BriefsPage } from './pages/BriefsPage'
 import { ArchitecturePage } from './pages/ArchitecturePage'
+import { CommandWall } from './pages/CommandWall'
+import { ExecutivePack } from './pages/ExecutivePack'
 
 export default function App() {
   return (
@@ -16,6 +18,8 @@ export default function App() {
           <Route path="planning" element={<PlanningPage />} />
           <Route path="briefs" element={<BriefsPage />} />
           <Route path="architecture" element={<ArchitecturePage />} />
+          <Route path="wall" element={<CommandWall />} />
+          <Route path="pack" element={<ExecutivePack />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

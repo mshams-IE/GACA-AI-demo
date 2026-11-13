@@ -1,4 +1,5 @@
-import { Clapperboard, Maximize, Minimize, Pause, Play, RotateCcw, Type } from 'lucide-react'
+import { Clapperboard, Maximize, Minimize, MonitorPlay, Pause, Play, RotateCcw, Type, Wind } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import logoAr from '../assets/brand/se-logo-ar.svg?url'
 import logoEn from '../assets/brand/se-logo-en.svg?url'
@@ -77,6 +78,9 @@ export function TopBar() {
   const setScale = useApp((s) => s.setScale)
   const presenterOpen = useApp((s) => s.presenterOpen)
   const setPresenterOpen = useApp((s) => s.setPresenterOpen)
+  const reduced = useApp((s) => s.reducedMotion)
+  const setReduced = useApp((s) => s.setReducedMotion)
+  const navigate = useNavigate()
   const [fs, setFs] = useState(false)
   useEffect(() => {
     const on = () => setFs(!!document.fullscreenElement)
@@ -126,6 +130,27 @@ export function TopBar() {
           onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())}
         >
           {fs ? <Minimize size={16} /> : <Maximize size={16} />}
+        </button>
+        <button
+          type="button"
+          className={`btn hidden !px-3 md:inline-flex ${reduced ? 'btn-primary' : 'btn-ghost'}`}
+          title={locale === 'ar' ? 'تقليل الحركة' : 'Reduce motion'}
+          aria-label={locale === 'ar' ? 'تقليل الحركة' : 'Reduce motion'}
+          aria-pressed={reduced}
+          onClick={() => setReduced(!reduced)}
+          data-testid="motion-toggle"
+        >
+          <Wind size={16} />
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost hidden !px-3 md:inline-flex"
+          title={locale === 'ar' ? 'شاشة القيادة' : 'Command wall'}
+          aria-label={locale === 'ar' ? 'شاشة القيادة' : 'Command wall'}
+          onClick={() => navigate({ pathname: '/wall', search: globalThis.location.hash.split('?')[1] ?? '' })}
+          data-testid="wall-toggle"
+        >
+          <MonitorPlay size={16} />
         </button>
         <button
           type="button"
