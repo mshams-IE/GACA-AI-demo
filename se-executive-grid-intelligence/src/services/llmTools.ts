@@ -129,6 +129,7 @@ export function runLlmTool(name: string, args: Record<string, unknown>, req: Exp
       criticalFacilitiesAffected: k.interrupted.critical,
       substationsNeedingAttention: k.attentionIds.map((id) => `${id} ${IDX.substation.get(id)!.name[l]}`),
       restorationProgressPct: Math.round(k.progress.pct),
+      feeders: { total: SNAPSHOT.feeders.length, interruptedOrPartial: SNAPSHOT.feeders.filter((f) => feederStatus(f.id, c.clockMs) !== 'energised').length },
       incidents: SNAPSHOT.incidents.filter((i) => isIncidentActive(i, c.clockMs)).map((i) => ({ id: i.id, title: i.title[l], severity: i.severity, substation: i.substationId })),
       regions: regionSummaries(c.clockMs)
         .filter((r) => r.activeIncidents || r.stressed || r.attention)

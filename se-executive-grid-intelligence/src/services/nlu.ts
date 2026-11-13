@@ -152,7 +152,7 @@ const METRICS: [Metric, string[]][] = [
   ['unserved', ['unserved', 'mw', 'megawatt', 'ميجاواط', 'غير المخدوم', 'الطاقه غير']],
   ['health', ['health', 'condition', 'healthiest', 'مؤشر الصحه', 'الصحه', 'حاله الاصول']],
   ['reserve', ['reserve', 'margin', 'spare capacity', 'احتياطي', 'الهامش', 'السعه الاحتياطيه']],
-  ['customers', ['customers', 'customer', 'connections', 'people', 'homes', 'عملاء', 'العملاء', 'توصيل', 'مشتركين', 'المشتركين', 'منقطعه', 'متاثر']],
+  ['customers', ['customers', 'customer', 'connections', 'people', 'homes', 'عملاء', 'العملاء', 'توصيل', 'مشتركين', 'المشتركين', 'منقطعه', 'منقطع', 'منقطعين', 'المنقطعين', 'متاثر']],
   ['incidents', ['incident', 'incidents', 'events', 'حادث', 'حوادث', 'الحوادث']],
   ['feeders', ['interrupted feeders', 'feeders out', 'مغذيات منقطعه']],
 ]
@@ -173,12 +173,12 @@ const FACILITY: [FacilityCategory, string[]][] = [
   ['clinic', ['clinic', 'عياده', 'مستوصف', 'مركز صحي']],
 ]
 
-const RANK_DESC = ['top ', 'highest', 'most ', 'worst', 'largest', 'biggest', 'hottest', 'heaviest', 'max', 'اعلي', 'اكثر', 'اكبر', 'اسوا', 'الاعلي', 'الاكثر', 'الاكبر', 'الاسوا', 'اشد']
+const RANK_DESC = ['top ', 'rank ', 'ranking', 'sort by', 'order by', 'رتب', 'ترتيب', 'highest', 'most ', 'worst', 'largest', 'biggest', 'hottest', 'heaviest', 'max', 'اعلي', 'اكثر', 'اكبر', 'اسوا', 'الاعلي', 'الاكثر', 'الاكبر', 'الاسوا', 'اشد']
 const RANK_ASC = ['lowest', 'least', 'smallest', 'best', 'healthiest', 'coolest', 'اقل', 'الاقل', 'ادني', 'افضل', 'الافضل']
 const NUM_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, واحد: 1, اثنين: 2, ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5 }
 
 const OUT_OF_SCOPE: [OutOfScope, string[]][] = [
-  ['crews', ['crew', 'crews', 'dispatch', 'technician', 'work order', 'truck', 'team on site', 'الفرق', 'فريق ميداني', 'فني', 'امر عمل', 'اوامر العمل', 'ارسال فريق']],
+  ['crews', ['crew', 'crews', 'dispatch', 'technician', 'work order', 'truck', 'team on site', 'الفرق', 'فريق ميداني', 'فني', 'امر عمل', 'اوامر العمل', 'ارسال فريق', 'ارسل فريق', 'فريق صيانه', 'فرق الصيانه', 'طاقم']],
   ['billing', ['bill', 'billing', 'tariff', 'invoice', 'refund', 'compensation', 'فاتوره', 'الفواتير', 'تعرفه', 'تعويض']],
   ['reliability_index', ['saidi', 'saifi', 'caidi', 'reliability index']],
   ['weather', ['weather', 'rain', 'sandstorm warning', 'الطقس', 'امطار', 'الارصاد']],
@@ -235,7 +235,7 @@ function substationMatches(s: string) {
       exact.add(ss.id)
       continue
     }
-    const tokens = [...en.replace(/\s*\d+$/, '').split(/[\s-]+/), ...ar.replace(/\s*\d+$/, '').split(/\s+/)].filter((w) => w.length >= 4 && !GENERIC.has(w))
+    const tokens = [...en.replace(/\s*\d+$/, '').split(/[\s-]+/), ...ar.replace(/\s*\d+$/, '').split(/\s+/)].filter((w) => w.length >= (/^[\u0600-\u06FF]/.test(w) ? 3 : 4) && !GENERIC.has(w))
     if (tokens.some((w) => wordRe(w).test(s))) partial.add(ss.id)
   }
   return { exact: [...exact], partial: [...partial] }
@@ -267,16 +267,17 @@ export function parseSlots(question: string, clockMs: number): Slots {
   const metric = METRICS.find(([, t]) => hasAny(s + ' ', t))?.[0]
   const grouping = GROUPINGS.find(([, t]) => t.some((w) => wordRe(fold(w)).test(s)))?.[0]
 
-  const nMatch = s.match(/(?:top|اعلي|اكثر|اكبر|اول|اسوا)\s*(\d+|one|two|three|four|five|ten|ثلاث|ثلاثه|خمس|خمسه|اربع|اربعه)/)
+  const r = s.replace(/top[\s-]?oil/g, 'oil')
+  const nMatch = r.match(/(?:top|اعلي|اكثر|اكبر|اول|اسوا)\s*(\d+|one|two|three|four|five|ten|ثلاث|ثلاثه|خمس|خمسه|اربع|اربعه)/)
   const explicitN = !!nMatch
   const n = nMatch ? (/^\d+$/.test(nMatch[1]) ? Number(nMatch[1]) : NUM_WORDS[nMatch[1]] ?? 3) : 1
-  const asc = RANK_ASC.some((w) => s.includes(fold(w)))
-  const desc = RANK_DESC.some((w) => (s + ' ').includes(fold(w)))
+  const asc = RANK_ASC.some((w) => r.includes(fold(w)))
+  const desc = RANK_DESC.some((w) => (r + ' ').includes(fold(w)))
   const rank = asc || desc || explicitN ? { dir: asc && !desc ? ('asc' as const) : ('desc' as const), n: Math.min(10, Math.max(1, n)), explicitN } : undefined
 
   const compare = hasAny(s, [' vs ', ' vs. ', 'versus', 'compare', 'compared', 'comparison', 'difference between', 'قارن', 'مقارنه', 'الفرق بين'])
   const count = hasAny(s, ['how many', 'number of', 'count of', 'كم عدد', 'عدد ']) || /^كم\s/.test(s)
-  const trend = hasAny(s, ['trend', 'rising', 'increasing', 'falling', 'decreasing', 'going up', 'going down', 'getting worse', 'getting better', 'over time', 'يرتفع', 'يزيد', 'ينخفض', 'يتحسن', 'يسوء', 'اتجاه', 'تطور'])
+  const trend = hasAny(s, ['trend', 'rising', 'increasing', 'falling', 'decreasing', 'going up', 'going down', 'getting worse', 'getting better', 'over time', 'changed', 'change over', 'still going up', 'climbing', 'يرتفع', 'تغير', 'تغيرت', 'يزيد', 'ينخفض', 'يتحسن', 'يسوء', 'اتجاه', 'تطور'])
 
   const t = parseTime(s, clockMs)
   const budget = s.match(/(\d+(?:\.\d+)?)\s*(m\b|million|mn|مليون|ملايين)/) ?? s.match(/(?:sar|ريال)\s*(\d+(?:\.\d+)?)/)

@@ -1,6 +1,6 @@
 import { composeAnswer } from './compose'
 import { SNAPSHOT } from '../data/snapshot'
-import { computeKpis, facilityStatus, incidentsInScope, isIncidentActive, regionSummaries } from '../domain/analytics'
+import { computeKpis, facilityStatus, incidentsInScope, interruptedCustomers, isIncidentActive, regionSummaries } from '../domain/analytics'
 import { IDX, substationCondition, telemetryAt, transformerState } from '../domain/network'
 import { evaluatePlan, type PlanEvaluation } from '../domain/planning'
 import { formatTime, type TimeWindow } from '../domain/time'
@@ -188,12 +188,13 @@ export function refineIntent(base: Intent, s: Slots): Intent {
   if (s.atMs !== undefined && (s.transformerIds.length || s.transformerLetter || s.substationIds.length || s.metric === 'loading' || s.metric === 'top_oil' || s.metric === 'customers')) return 'metric_at_time'
   if (s.trend) return 'trend'
   if (s.rank && (s.rank.explicitN || (s.metric && RANK_METRICS.includes(s.metric)) || s.grouping === 'transformer' || s.grouping === 'feeder' || (s.metric === 'customers' && (s.grouping === 'region' || s.grouping === 'substation')))) return 'rank'
-  if (s.count && (s.facilityCategory || (s.grouping && s.grouping !== 'region') || s.metric === 'incidents') && s.metric !== 'customers') return 'count'
-  if ((s.transformerIds.length || s.feederIds.length || s.facilityIds.length || s.transformerLetter) && ['unknown', 'substation_status', 'attention', 'concern_now', 'customers'].includes(base) && !(base === 'customers' && !s.feederIds.length)) return 'asset_detail'
+  if (s.count && (s.facilityCategory || (s.grouping && s.grouping !== 'region') || s.metric === 'incidents') && !(s.metric === 'customers' && (!s.grouping || s.grouping === 'substation' || s.grouping === 'region'))) return 'count'
+  if ((s.transformerIds.length || s.feederIds.length || s.facilityIds.length || s.transformerLetter) && ['unknown', 'substation_status', 'attention', 'concern_now', 'customers', ...(s.facilityIds.length ? (['critical_facility'] as Intent[]) : [])].includes(base) && !(base === 'customers' && !s.feederIds.length)) return 'asset_detail'
   if (base === 'unknown' && s.substationIds.length) return 'substation_status'
   if ((base === 'unknown' || base === 'region_impact') && s.regionIds.length === 1 && !s.rank) return 'asset_detail'
   if (base === 'unknown' && s.regionIds.length) return 'asset_detail'
   if (base === 'unknown' && s.ambiguousSubstations.length > 1) return 'clarify'
+  if (base === 'unknown' && s.metric === 'customers') return 'customers'
   return base
 }
 
@@ -215,7 +216,7 @@ function classifyBase(q: string, previous?: ExpertTurnMemory): Intent {
   if (has(q, ['need attention', 'attention', 'which substations', 'at risk', 'تحتاج', 'انتباه', 'اي المحطات', 'المحطات'])) return 'attention'
   if (has(q, ['region', 'greatest', 'largest impact', 'worst', 'منطقه', 'اكبر تاثير', 'الاكثر تاثرا'])) return 'region_impact'
   if (has(q, ['this substation', 'happened', 'substation', 'status of', 'هذه المحطه', 'ماذا حدث', 'ما الذي حدث', 'المحطه', 'وضع'])) return 'substation_status'
-  if (has(q, ['concern', 'worry', 'right now', 'priority', 'focus', 'قلق', 'الان', 'اولويه', 'يهمني'])) return 'concern_now'
+  if (has(q, ['concern', 'worry', 'priority', 'focus', 'قلق', 'اولويه', 'يهمني']) || /^(what'?s happening|what is happening)?\s*(right now|now)\??$/.test(q)) return 'concern_now'
   return 'unknown'
 }
 
@@ -414,6 +415,30 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
 
     case 'customers':
     case 'critical_facility': {
+      if (intent === 'customers' && !ent.incidentId && !ent.substationId && !slots.regionIds.length) {
+        const total = interruptedCustomers(ctx.clockMs).connections
+        const byIncident = SNAPSHOT.incidents
+          .filter((i) => isIncidentActive(i, ctx.clockMs))
+          .map((i) => ({ i, n: interruptedCustomers(ctx.clockMs, {}, i.id).connections }))
+          .filter((x) => x.n > 0)
+          .sort((a, b) => b.n - a.n)
+        const ss = (id: string) => IDX.substation.get(id)!.name
+        return {
+          intent,
+          conclusion: L(
+            `${n0(total)} connections are without supply nationally, across ${byIncident.length} active incident(s); the largest is at ${ss(byIncident[0].i.substationId).en}.`,
+            `${n0(total)} توصيلة دون تغذية على المستوى الوطني عبر ${byIncident.length} حوادث نشطة؛ الأكبر في ${ss(byIncident[0].i.substationId).ar}.`,
+          ),
+          points: byIncident.map(({ i, n }) => L(`${ss(i.substationId).en} (${i.id}): ${n0(n)}`, `${ss(i.substationId).ar} (${i.id}): ${n0(n)}`)),
+          metrics: [
+            { label: L('Interrupted connections', 'توصيلات منقطعة'), value: n0(total), tone: 'critical' },
+            { label: L('Active incidents', 'حوادث نشطة'), value: String(byIncident.length) },
+          ],
+          actions: [{ kind: 'open_substation', substationId: byIncident[0].i.substationId, label: L(`Open ${ss(byIncident[0].i.substationId).en}`, `فتح ${ss(byIncident[0].i.substationId).ar}`) }],
+          basis,
+          memory: mem({ substationId: byIncident[0].i.substationId, incidentId: byIncident[0].i.id }),
+        }
+      }
       if (!inc) return fallback(req, basis, mem)
       const k = computeKpis(ctx.clockMs, ctx.window, { substationId: inc.substationId })
       const facilities = SNAPSHOT.criticalFacilities.filter((cf) => IDX.feeder.get(cf.feederIds[0])!.substationId === inc.substationId).map((cf) => facilityStatus(cf.id, ctx.clockMs))
