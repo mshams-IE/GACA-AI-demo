@@ -1,7 +1,8 @@
 import type { AgentStepId } from '../domain/types'
 import type { ExpertDef } from '../features/experts/catalog'
 import { STEP_ORDER } from './orchestrator'
-import type { ExpertTurnMemory, Intent } from './expert'
+import { classify, type ExpertTurnMemory, type Intent } from './expert'
+import { splitParts } from './nlu'
 
 const O: AgentStepId = 'orchestrator'
 
@@ -23,6 +24,15 @@ export const INTENT_TEAM: Record<Intent, AgentStepId[]> = {
   brief: [...STEP_ORDER],
   recommend: [...STEP_ORDER],
   why: [O],
+  rank: [O, 'topology', 'diagnostics'],
+  compare: [O, 'topology', 'diagnostics', 'customer'],
+  metric_at_time: [O, 'diagnostics'],
+  trend: [O, 'diagnostics'],
+  asset_detail: [O, 'topology', 'diagnostics'],
+  count: [O, 'topology', 'customer'],
+  multi: [O],
+  clarify: [],
+  limit: [],
   architecture: [],
   unknown: [],
 }
@@ -37,7 +47,13 @@ export interface TeamPlan {
   inScope: boolean
 }
 
-export function planTeam(intent: Intent, expert: ExpertDef, previous?: ExpertTurnMemory): TeamPlan {
+export function planTeam(intent: Intent, expert: ExpertDef, previous?: ExpertTurnMemory, question?: string): TeamPlan {
+  if (intent === 'multi' && question) {
+    const kinds = splitParts(question).slice(0, 3).map((p) => classify(p, previous))
+    const plans = kinds.map((k) => planTeam(k, expert, previous))
+    const steps = STEP_ORDER.filter((s) => plans.some((p) => p.steps.includes(s)))
+    return { intent, steps, full: plans.some((p) => p.full), inScope: plans.every((p) => p.inScope) }
+  }
   const inScope = expert.intents === 'all' || expert.intents.includes(intent)
   const base = intent === 'why' && previous && previous.intent !== 'why' ? INTENT_TEAM[previous.intent] : INTENT_TEAM[intent]
   const steps = base.filter((s) => expert.team.includes(s))

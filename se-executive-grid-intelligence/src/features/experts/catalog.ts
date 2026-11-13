@@ -30,7 +30,7 @@ export interface ExpertDef {
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 const ALL_STEPS: AgentStepId[] = ['orchestrator', 'topology', 'diagnostics', 'customer', 'planning', 'validation', 'briefing']
-const ALWAYS: Intent[] = ['why', 'other_option', 'architecture', 'unknown']
+const ALWAYS: Intent[] = ['why', 'other_option', 'architecture', 'unknown', 'clarify', 'limit', 'multi']
 
 export const EXPERTS: ExpertDef[] = [
   {
@@ -71,7 +71,7 @@ export const EXPERTS: ExpertDef[] = [
     ),
     greeting: L('Hello. Which asset would you like me to look at?', 'مرحباً. أي أصل تود أن أفحصه؟'),
     team: ['orchestrator', 'diagnostics', 'topology'],
-    intents: ['attention', 'substation_status', 'cause', 'second_trip', 'concern_now', ...ALWAYS],
+    intents: ['attention', 'substation_status', 'cause', 'second_trip', 'concern_now', 'rank', 'compare', 'metric_at_time', 'trend', 'asset_detail', 'count', ...ALWAYS],
     starters: [
       L('Which substations need attention?', 'أي المحطات تحتاج انتباهاً؟'),
       L('Why did the transformer trip?', 'لماذا فصل المحول؟'),
@@ -94,7 +94,7 @@ export const EXPERTS: ExpertDef[] = [
     ),
     greeting: L('Hello. Shall we look at who is affected right now?', 'مرحباً. هل نبدأ بمن تأثر الآن؟'),
     team: ['orchestrator', 'customer', 'topology'],
-    intents: ['customers', 'critical_facility', 'restoration_eta', 'region_impact', ...ALWAYS],
+    intents: ['customers', 'critical_facility', 'restoration_eta', 'region_impact', 'count', 'compare', 'rank', ...ALWAYS],
     starters: [
       L('Which customers are affected?', 'من هم العملاء المتأثرون؟'),
       L('Is the hospital supplied?', 'هل المستشفى مغذى بالكهرباء؟'),

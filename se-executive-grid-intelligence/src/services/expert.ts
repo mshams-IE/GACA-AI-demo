@@ -4,6 +4,9 @@ import { IDX, substationCondition, telemetryAt, transformerState } from '../doma
 import { evaluatePlan, type PlanEvaluation } from '../domain/planning'
 import { formatTime, type TimeWindow } from '../domain/time'
 import type { AgentRun, AgentStepId, Bilingual, KeyValue, Locale } from '../domain/types'
+import { toMs } from '../domain/time'
+import { parseSlots, splitParts, type Slots } from './nlu'
+import { SUBSTATION_INTENTS, answerAsset, answerAtTime, answerClarify, answerCompare, answerCount, answerLimit, answerRank, answerTrend, nearestQuestions } from './families'
 
 export type Intent =
   | 'concern_now'
@@ -23,6 +26,15 @@ export type Intent =
   | 'architecture'
   | 'other_option'
   | 'why'
+  | 'rank'
+  | 'compare'
+  | 'metric_at_time'
+  | 'trend'
+  | 'asset_detail'
+  | 'count'
+  | 'multi'
+  | 'clarify'
+  | 'limit'
   | 'unknown'
 
 export interface ExpertContext {
@@ -43,6 +55,13 @@ export interface ExpertTurnMemory {
   optionIds?: string[]
   alternativeIds?: string[]
   budgetSarM?: number
+  transformerId?: string
+  regionId?: string
+  /** Ids from the last ranking, so "the second one" can be resolved. */
+  ranked?: string[]
+  compared?: string[]
+  kind?: string
+  atMs?: number
 }
 
 export type ExpertAction =
@@ -54,6 +73,7 @@ export type ExpertAction =
   | { kind: 'open_architecture'; trace?: 'incident'; label: Bilingual }
   | { kind: 'simulate_second_trip'; label: Bilingual }
   | { kind: 'handoff'; expertId: string; question: string; label: Bilingual }
+  | { kind: 'ask'; question: Bilingual; label: Bilingual }
 
 export interface ExpertAnswer {
   intent: Intent
@@ -69,6 +89,14 @@ export interface ExpertAnswer {
   model?: string
   toolCalls?: { name: string; ms: number }[]
   grounding?: { verified: boolean; unverified: string[]; checked: number }
+  /** Answers to each part of a multi-part question. */
+  parts?: ExpertAnswer[]
+  /** One further observation from the snapshot that the question did not ask about. */
+  insight?: Bilingual
+  /** Suggested next questions built from this answer. */
+  followUps?: Bilingual[]
+  /** Where the answer came from. */
+  howIKnow?: { specialists: AgentStepId[]; tools: string[]; evidence: string[]; notes: Bilingual[] }
 }
 
 export interface ExpertHooks {
@@ -84,6 +112,10 @@ export interface ExpertRequest {
   context: ExpertContext
   previous?: ExpertTurnMemory
   latestRun?: AgentRun
+  /** Persona answering, for voice and focus. */
+  expertId?: string
+  /** Position in the conversation, used to vary phrasing. */
+  turn?: number
 }
 
 /** Model-provider boundary. A hosted model can implement this interface later. */
@@ -119,15 +151,56 @@ export function parsePercent(q: string): number | undefined {
   return m ? Number(m[1]) : undefined
 }
 
-export function classify(question: string, previous?: ExpertTurnMemory): Intent {
-  const q = normalise(question)
+const DEFAULT_CLOCK = toMs(SNAPSHOT.defaultClockUtc)
+const KEEP: Intent[] = ['why', 'other_option', 'architecture', 'brief', 'recommend', 'budget_change', 'demand_scenario', 'compare_options']
+
+export function classify(question: string, previous?: ExpertTurnMemory, clockMs = DEFAULT_CLOCK): Intent {
+  const parts = splitParts(question)
+  if (parts.length > 1) {
+    const kinds = parts.map((p) => classifyOne(p, previous, clockMs))
+    if (kinds.filter((k) => k !== 'unknown').length >= 2 && new Set(kinds).size > 1) return 'multi'
+  }
+  return classifyOne(question, previous, clockMs)
+}
+
+function classifyOne(question: string, previous: ExpertTurnMemory | undefined, clockMs: number): Intent {
+  const slots = parseSlots(question, clockMs)
+  return refineIntent(classifyBase(slots.text, previous), slots)
+}
+
+const RANK_METRICS = ['loading', 'top_oil', 'health', 'reserve', 'unserved']
+
+/** Moves a question to a data-driven answer family when its slots ask for one. */
+export function refineIntent(base: Intent, s: Slots): Intent {
+  if (s.outOfScope) return 'limit'
+  const named = s.regionIds.length + s.substationIds.length + s.transformerIds.length
+  if (s.compare && named >= 2 && !/option|خيار|بدائل|sar|ريال|million|مليون/.test(s.text)) return 'compare'
+  if (KEEP.includes(base)) return base
+  if (s.ambiguousSubstations.length > 1 && !s.substationIds.length && !s.transformerIds.length && SUBSTATION_INTENTS.includes(base)) return 'clarify'
+  const entities = s.regionIds.length + s.substationIds.length + s.transformerIds.length
+  if (s.compare && entities >= 2) return 'compare'
+  if (s.compare && entities === 1 && (s.regionIds.length || s.substationIds.length) && /\b(with|to|against)\b| مع /.test(s.text)) return 'compare'
+  if (s.atMs !== undefined && (s.transformerIds.length || s.transformerLetter || s.substationIds.length || s.metric === 'loading' || s.metric === 'top_oil' || s.metric === 'customers')) return 'metric_at_time'
+  if (s.trend) return 'trend'
+  if (s.rank && (s.rank.explicitN || (s.metric && RANK_METRICS.includes(s.metric)) || s.grouping === 'transformer' || s.grouping === 'feeder' || (s.metric === 'customers' && (s.grouping === 'region' || s.grouping === 'substation')))) return 'rank'
+  if (s.count && (s.facilityCategory || (s.grouping && s.grouping !== 'region') || s.metric === 'incidents') && s.metric !== 'customers') return 'count'
+  if ((s.transformerIds.length || s.feederIds.length || s.facilityIds.length || s.transformerLetter) && ['unknown', 'substation_status', 'attention', 'concern_now', 'customers'].includes(base) && !(base === 'customers' && !s.feederIds.length)) return 'asset_detail'
+  if (base === 'unknown' && s.substationIds.length) return 'substation_status'
+  if ((base === 'unknown' || base === 'region_impact') && s.regionIds.length === 1 && !s.rank) return 'asset_detail'
+  if (base === 'unknown' && s.regionIds.length) return 'asset_detail'
+  if (base === 'unknown' && s.ambiguousSubstations.length > 1) return 'clarify'
+  return base
+}
+
+function classifyBase(q: string, previous?: ExpertTurnMemory): Intent {
+  if (has(q, ['الوضع الان', 'الوضع العام', 'ما الوضع', "what's the situation", 'what is the situation', 'how are things', 'overall situation', 'big picture', 'الصوره العامه'])) return 'concern_now'
   if (/^(why\??|لماذا\??|ليش\??|why is that\??|why not\??)$/.test(q) || (q.length < 10 && has(q, ['why', 'لماذا']) && previous)) return 'why'
   if (has(q, ['other option', 'alternative', 'the other', 'الخيار الاخر', 'البديل', 'الخيار الثاني'])) return 'other_option'
   if (has(q, ['architecture', 'how does this work', 'how does it work', 'how it works', 'technology behind', 'which platform', 'cloudera', 'البنيه', 'كيف يعمل', 'المنصه', 'التقنيه خلف', 'التقنيه وراء'])) return 'architecture'
   if (has(q, ['brief', 'summary', 'ملخص', 'احاطه', 'موجز'])) return 'brief'
   if (has(q, ['what should we do', 'what do we do', 'what do you recommend', 'your recommendation', 'recommend', 'investigate', 'ماذا يجب ان نفعل', 'ماذا نفعل', 'ما توصيتك', 'بماذا توصي', 'توصيه', 'حقق في', 'تحقيق في'])) return 'recommend'
-  if (has(q, ['demand rise', 'demand increase', 'demand grows', 'if demand', '% demand', 'ارتفع الطلب', 'زاد الطلب', 'زياده الطلب', 'نمو الطلب']) || (parsePercent(question) !== undefined && has(q, ['demand', 'الطلب']))) return 'demand_scenario'
-  if (has(q, ['what changes', 'with sar', 'more budget', 'extra budget', '10 million', '7 million', 'ما الذي يتغير', 'ميزانيه اكبر', 'ماذا يتغير', 'ميزانيه اضافيه']) && parseBudget(question) !== undefined && !has(q, ['compare', 'قارن'])) return 'budget_change'
+  if (has(q, ['demand rise', 'demand increase', 'demand grows', 'if demand', '% demand', 'ارتفع الطلب', 'زاد الطلب', 'زياده الطلب', 'نمو الطلب']) || (parsePercent(q) !== undefined && has(q, ['demand', 'الطلب']))) return 'demand_scenario'
+  if (has(q, ['what changes', 'with sar', 'more budget', 'extra budget', '10 million', '7 million', 'ما الذي يتغير', 'ميزانيه اكبر', 'ماذا يتغير', 'ميزانيه اضافيه']) && parseBudget(q) !== undefined && !has(q, ['compare', 'قارن'])) return 'budget_change'
   if (has(q, ['compare', 'options', 'option', 'within sar', 'قارن', 'خيارات', 'الخيارات', 'بدائل'])) return 'compare_options'
   if (has(q, ['when will', 'restored', 'restoration time', 'متي', 'استعاده', 'عوده الخدمه', 'تعود الخدمه'])) return 'restoration_eta'
   if (has(q, ['second trip', 'trip again', 'next transformer', 'remaining transformer', 'فصل ثان', 'المحول الاخر', 'فصل اخر', 'المحول المتبقي'])) return 'second_trip'
@@ -183,7 +256,9 @@ const optTitle = (id: string) => SNAPSHOT.options.find((o) => o.id === id)!.titl
 
 export function answerLocally(req: ExpertRequest): ExpertAnswer {
   const { context: ctx, previous } = req
-  const intent = classify(req.question, previous)
+  const intent = classify(req.question, previous, ctx.clockMs)
+  if (intent === 'multi') return answerMulti(req)
+  const slots = parseSlots(req.question, ctx.clockMs)
   const ent = resolveEntities(req.question, ctx, previous)
   const basis = L(
     `Based on ${SNAPSHOT.version} at ${formatTime(ctx.clockMs, 'en')}${ent.incidentId ? ` · ${ent.incidentId}` : ''}${req.latestRun ? ` · run ${req.latestRun.id}` : ''}`,
@@ -192,8 +267,26 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
   const mem = (extra: Partial<ExpertTurnMemory> = {}): ExpertTurnMemory => ({ intent, substationId: ent.substationId, incidentId: ent.incidentId, ...extra })
   const incId = ent.incidentId ?? topIncident(ctx)?.id
   const inc = incId ? IDX.incident.get(incId) : undefined
+  const fam = { intent, question: req.question, ctx, slots, previous, basis, mem }
 
   switch (intent) {
+    case 'rank':
+      return answerRank(fam)
+    case 'compare':
+      return answerCompare(fam)
+    case 'metric_at_time':
+      return answerAtTime(fam)
+    case 'trend':
+      return answerTrend(fam)
+    case 'asset_detail':
+      return answerAsset(fam)
+    case 'count':
+      return answerCount(fam)
+    case 'clarify':
+      return answerClarify(fam)
+    case 'limit':
+      return answerLimit(fam)
+
     case 'concern_now': {
       const k = computeKpis(ctx.clockMs, ctx.window)
       const top = topIncident({ ...ctx, regionId: undefined })
@@ -577,18 +670,44 @@ function otherOption(ev: PlanEvaluation, previous: ExpertTurnMemory | undefined,
   }
 }
 
-function fallback(_req: ExpertRequest, basis: Bilingual, mem: (e?: Partial<ExpertTurnMemory>) => ExpertTurnMemory): ExpertAnswer {
+function fallback(req: ExpertRequest, basis: Bilingual, mem: (e?: Partial<ExpertTurnMemory>) => ExpertTurnMemory): ExpertAnswer {
+  const near = nearestQuestions(req.context, parseSlots(req.question, req.context.clockMs))
   return {
     intent: 'unknown',
     conclusion: L(
-      'I can answer about current concerns, regional impact, substations needing attention, a substation’s status and suspected driver, customers and critical facilities, second-trip exposure, restoration timing, options within a budget, demand scenarios, and the executive brief.',
-      'يمكنني الإجابة عن المخاوف الحالية، والأثر الإقليمي، والمحطات التي تحتاج انتباهاً، وحالة المحطة والسبب المشتبه، والعملاء والمنشآت الحرجة، وخطر الفصل الثاني، وتوقيت الاستعادة، والخيارات ضمن ميزانية، وسيناريوهات الطلب، والملخص التنفيذي.',
+      'I could not tie that to the operating data I hold. I cover outages, substations and transformers, customers and critical facilities, telemetry over today, restoration options and the executive brief.',
+      'لم أتمكن من ربط ذلك ببيانات التشغيل المتوفرة لدي. أغطي الانقطاعات والمحطات والمحولات، والعملاء والمنشآت الحرجة، والقياسات خلال اليوم، وخيارات الاستعادة، والملخص التنفيذي.',
     ),
     points: [],
     metrics: [],
-    actions: [],
+    actions: near.map((q) => ({ kind: 'ask' as const, question: q, label: q })),
     basis,
     memory: mem(),
+  }
+}
+
+/** Answers each part of a compound question in one turn. */
+function answerMulti(req: ExpertRequest): ExpertAnswer {
+  const parts: ExpertAnswer[] = []
+  let previous = req.previous
+  for (const q of splitParts(req.question).slice(0, 3)) {
+    const a = answerLocally({ ...req, question: q, previous })
+    parts.push(a)
+    previous = a.memory
+  }
+  const actions: ExpertAction[] = []
+  for (const a of parts) for (const ac of a.actions) if (actions.length < 3 && !actions.some((x) => x.kind === ac.kind)) actions.push(ac)
+  const last = parts[parts.length - 1]
+  return {
+    intent: 'multi',
+    conclusion: L(parts.map((a) => a.conclusion.en).join(' '), parts.map((a) => a.conclusion.ar).join(' ')),
+    points: [],
+    metrics: [],
+    actions,
+    basis: last.basis,
+    memory: last.memory,
+    scopePatch: parts.find((a) => a.scopePatch)?.scopePatch,
+    parts,
   }
 }
 

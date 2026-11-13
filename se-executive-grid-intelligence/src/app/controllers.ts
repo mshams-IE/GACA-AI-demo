@@ -105,7 +105,7 @@ export async function askExpert(question: string) {
   st.pushChat({ id: uid('T'), role: 'user', text: q, scope: turnScope() })
   st.setExpertBusy(true)
   const turnId = uid('T')
-  const plan = planTeam(classify(q, st.expertMemory), expert, st.expertMemory)
+  const plan = planTeam(classify(q, st.expertMemory, st.clockMs), expert, st.expertMemory, q)
 
   if (!plan.inScope) {
     const lead = expertById('grid')
@@ -177,6 +177,8 @@ export async function askExpert(question: string) {
         demandGrowthPct: s1.demandGrowthPct,
       },
       previous: s1.expertMemory,
+      expertId: s1.expertId,
+      turn: s1.chat.filter((t) => t.role === 'user').length,
       latestRun: latest && latest.state === 'completed' ? latest : undefined,
     },
     streaming
@@ -244,6 +246,9 @@ export function performExpertAction(a: ExpertAction) {
     case 'open_architecture':
       go('/architecture')
       if (a.trace) setTimeout(() => useApp.getState().requestArchTrace('incident'), 600)
+      break
+    case 'ask':
+      void askExpert(a.question[useApp.getState().locale])
       break
     case 'handoff':
       chooseExpert(a.expertId)
