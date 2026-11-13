@@ -98,6 +98,7 @@ The offline single file (`file://`) has no server, so it always uses the local e
 - **Command wall** (`#/wall`, monitor button in the top bar). A full-screen view for a control-room display with KPIs, the map, a ticker and an automatic regional tour. Esc exits.
 - **Executive pack** (`#/pack`, or *Present executive pack* on Executive Briefs). Five 16:9 slides built from the current snapshot. Navigate with the arrow keys; print to save as PDF.
 - **Technology Architecture.** An animated view of the Cloudera data and AI path behind the app. Click a node for its role. Source systems are labelled *Target integration*: this build reads the reference snapshot, not those systems.
+- **Clock.** The app opens in **Real time**: the clock shows this device's date and Riyadh time and advances second by second, and every incident, telemetry and briefing time moves with it, so the operating day reads as happening now. Real time keeps running for up to three hours after opening. **Replay** in the top bar returns to the reference day (12 August 2026, 12:00–15:30 AST) with play, scrub and speed controls; scrubbing, pressing play or starting a presenter story switches to Replay automatically. Add `?clock=replay` to the URL to open in Replay. Automated browser tests always open in Replay.
 - **Motion.** The wind button in the top bar turns off animations; the system reduced-motion setting is also respected.
 - KPIs count up, show a 6-hour sparkline and the change against one hour earlier. Active incidents show a restoration countdown.
 

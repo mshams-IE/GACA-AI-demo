@@ -1,7 +1,7 @@
 import { SNAPSHOT } from '../data/snapshot'
 import { computeKpis, facilityStatus, incidentPhase, incidentsInScope, interruptedCustomers, isIncidentActive, regionSummaries } from '../domain/analytics'
 import { IDX, activeInterruptions, feederStatus, policyLimitMva, substationCondition, telemetryAt, telemetrySeries, transformerState } from '../domain/network'
-import { HOUR, formatTime, startOfRiyadhDay, toIso, toMs } from '../domain/time'
+import { HOUR, displayDayStart, formatIsoDate, formatTime, toIso, toMs } from '../domain/time'
 import type { AgentStepId, KeyValue, Locale, RunScope } from '../domain/types'
 import { answerLocally, type ExpertRequest } from './expert'
 import {
@@ -199,7 +199,7 @@ const groupConnections = (ids: string[]) => ids.reduce((a, g) => a + (IDX.group.
 function parseClock(v: unknown, clockMs: number): number | undefined {
   const m = typeof v === 'string' ? /^(\d{1,2}):(\d{2})/.exec(v.trim()) : null
   if (!m) return undefined
-  const ms = startOfRiyadhDay(clockMs) + Number(m[1]) * HOUR + Number(m[2]) * 60_000
+  const ms = displayDayStart(clockMs) + Number(m[1]) * HOUR + Number(m[2]) * 60_000
   return ms <= clockMs ? ms : undefined
 }
 
@@ -248,7 +248,7 @@ function runFineTool(name: string, args: Record<string, unknown>, req: ExpertReq
         topOilAlarmC: tx.topOilAlarmC,
         topOilTripC: tx.topOilTripC,
         dga: tx.dga,
-        dgaSampled: tx.dgaSampledAtUtc.slice(0, 10),
+        dgaSampled: formatIsoDate(tx.dgaSampledAtUtc),
         now: point(id, ms, l),
         at: at !== undefined ? point(id, at, l) : undefined,
         trend: { hours, loadPctPerHour: r1((now.loadPct - first.loadPct) / hours), topOilCPerHour: r1((now.topOilC - first.topOilC) / hours), note: 'Straight-line change over the window, not a forecast' },

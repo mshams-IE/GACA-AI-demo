@@ -1,6 +1,6 @@
 import { SNAPSHOT } from '../data/snapshot'
 import type { FacilityCategory } from '../domain/types'
-import { HOUR, MINUTE, startOfRiyadhDay } from '../domain/time'
+import { HOUR, MINUTE, displayDayStart } from '../domain/time'
 
 /** Measures a question can ask about. */
 export type Metric = 'loading' | 'top_oil' | 'customers' | 'unserved' | 'health' | 'reserve' | 'incidents' | 'feeders'
@@ -187,7 +187,7 @@ const OUT_OF_SCOPE: [OutOfScope, string[]][] = [
 ]
 
 function riyadhDayStart(clockMs: number) {
-  return startOfRiyadhDay(clockMs)
+  return displayDayStart(clockMs)
 }
 
 /** "at 13:00", "at 1 pm", "الساعه 12:30", "an hour ago", "last 3 hours". */

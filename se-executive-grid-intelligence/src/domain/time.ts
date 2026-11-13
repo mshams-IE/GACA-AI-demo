@@ -10,6 +10,22 @@ export type TimeWindow = 'today' | '6h' | '24h'
 export const toMs = (iso: string) => Date.parse(iso)
 export const toIso = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z')
 
+/**
+ * Shift applied to every displayed time. In real-time mode the snapshot's default moment is shown
+ * as the viewer's current time, so all times and dates move together and stay consistent.
+ */
+let displayOffsetMs = 0
+export const setDisplayOffset = (ms: number) => {
+  displayOffsetMs = ms
+}
+export const displayOffset = () => displayOffsetMs
+
+/** Snapshot time of a wall-clock reading typed or chosen by the viewer. */
+export const fromDisplay = (ms: number) => ms - displayOffsetMs
+
+/** Start of the displayed Riyadh day containing a snapshot moment, in snapshot time. */
+export const displayDayStart = (clockMs: number) => startOfRiyadhDay(clockMs + displayOffsetMs) - displayOffsetMs
+
 /** Start of the Riyadh calendar day containing the clock, as UTC ms. */
 export function startOfRiyadhDay(clockMs: number): number {
   const local = clockMs + RIYADH_OFFSET_MS
@@ -42,20 +58,26 @@ function fmt(locale: Locale, opts: Intl.DateTimeFormatOptions) {
 export const zoneLabel = (locale: Locale) => (locale === 'ar' ? 'بتوقيت الرياض' : 'AST')
 
 export function formatTime(iso: string | number, locale: Locale, withZone = true): string {
-  const ms = typeof iso === 'number' ? iso : toMs(iso)
+  const ms = (typeof iso === 'number' ? iso : toMs(iso)) + displayOffsetMs
   const s = fmt(locale, { hour: '2-digit', minute: '2-digit', hour12: false }).format(ms)
   return withZone ? `${s} ${zoneLabel(locale)}` : s
 }
 
 export function formatDateTime(iso: string | number, locale: Locale): string {
   const ms = typeof iso === 'number' ? iso : toMs(iso)
-  const d = fmt(locale, { day: 'numeric', month: 'short' }).format(ms)
+  const d = fmt(locale, { day: 'numeric', month: 'short' }).format(ms + displayOffsetMs)
   return `${d} · ${formatTime(ms, locale)}`
 }
 
 export function formatDate(iso: string | number, locale: Locale): string {
-  const ms = typeof iso === 'number' ? iso : toMs(iso)
+  const ms = (typeof iso === 'number' ? iso : toMs(iso)) + displayOffsetMs
   return fmt(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(ms)
+}
+
+/** Displayed calendar date in Riyadh as YYYY-MM-DD. */
+export function formatIsoDate(iso: string | number): string {
+  const ms = (typeof iso === 'number' ? iso : toMs(iso)) + displayOffsetMs + RIYADH_OFFSET_MS
+  return new Date(ms).toISOString().slice(0, 10)
 }
 
 export function formatDuration(ms: number, locale: Locale): string {

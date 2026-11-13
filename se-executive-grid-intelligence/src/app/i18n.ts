@@ -15,6 +15,8 @@ const D = {
   backToKingdom: { en: 'Back to Kingdom', ar: 'العودة للمملكة' },
   snapshot: { en: 'Operating snapshot', ar: 'لقطة التشغيل' },
   replay: { en: 'Replay', ar: 'إعادة العرض' },
+  realTime: { en: 'Real time', ar: 'الوقت الفعلي' },
+  realTimeHint: { en: 'Follows this device’s clock from the operating snapshot', ar: 'يتبع ساعة هذا الجهاز انطلاقاً من لقطة التشغيل' },
   paused: { en: 'Paused', ar: 'متوقف' },
   resetClock: { en: 'Reset to 14:30', ar: 'العودة إلى 14:30' },
   windowToday: { en: 'Today', ar: 'اليوم' },

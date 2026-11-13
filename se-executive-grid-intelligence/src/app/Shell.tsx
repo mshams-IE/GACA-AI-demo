@@ -24,6 +24,14 @@ const NAV: { to: string; key: DictKey; icon: typeof LayoutDashboard }[] = [
 function useClockTicker() {
   const playing = useApp((s) => s.clockPlaying)
   const speed = useApp((s) => s.clockSpeed)
+  const live = useApp((s) => s.clockLive)
+  useEffect(() => {
+    if (!live) return
+    const s = useApp.getState()
+    s.tickLive()
+    const id = setInterval(() => useApp.getState().tickLive(), 1000)
+    return () => clearInterval(id)
+  }, [live])
   useEffect(() => {
     if (!playing) return
     const end = toMs(SNAPSHOT.replayEndUtc)

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { SNAPSHOT } from '../data/snapshot'
-import { toMs, type TimeWindow } from '../domain/time'
+import { setDisplayOffset, toMs, type TimeWindow } from '../domain/time'
 import type { AgentRun, AgentStepId, Bilingual, ExecutiveAction, Locale } from '../domain/types'
 import { markStale, type FailureInjection } from '../services/orchestrator'
 import type { ExpertAnswer, ExpertTurnMemory } from '../services/expert'
@@ -41,6 +41,8 @@ export type MapCommand = { kind: 'kingdom' | 'region' | 'substation'; id?: strin
 interface AppState {
   locale: Locale
   clockMs: number
+  /** Real-time mode: the clock follows the viewer's own clock from the snapshot's default moment. */
+  clockLive: boolean
   clockPlaying: boolean
   clockSpeed: number
   window: TimeWindow
@@ -82,6 +84,8 @@ interface AppState {
 
   setLocale: (l: Locale) => void
   setClock: (ms: number) => void
+  setClockLive: (live: boolean) => void
+  tickLive: () => void
   setClockPlaying: (p: boolean) => void
   setClockSpeed: (s: number) => void
   setWindow: (w: TimeWindow) => void
@@ -155,6 +159,28 @@ function staleIfScopeChanged(s: AppState, next: Partial<AppState>, reason: Bilin
   return { ...next, runs: { ...s.runs, [run.id]: markStale(run, reason) } }
 }
 
+const DEFAULT_CLOCK = toMs(SNAPSHOT.defaultClockUtc)
+/** Real time runs to the end of the telemetry, two hours after the replay window. */
+export const LIVE_END = toMs(SNAPSHOT.replayEndUtc) + 2 * 3600_000
+let liveAnchor = 0
+
+/** Real time unless the URL asks for the replay (?clock=replay) or a test browser drives the page. */
+function startsLive() {
+  if (typeof window === 'undefined') return false
+  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? window.location.search)
+  if (q.get('clock') === 'replay') return false
+  if (q.get('clock') === 'live') return true
+  return !navigator.webdriver
+}
+
+function goLive() {
+  liveAnchor = Date.now()
+  setDisplayOffset(Math.round((liveAnchor - DEFAULT_CLOCK) / 60_000) * 60_000)
+}
+
+const live = startsLive()
+if (live) goLive()
+
 const initial = () => ({
   clockMs: toMs(SNAPSHOT.defaultClockUtc),
   clockPlaying: false,
@@ -193,10 +219,30 @@ export const useApp = create<AppState>((set) => ({
   expertId: 'grid',
   contextOpen: true,
   ...initial(),
+  clockLive: live,
 
   setLocale: (locale) => set({ locale }),
-  setClock: (clockMs) => set({ clockMs }),
-  setClockPlaying: (clockPlaying) => set({ clockPlaying }),
+  setClock: (clockMs) =>
+    set((s) => {
+      if (s.clockLive) setDisplayOffset(0)
+      return { clockMs, clockLive: false }
+    }),
+  setClockLive: (on) =>
+    set(() => {
+      if (!on) {
+        setDisplayOffset(0)
+        return { clockLive: false }
+      }
+      goLive()
+      return { clockLive: true, clockPlaying: false, clockMs: DEFAULT_CLOCK }
+    }),
+  tickLive: () =>
+    set((s) => (s.clockLive ? { clockMs: Math.min(LIVE_END, DEFAULT_CLOCK + Math.floor((Date.now() - liveAnchor) / 1000) * 1000) } : {})),
+  setClockPlaying: (clockPlaying) =>
+    set((s) => {
+      if (clockPlaying && s.clockLive) setDisplayOffset(0)
+      return clockPlaying ? { clockPlaying, clockLive: false } : { clockPlaying }
+    }),
   setClockSpeed: (clockSpeed) => set({ clockSpeed }),
   setWindow: (window) => set({ window }),
   setLayer: (layer) => set({ layer }),

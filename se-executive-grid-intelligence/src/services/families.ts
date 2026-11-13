@@ -1,7 +1,7 @@
 import { SNAPSHOT } from '../data/snapshot'
 import { facilityStatus, interruptedCustomers, isIncidentActive, regionSummaries, unservedLoad } from '../domain/analytics'
 import { IDX, activeInterruptions, feederStatus, policyLimitMva, substationCondition, telemetryAt, telemetrySeries, transformerState, type SubstationStatus } from '../domain/network'
-import { HOUR, formatTime, toMs } from '../domain/time'
+import { HOUR, formatIsoDate, formatTime, toMs } from '../domain/time'
 import type { Bilingual, KeyValue, Transformer } from '../domain/types'
 import type { ExpertAnswer, ExpertContext, ExpertTurnMemory, Intent } from './expert'
 import type { Metric, Slots } from './nlu'
@@ -446,7 +446,7 @@ export function answerAsset(a: FamilyArgs): ExpertAnswer {
       points: [
         L(`Alarm ${tx.topOilAlarmC} °C, trip ${tx.topOilTripC} °C`, `الإنذار ${tx.topOilAlarmC} °م، الفصل ${tx.topOilTripC} °م`),
         ...(tx.coolingFault && toMs(tx.coolingFault.fromUtc) <= ms ? [L(`Cooling degraded since ${formatTime(tx.coolingFault.fromUtc, 'en')}`, `تراجع التبريد منذ ${formatTime(tx.coolingFault.fromUtc, 'ar')}`)] : []),
-        L(`DGA sampled ${formatTime(tx.dgaSampledAtUtc, 'en', false)} on ${tx.dgaSampledAtUtc.slice(0, 10)}`, `آخر عينة لتحليل الغازات ${tx.dgaSampledAtUtc.slice(0, 10)}`),
+        L(`DGA sampled ${formatTime(tx.dgaSampledAtUtc, 'en', false)} on ${formatIsoDate(tx.dgaSampledAtUtc)}`, `آخر عينة لتحليل الغازات ${formatIsoDate(tx.dgaSampledAtUtc)}`),
       ],
       metrics,
       actions: [{ kind: 'open_substation', substationId: ss.id, label: L(`Open ${ss.name.en}`, `فتح ${ss.name.ar}`) }],

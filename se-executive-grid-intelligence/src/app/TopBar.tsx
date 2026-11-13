@@ -17,6 +17,8 @@ function ClockControl() {
   const setClock = useApp((s) => s.setClock)
   const setPlaying = useApp((s) => s.setClockPlaying)
   const setSpeed = useApp((s) => s.setClockSpeed)
+  const live = useApp((s) => s.clockLive)
+  const setLive = useApp((s) => s.setClockLive)
   const start = toMs(SNAPSHOT.replayStartUtc)
   const end = toMs(SNAPSHOT.replayEndUtc)
   const atDefault = Math.abs(clockMs - toMs(SNAPSHOT.defaultClockUtc)) < 60_000
@@ -39,7 +41,7 @@ function ClockControl() {
           {formatTime(clockMs, locale, false)} <span className="text-[0.8rem] font-medium text-muted">{locale === 'ar' ? 'بتوقيت الرياض' : 'AST'}</span>
         </div>
         <div className="hidden text-[0.72rem] text-muted sm:block">
-          {formatDate(clockMs, locale)} · {playing ? t('replay') : t('snapshot')}
+          {formatDate(clockMs, locale)} · {live ? t('realTime') : playing ? t('replay') : t('snapshot')}
         </div>
       </div>
       <input
@@ -60,7 +62,15 @@ function ClockControl() {
           </option>
         ))}
       </select>
-      {!atDefault && (
+      <div className="seg hidden !text-[0.72rem] lg:flex" role="group" aria-label={t('realTimeHint')} title={t('realTimeHint')}>
+        <button type="button" aria-pressed={live} onClick={() => !live && setLive(true)} data-testid="clock-live">
+          {t('realTime')}
+        </button>
+        <button type="button" aria-pressed={!live} onClick={() => live && setLive(false)} data-testid="clock-replay">
+          {t('replay')}
+        </button>
+      </div>
+      {!atDefault && !live && (
         <button type="button" onClick={() => { setPlaying(false); setClock(toMs(SNAPSHOT.defaultClockUtc)) }} className="text-muted hover:text-se-blue" aria-label={t('resetClock')} title={t('resetClock')}>
           <RotateCcw size={16} />
         </button>

@@ -1,7 +1,7 @@
 import { SNAPSHOT } from '../data/snapshot'
 import { facilityStatus, regionSummaries } from '../domain/analytics'
 import { IDX, telemetryAt, transformerState } from '../domain/network'
-import { formatTime } from '../domain/time'
+import { formatIsoDate, formatTime } from '../domain/time'
 import type { Bilingual } from '../domain/types'
 import type { ExpertAnswer, ExpertRequest, Intent } from './expert'
 
@@ -62,8 +62,8 @@ export function snapshotInsights(clockMs: number): Insight[] {
       key: `dga:${tx.id}`,
       mentions: [tx.id, 'DGA'],
       text: L(
-        `the last DGA sample for ${tx.id} is at ${tx.dga}, taken ${formatTime(tx.dgaSampledAtUtc, 'en')} on ${tx.dgaSampledAtUtc.slice(0, 10)}.`,
-        `آخر عينة تحليل غازات لـ ${tx.id} بمستوى ${tx.dga === 'alert' ? 'إنذار' : 'تحذير'}، أُخذت ${formatTime(tx.dgaSampledAtUtc, 'ar')} في ${tx.dgaSampledAtUtc.slice(0, 10)}.`,
+        `the last DGA sample for ${tx.id} is at ${tx.dga}, taken ${formatTime(tx.dgaSampledAtUtc, 'en')} on ${formatIsoDate(tx.dgaSampledAtUtc)}.`,
+        `آخر عينة تحليل غازات لـ ${tx.id} بمستوى ${tx.dga === 'alert' ? 'إنذار' : 'تحذير'}، أُخذت ${formatTime(tx.dgaSampledAtUtc, 'ar')} في ${formatIsoDate(tx.dgaSampledAtUtc)}.`,
       ),
     })
   }
