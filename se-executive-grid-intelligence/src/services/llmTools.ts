@@ -1,7 +1,7 @@
 import { SNAPSHOT } from '../data/snapshot'
-import { computeKpis, incidentsInScope, isIncidentActive, regionSummaries } from '../domain/analytics'
-import { IDX, substationCondition } from '../domain/network'
-import { formatTime, toIso } from '../domain/time'
+import { computeKpis, facilityStatus, incidentPhase, incidentsInScope, interruptedCustomers, isIncidentActive, regionSummaries } from '../domain/analytics'
+import { IDX, activeInterruptions, feederStatus, policyLimitMva, substationCondition, telemetryAt, telemetrySeries, transformerState } from '../domain/network'
+import { HOUR, formatTime, startOfRiyadhDay, toIso, toMs } from '../domain/time'
 import type { AgentStepId, KeyValue, Locale, RunScope } from '../domain/types'
 import { answerLocally, type ExpertRequest } from './expert'
 import {
@@ -34,6 +34,42 @@ export const LLM_TOOLS: ToolSchema[] = [
   fn('evaluate_restoration_options', 'Best restoration plan within budget and window versus baseline, excluded options with reasons, and the budget curve.', planArgs),
   fn('validate_recommendation', 'Checks prerequisites, limits and evidence for the recommended plan.', planArgs),
   fn('get_substation', 'Status, loading, health index and interrupted feeders of one substation.', { substation_id: { type: 'string', description: 'Substation id, e.g. SS-RYD-247' } }, ['substation_id']),
+  fn(
+    'list_substations',
+    'Substations with status, peak transformer loading, health index (heuristic), interrupted connections and N-1 security, sorted and optionally filtered by region.',
+    {
+      region_id: { type: 'string', description: 'Region id, e.g. riyadh, makkah, eastern. Omit for national.' },
+      sort_by: { type: 'string', enum: ['loading', 'customers', 'health', 'status'], description: 'Sort key; health sorts lowest first.' },
+      limit: { type: 'number', description: 'Rows to return, 1 to 30 (default 10).' },
+    },
+  ),
+  fn(
+    'get_transformer_telemetry',
+    'Rating, state, alarm and trip settings, DGA and loading / top-oil telemetry for one transformer: now, at an optional earlier time, and the hourly trend.',
+    {
+      transformer_id: { type: 'string', description: 'Transformer id, e.g. TX-RYD-247-B' },
+      at_time: { type: 'string', description: 'Earlier time today in Asia/Riyadh, HH:MM 24-hour.' },
+      hours: { type: 'number', description: 'Trend window in hours, 1 to 8 (default 3).' },
+    },
+    ['transformer_id'],
+  ),
+  fn('get_feeder', 'One feeder: status, connections served and interrupted, load in MW (0.95 power factor), normally-open ties and critical facilities supplied.', { feeder_id: { type: 'string', description: 'Feeder id, e.g. FD-247-02' } }, ['feeder_id']),
+  fn('list_incidents', 'Incidents today with severity, phase, substation, detection time and interrupted connections.', {
+    region_id: { type: 'string', description: 'Region id filter.' },
+    include_resolved: { type: 'boolean', description: 'Include resolved incidents (default true).' },
+  }),
+  fn('compare_regions', 'Regional interrupted connections, active incidents, substations needing attention and supply reserve. Omit region_ids for all regions.', {
+    region_ids: { type: 'array', items: { type: 'string' }, description: 'Region ids to compare.' },
+  }),
+  fn('get_event_timeline', 'Time-ordered observations, detections and responses for an incident, each with its evidence reference.', incidentArg),
+  fn('what_if_second_trip', 'Exposure if the remaining in-service transformer at a substation also tripped: its loading, top-oil and the connections and critical facilities on its bus. An exposure assessment, not a probability.', {
+    substation_id: { type: 'string', description: 'Substation id; defaults to the incident substation.' },
+  }),
+  fn('what_if_plan', 'Restoration plan scenario for a budget, demand growth and window: selected options, cost, connections restored in the window and versus baseline.', planArgs),
+  fn('list_facilities', 'Critical facilities (hospitals, water, civil defence, clinics, telecom) with supply status and declared backup hours.', {
+    category: { type: 'string', enum: ['hospital', 'water', 'civil_defence', 'clinic', 'telecom'] },
+    status: { type: 'string', enum: ['on_backup', 'at_risk', 'supplied'] },
+  }),
   fn('lookup_prepared_analysis', 'The workspace’s own prepared analysis for a question in the current scope, including figures and recommended next actions.', { question: { type: 'string' } }, ['question']),
 ]
 
@@ -47,6 +83,15 @@ export const TOOL_STEP: Record<string, AgentStepId> = {
   validate_recommendation: 'validation',
   get_substation: 'diagnostics',
   lookup_prepared_analysis: 'briefing',
+  list_substations: 'topology',
+  get_transformer_telemetry: 'diagnostics',
+  get_feeder: 'topology',
+  list_incidents: 'orchestrator',
+  compare_regions: 'customer',
+  get_event_timeline: 'diagnostics',
+  what_if_second_trip: 'diagnostics',
+  what_if_plan: 'planning',
+  list_facilities: 'customer',
 }
 
 const kv = (items: KeyValue[], l: Locale) => items.map((k) => ({ label: k.label[l], value: typeof k.value === 'string' ? k.value : k.value[l] }))
@@ -97,6 +142,8 @@ export function runLlmTool(name: string, args: Record<string, unknown>, req: Exp
     const cond = substationCondition(id, c.clockMs)
     return { id, name: ss.name[l], status: cond.status, maxLoadPct: Math.round(cond.maxLoadPct), healthIndex: cond.healthIndex, nMinus1Secure: cond.nMinus1, interruptedFeeders: cond.interruptedFeeders, reasons: cond.reasons.map((r) => r[l]) }
   }
+  const fine = runFineTool(name, args, req)
+  if (fine !== undefined) return fine
   if (name === 'lookup_prepared_analysis') {
     const a = answerLocally({ ...req, question: String(args.question ?? req.question) })
     return { conclusion: a.conclusion[l], points: a.points.map((x) => x[l]), metrics: kv(a.metrics, l), basis: a.basis[l] }
@@ -114,6 +161,7 @@ export function runLlmTool(name: string, args: Record<string, unknown>, req: Exp
       return compact(assessSubstationCondition(scope), l)
     case 'calculate_customer_impact':
       return compact(calculateCustomerImpact(scope), l)
+    case 'what_if_plan':
     case 'evaluate_restoration_options': {
       const r = evaluateRestorationOptions(scope)
       const title = (id: string) => SNAPSHOT.options.find((o) => o.id === id)?.title[l] ?? id
@@ -141,7 +189,165 @@ export function runLlmTool(name: string, args: Record<string, unknown>, req: Exp
   return { error: `Unknown tool ${name}` }
 }
 
+/* ---------- fine-grained data tools ---------- */
+
+const r1 = (v: number) => Math.round(v * 10) / 10
+const regionName = (id: string, l: Locale) => SNAPSHOT.regions.find((r) => r.id === id)?.name[l]
+const groupConnections = (ids: string[]) => ids.reduce((a, g) => a + (IDX.group.get(g)?.connections ?? 0), 0)
+
+function parseClock(v: unknown, clockMs: number): number | undefined {
+  const m = typeof v === 'string' ? /^(\d{1,2}):(\d{2})/.exec(v.trim()) : null
+  if (!m) return undefined
+  const ms = startOfRiyadhDay(clockMs) + Number(m[1]) * HOUR + Number(m[2]) * 60_000
+  return ms <= clockMs ? ms : undefined
+}
+
+const point = (txId: string, ms: number, l: Locale) => {
+  const t = telemetryAt(txId, ms)
+  return { time: formatTime(t.atMs, l), loadMva: t.loadMva, loadPct: t.loadPct, topOilC: t.topOilC, ambientC: t.ambientC }
+}
+
+function runFineTool(name: string, args: Record<string, unknown>, req: ExpertRequest): unknown {
+  const l = req.locale
+  const ms = req.context.clockMs
+  switch (name) {
+    case 'list_substations': {
+      const region = typeof args.region_id === 'string' ? args.region_id : undefined
+      if (region && !SNAPSHOT.regions.some((r) => r.id === region)) return { error: `Unknown region ${region}`, known: SNAPSHOT.regions.map((r) => r.id) }
+      const sort = String(args.sort_by ?? 'loading')
+      const limit = Math.min(30, Math.max(1, Number(args.limit) || 10))
+      const rank = { outage: 3, constrained: 2, elevated: 1, normal: 0 }
+      const rows = SNAPSHOT.substations
+        .filter((ss) => !region || ss.regionId === region)
+        .map((ss) => {
+          const c = substationCondition(ss.id, ms)
+          return { id: ss.id, name: ss.name[l], region: regionName(ss.regionId, l), status: c.status, maxLoadPct: r1(c.maxLoadPct), healthIndexHeuristic: c.healthIndex, interruptedConnections: interruptedCustomers(ms, { substationId: ss.id }).connections, nMinus1Secure: c.nMinus1 }
+        })
+        .sort((a, b) =>
+          sort === 'customers' ? b.interruptedConnections - a.interruptedConnections : sort === 'health' ? a.healthIndexHeuristic - b.healthIndexHeuristic : sort === 'status' ? rank[b.status] - rank[a.status] || b.maxLoadPct - a.maxLoadPct : b.maxLoadPct - a.maxLoadPct,
+        )
+      return { sortedBy: sort, region: region ? regionName(region, l) : 'national', total: rows.length, rows: rows.slice(0, limit) }
+    }
+    case 'get_transformer_telemetry': {
+      const id = String(args.transformer_id ?? '')
+      const tx = IDX.transformer.get(id)
+      if (!tx) return { error: `Unknown transformer ${id}`, known: SNAPSHOT.transformers.map((t) => t.id) }
+      const hours = Math.min(8, Math.max(1, Number(args.hours) || 3))
+      const at = parseClock(args.at_time, ms)
+      const series = telemetrySeries(id).filter((p) => p.atMs <= ms && p.atMs >= ms - hours * HOUR && (p.atMs - (ms - hours * HOUR)) % HOUR === 0)
+      const first = telemetryAt(id, ms - hours * HOUR)
+      const now = telemetryAt(id, ms)
+      return {
+        id,
+        substation: `${tx.substationId} ${IDX.substation.get(tx.substationId)!.name[l]}`,
+        state: transformerState(tx, ms),
+        trippedAt: tx.trippedAtUtc ? formatTime(tx.trippedAtUtc, l) : undefined,
+        ratingMva: tx.ratingMva,
+        policyLimitMva: r1(policyLimitMva(tx)),
+        topOilAlarmC: tx.topOilAlarmC,
+        topOilTripC: tx.topOilTripC,
+        dga: tx.dga,
+        dgaSampled: tx.dgaSampledAtUtc.slice(0, 10),
+        now: point(id, ms, l),
+        at: at !== undefined ? point(id, at, l) : undefined,
+        trend: { hours, loadPctPerHour: r1((now.loadPct - first.loadPct) / hours), topOilCPerHour: r1((now.topOilC - first.topOilC) / hours), note: 'Straight-line change over the window, not a forecast' },
+        hourly: series.map((p) => ({ time: formatTime(p.atMs, l, false), loadPct: p.loadPct, topOilC: p.topOilC })),
+      }
+    }
+    case 'get_feeder': {
+      const id = String(args.feeder_id ?? '')
+      const fd = IDX.feeder.get(id)
+      if (!fd) return { error: `Unknown feeder ${id}`, known: SNAPSHOT.feeders.map((f) => f.id) }
+      const out = activeInterruptions(ms).filter((r) => r.feederId === id).reduce((a, r) => a + (IDX.group.get(r.customerGroupId)?.connections ?? 0), 0)
+      const ties = SNAPSHOT.ties.filter((t) => t.fromFeederId === id || t.toFeederId === id)
+      return {
+        id,
+        substation: `${fd.substationId} ${IDX.substation.get(fd.substationId)!.name[l]}`,
+        status: feederStatus(id, ms),
+        connections: groupConnections(fd.customerGroupIds),
+        interruptedConnections: out,
+        loadMw: fd.loadMw,
+        powerFactor: fd.powerFactor,
+        loadMva: r1(fd.loadMw / fd.powerFactor),
+        ties: ties.map((t) => ({ id: t.id, otherFeeder: t.fromFeederId === id ? t.toFeederId : t.fromFeederId, ratingMva: t.ratingMva, normallyOpen: true })),
+        criticalFacilities: SNAPSHOT.criticalFacilities.filter((c) => c.feederIds.includes(id)).map((c) => c.name[l]),
+      }
+    }
+    case 'list_incidents': {
+      const region = typeof args.region_id === 'string' ? args.region_id : undefined
+      const all = args.include_resolved !== false
+      return {
+        incidents: SNAPSHOT.incidents
+          .filter((i) => toMs(i.detectedAtUtc) <= ms && (!region || IDX.substation.get(i.substationId)?.regionId === region))
+          .map((i) => ({ id: i.id, title: i.title[l], severity: i.severity, phase: incidentPhase(i, ms), substation: `${i.substationId} ${IDX.substation.get(i.substationId)!.name[l]}`, detectedAt: formatTime(i.detectedAtUtc, l), interruptedConnections: interruptedCustomers(ms, {}, i.id).connections }))
+          .filter((i) => all || i.phase !== 'resolved'),
+      }
+    }
+    case 'compare_regions': {
+      const ids = Array.isArray(args.region_ids) ? args.region_ids.map(String) : []
+      const unknown = ids.filter((id) => !SNAPSHOT.regions.some((r) => r.id === id))
+      if (unknown.length) return { error: `Unknown region ${unknown.join(', ')}`, known: SNAPSHOT.regions.map((r) => r.id) }
+      return {
+        regions: regionSummaries(ms)
+          .filter((r) => !ids.length || ids.includes(r.regionId))
+          .map((r) => ({ id: r.regionId, name: regionName(r.regionId, l), interruptedConnections: r.interrupted, activeIncidents: r.activeIncidents, substationsNeedingAttention: r.attention, worstStatus: r.worst, demandMw: Math.round(r.demandMw), capacityMw: Math.round(r.capacityMw), reserveMw: Math.round(r.reserveMw), reservePct: r1(r.reservePct) })),
+      }
+    }
+    case 'get_event_timeline': {
+      const scope = scopeFor(req, args)
+      const inc = scope.incidentId ? IDX.incident.get(scope.incidentId) : undefined
+      if (!inc) return { error: 'No incident in scope' }
+      return {
+        incident: inc.id,
+        title: inc.title[l],
+        events: inc.timeline.filter((e) => toMs(e.atUtc) <= ms).map((e) => ({ time: formatTime(e.atUtc, l), kind: e.kind, text: e.text[l], evidence: e.evidenceRef })),
+        suspectedDriver: inc.suspectedDriver[l],
+        driverConfirmed: inc.driverConfirmed,
+      }
+    }
+    case 'what_if_second_trip': {
+      const sid = typeof args.substation_id === 'string' && IDX.substation.has(args.substation_id) ? args.substation_id : scopeFor(req, args).substationId
+      const ss = sid ? IDX.substation.get(sid) : undefined
+      if (!ss) return { error: 'No substation in scope' }
+      const tx = ss.transformerIds.map((id) => IDX.transformer.get(id)!).find((t) => transformerState(t, ms) === 'in_service')
+      if (!tx) return { substation: ss.id, note: 'No transformer remains in service at this substation' }
+      const feeders = ss.feederIds.map((f) => IDX.feeder.get(f)!).filter((f) => f.busSection === tx.busSection)
+      return {
+        substation: `${ss.id} ${ss.name[l]}`,
+        remainingTransformer: tx.id,
+        now: point(tx.id, ms, l),
+        topOilAlarmC: tx.topOilAlarmC,
+        topOilTripC: tx.topOilTripC,
+        exposedFeeders: feeders.map((f) => f.id),
+        exposedConnections: feeders.reduce((a, f) => a + groupConnections(f.customerGroupIds), 0),
+        exposedCriticalFacilities: SNAPSHOT.criticalFacilities.filter((c) => c.feederIds.some((f) => feeders.some((x) => x.id === f))).map((c) => c.name[l]),
+        note: 'Exposure assessment, not a probability of failure',
+      }
+    }
+    case 'list_facilities': {
+      const cat = typeof args.category === 'string' ? args.category : undefined
+      const want = typeof args.status === 'string' ? args.status : undefined
+      const rows = SNAPSHOT.criticalFacilities
+        .filter((c) => !cat || c.category === cat)
+        .map((c) => {
+          const st = facilityStatus(c.id, ms)
+          return { id: c.id, name: c.name[l], category: c.category, status: st.onBackup ? 'on_backup' : st.atRisk ? 'at_risk' : 'supplied', declaredBackupHours: c.backupHours, feeders: c.feederIds }
+        })
+        .filter((r) => !want || r.status === want)
+      return { total: rows.length, facilities: rows }
+    }
+  }
+  return undefined
+}
+
 /* ---------- grounding ---------- */
+
+const KNOWN_IDS = new Set([...JSON.stringify(SNAPSHOT).matchAll(/\b[A-Z]{2,4}(?:-[A-Z0-9]+)+\b/g)].map((m) => m[0]))
+
+/** Asset identifiers in the answer that do not exist in the snapshot. */
+export function unknownIdentifiers(answer: string): string[] {
+  return [...new Set(answer.match(/\b[A-Z]{2,4}(?:-[A-Z0-9]+)+\b/g) ?? [])].filter((id) => !KNOWN_IDS.has(id))
+}
 
 const AR_DIGITS = /[٠-٩]/g
 export function numbersIn(text: string): string[] {

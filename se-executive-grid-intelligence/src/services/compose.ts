@@ -11,7 +11,7 @@ const subName = (id: string) => IDX.substation.get(id)?.name
 const regName = (id: string) => SNAPSHOT.regions.find((r) => r.id === id)?.name
 
 /** Intents answered without data: no opener, insight or provenance. */
-const QUIET: Intent[] = ['architecture', 'clarify', 'limit', 'why', 'other_option']
+const QUIET: Intent[] = ['architecture', 'clarify', 'limit', 'why', 'other_option', 'unknown']
 
 /* ---------- Voice ---------- */
 

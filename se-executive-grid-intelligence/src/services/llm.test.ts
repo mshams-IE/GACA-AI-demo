@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SNAPSHOT } from '../data/snapshot'
 import { toMs } from '../domain/time'
 import type { ExpertContext, ExpertRequest } from './expert'
-import { LLM_TOOLS, numbersIn, runLlmTool, TOOL_STEP, ungroundedNumbers } from './llmTools'
+import { LLM_TOOLS, numbersIn, runLlmTool, unknownIdentifiers, TOOL_STEP, ungroundedNumbers } from './llmTools'
 import { RemoteExpertProvider } from './remoteExpert'
 
 const ctx: ExpertContext = { clockMs: toMs(SNAPSHOT.defaultClockUtc), window: 'today', budgetSarM: 5, windowHours: 12, demandGrowthPct: 0 }
@@ -30,7 +30,13 @@ describe('model tools', () => {
   it('maps every tool to an agent step and runs it against the snapshot', () => {
     for (const t of LLM_TOOLS) {
       expect(TOOL_STEP[t.function.name], t.function.name).toBeDefined()
-      const args = t.function.name === 'get_substation' ? { substation_id: 'SS-RYD-247' } : t.function.name === 'lookup_prepared_analysis' ? { question: 'What happened?' } : {}
+      const sample: Record<string, Record<string, unknown>> = {
+        get_substation: { substation_id: 'SS-RYD-247' },
+        lookup_prepared_analysis: { question: 'What happened?' },
+        get_transformer_telemetry: { transformer_id: 'TX-RYD-247-B', at_time: '13:00' },
+        get_feeder: { feeder_id: 'FD-247-02' },
+      }
+      const args = sample[t.function.name] ?? {}
       const out = runLlmTool(t.function.name, args, req('x'))
       expect(JSON.stringify(out).length).toBeGreaterThan(20)
       expect(out).not.toHaveProperty('error')
@@ -100,5 +106,24 @@ describe('remote expert provider', () => {
     expect(a.source).toBe('model')
     expect(a.conclusion.ar).toBe('الحادثة الرئيسية في الرياض.')
     expect(a.conclusion.en.length).toBeGreaterThan(0)
+  })
+
+  it('answers fine-grained questions from the snapshot', () => {
+    const rank = runLlmTool('list_substations', { region_id: 'riyadh', sort_by: 'loading', limit: 3 }, req('x')) as { rows: { id: string; maxLoadPct: number }[] }
+    expect(rank.rows.map((r) => r.id)).toEqual(['SS-RYD-247', 'SS-RYD-305', 'SS-RYD-118'])
+    const tel = runLlmTool('get_transformer_telemetry', { transformer_id: 'TX-RYD-247-B', at_time: '13:00' }, req('x')) as { at: { topOilC: number }; now: { loadPct: number } }
+    expect(tel.at.topOilC).toBe(88.5)
+    expect(tel.now.loadPct).toBe(90.1)
+    const fd = runLlmTool('get_feeder', { feeder_id: 'FD-247-02' }, req('x')) as { powerFactor: number; connections: number }
+    expect(fd.powerFactor).toBe(0.95)
+    expect(fd.connections).toBe(1981)
+    const hosp = runLlmTool('list_facilities', { category: 'hospital', status: 'on_backup' }, req('x')) as { total: number }
+    expect(hosp.total).toBe(2)
+    expect(runLlmTool('get_transformer_telemetry', { transformer_id: 'TX-XYZ-1' }, req('x'))).toHaveProperty('error')
+  })
+
+  it('flags asset identifiers that are not in the snapshot', () => {
+    expect(unknownIdentifiers('TX-RYD-247-B is at 90.1% and FD-247-02 is out')).toEqual([])
+    expect(unknownIdentifiers('TX-RYD-999-Z is overloaded')).toEqual(['TX-RYD-999-Z'])
   })
 })
