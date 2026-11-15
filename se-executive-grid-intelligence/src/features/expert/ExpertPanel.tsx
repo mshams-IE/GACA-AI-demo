@@ -8,6 +8,8 @@ import { useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
 import { expertById } from '../experts/catalog'
 import { ChatThread, Composer, ExpertAvatar, useLastFollowUps } from './chat'
+import { REPORT_PROMPTS } from '../../services/reportAnswers'
+import { OFFICE_STARTERS } from '../../services/officeAnswers'
 
 const SP = SUGGESTED_PROMPTS
 const ROUTE_PROMPTS: Record<string, number[]> = {
@@ -23,9 +25,13 @@ function useContextPrompts(followUp: boolean) {
   const regionId = useApp((s) => s.regionId)
   const substationId = useApp((s) => s.substationId)
   const last = useLastFollowUps()
+  const report = useApp((s) => s.view === 'report')
+  const expertId = useApp((s) => s.expertId)
   return useMemo(() => {
+    if (report) return [...(followUp ? last : []), ...REPORT_PROMPTS].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
     const idx = ROUTE_PROMPTS[pathname] ?? ROUTE_PROMPTS['/overview']
     let list = idx.map((i) => SP[i])
+    if (pathname === '/overview' && !substationId && !regionId) list = [...list.slice(0, 3), ...(OFFICE_STARTERS[expertId] ?? OFFICE_STARTERS.grid), ...list.slice(3)]
     if (pathname === '/overview' && substationId) list = [SP[3], SP[5], SP[7], ...list.filter((x) => x !== SP[3] && x !== SP[5] && x !== SP[7])]
     else if (pathname === '/overview' && regionId) {
       const r = SNAPSHOT.regions.find((x) => x.id === regionId)!
@@ -35,7 +41,7 @@ function useContextPrompts(followUp: boolean) {
     if (!followUp) return [...list, ...rest].slice(0, 9)
     const lead = last.length ? last : FOLLOW_UPS
     return [...lead, ...list, ...rest].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
-  }, [pathname, regionId, substationId, followUp, last])
+  }, [pathname, regionId, substationId, followUp, last, report, expertId])
 }
 
 export function ExpertPanel() {
@@ -48,6 +54,7 @@ export function ExpertPanel() {
   const ss = SNAPSHOT.substations.find((s) => s.id === substationId)
   const region = SNAPSHOT.regions.find((r) => r.id === regionId)
   const prompts = useContextPrompts(chatCount > 0)
+  const report = useApp((s) => s.view === 'report')
   return (
     <section className="flex min-h-0 flex-1 flex-col" data-testid="expert-panel" data-expert={expert.id}>
       <header className="flex items-center gap-3 px-4 pb-2 pt-3">
@@ -57,7 +64,7 @@ export function ExpertPanel() {
             {p(expert.persona)} · {p(expert.name)}
           </h2>
           <div className="truncate text-[0.72rem] text-muted">
-            {t('scope')}: {ss ? p(ss.name) : region ? p(region.name) : t('national')}
+            {t('scope')}: {report ? (locale === 'ar' ? 'التقرير الحالي' : "Today's report") : ss ? p(ss.name) : region ? p(region.name) : t('national')}
             {mode.kind === 'model' && mode.model && (
               <span className="ms-1.5" data-testid="expert-model" dir="ltr">
                 · {mode.model}

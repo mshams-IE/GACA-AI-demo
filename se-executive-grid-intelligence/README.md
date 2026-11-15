@@ -24,6 +24,29 @@ Designed for 1920×1080 at presentation distance. The top bar holds text size (1
 
 Deep links: `#/` (Digital Experts), `#/experts/grid` (introduction), `#/experts/grid/chat` (chat workspace; also `asset`, `customer`, `planning`), `#/overview?region=riyadh`, `#/outages?ss=SS-RYD-247`, `#/planning?budget=7`, `#/wall`, `#/pack`, `#/architecture`.
 
+## Two views: Today's report and With Digital Experts
+
+The top bar switches between two views of the same outage records. Both share the clock (real time or replay), and switching clears the conversation. Choose with `?view=report` or `?view=experts`. People open on *Today's report*; automated browser and unit tests open on *With Digital Experts* unless the URL says otherwise.
+
+- **Today's report / التقرير الحالي.** The page looks like the daily report that circulates today. It is a table of outages, substations and feeders by region, department and office, for yesterday and today to the clock, with four count tiles. The experts answer only what the table holds (`src/services/reportAnswers.ts`): what leads by count, rankings, an office or department, two-place comparisons and day totals. Everything else gets a limit worded as *This report only counts outages…*: customers interrupted, causes, durations, asset condition, costs, other periods, SAIDI/SAIFI, failure probability, forecasts and crews. Where the experts could answer, the limit says which one would. Outages, Response Planning, Executive Briefs, the command wall and the executive pack are hidden in this view.
+- **With Digital Experts / مع الخبراء الرقميين.** This is the full app. The overview adds an *Office watch* that ranks offices by customer-minutes today and notes which office leads by count alone. Questions that name an office or department, or ask about customer-minutes, recurring trips or office costs, are answered from the outage records (`src/services/officeAnswers.ts`). Each expert reads them their own way:
+  - Faisal compares offices, drills from region to department to office, and separates the acute incident from the chronic one.
+  - Omar gives customers interrupted, customer-minutes, customers still off, the longest outage and the critical facilities affected.
+  - Noura gives recorded causes, repeat feeders and each substation's insulator pollution and washing.
+  - Sarah prices insulator washing, silicone coating and polymer replacement against the salt outages they would have prevented over the last 12 months, within the current budget and at SAR 5M against 7M.
+
+  Everything else goes to the reference engine as before. The national concern answer adds one point on the chronic cluster. The model can call `get_office`, `list_outage_events` and `rank_offices`, and the grounding check covers them.
+
+Today's story: by count, Al Khobar leads with an early-morning cluster of salt flashovers on coastal feeders, all restored within the hour. Riyadh North has fewer outages, but its six feeders from the North Riyadh 247 trip are still off, with a hospital on backup, and it leads on customer-minutes. The report alone points at Al Khobar. The experts show that Riyadh North is today's emergency and Al Khobar is a recurring problem that needs a programme.
+
+### Outage records (`src/data/synthetic/`)
+
+The organisation and the outage history are generated, deterministically, and are not records of any utility.
+
+- `org.ts`: four operating regions, 19 departments and 125 offices, each with its customers (rounded to hundreds, about 10.6 million in total), feeders (about 2,100 customers each), substations (about 11 feeders each) and a coastal flag.
+- `events.ts`: one record per feeder outage for the 365 days behind the clock, plus today up to the clock. Each record has the office, substation, feeder, start, duration, customers on the feeder and cause (insulator salt contamination, cable, overload, transformer, equipment, animal, third party, or dust/wind/rain). Each calendar date has its own seed. National volume runs at about 24–42 outages a day with a summer peak. Coastal offices carry seasonal salt risk, and Al Khobar carries a recurring cluster. Today adds the scripted Al Khobar early-morning cluster. The reference incidents are read from the snapshot's interruption records at the clock, so customers still off match the reference network exactly. Other outages from today appear once restored.
+- `day.ts`: aggregates for any window, from office to department, region and national. Also substation insulator condition (pollution class, insulator type, days since washing, trips in 30 days) and costed options. The condition ranking is an operating priority, not a probability.
+
 ## Digital Experts
 
 - **Home** (`#/`). Search, filter by Operations, Assets, Customers or Planning, and pick an expert. Four experts can be opened. Field Operations and Demand Forecasting are listed as *Available on request* and cannot be opened.
@@ -133,6 +156,7 @@ Optional drill: in the expanded agent view, choose a *failure drill* (for exampl
 
 ## What the app does and does not do
 
+- The office register and its outage records are generated (see *Outage records*). Customer-minutes and customer interruptions per 1,000 customers are operating measures, not SAIDI or SAIFI. Avoided outages for an option are planning estimates from last year's salt outages, not guarantees.
 - All operational data is a coherent reference snapshot (`src/data/snapshot.ts`, version `OPS-2026.08.12-1430`). There are no SCADA, OMS, GIS or CIS integrations.
 - The Digital Expert runs locally against that snapshot, or through a configured language model whose figures must match the snapshot tools (see *Connecting a language model*). Neither has access to live systems.
 - The Technology Architecture tab shows the target Cloudera design. Only the snapshot, the tools, the agent orchestration and the optional model call run in this build.
@@ -147,6 +171,7 @@ Optional drill: in the expanded agent view, choose a *failure drill* (for exampl
 
 | Item | Source |
 | --- | --- |
+| Office register and outage records (`src/data/synthetic/`) | Generated for this build. Office names follow common romanisations, and Arabic names are given only where the spelling is settled. |
 | Region boundaries | [geoBoundaries](https://www.geoboundaries.org/) gbOpen SAU ADM1 (OpenStreetMap contributors, Wambacher), ODbL 1.0, simplified. Attribution is shown on the map. |
 | Logos (`src/assets/brand/`) | Saudi Electricity wordmarks taken from the public site se.com.sa for this reference build. Replace them with the official brand-kit files before external distribution. No logo was redrawn or invented. |
 | Typeface | IBM Plex Sans Arabic via `@fontsource` (SIL OFL), bundled locally |
@@ -160,11 +185,11 @@ Optional drill: in the expanded agent view, choose a *failure drill* (for exampl
 ## Layout
 
 ```
-src/data         snapshot + ADM1 GeoJSON
+src/data         office register and outage records (synthetic/), reference snapshot, ADM1 GeoJSON
 src/domain       types, time (Asia/Riyadh), network/thermal model, analytics, planner
 src/services     typed tools, agent orchestrator, team planner, Digital Expert
 src/app          store, controllers, shell, i18n
-src/features     map, agents, expert, voice, substation, planning (what-if), briefs, presenter
+src/features     map, report (Today's report and Office watch), agents, expert, voice, substation, planning (what-if), briefs, presenter
 src/pages        Digital Experts, Expert introduction, Expert workspace, Overview,
                  Outages & Substations, Response Planning, Executive Briefs,
                  Technology Architecture, Command Wall, Executive Pack

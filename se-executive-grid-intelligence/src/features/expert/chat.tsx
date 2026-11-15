@@ -33,6 +33,15 @@ function ScopeLine({ turn }: { turn: ChatTurn }) {
   const { t, p, locale } = useT()
   const ss = SNAPSHOT.substations.find((s) => s.id === turn.scope.substationId)
   const region = SNAPSHOT.regions.find((r) => r.id === turn.scope.regionId)
+  const layer = turn.answer?.layer
+  if (layer)
+    return (
+      <div className="num mt-2 flex flex-wrap gap-x-2 text-[0.68rem] text-muted" data-testid="turn-scope">
+        <span>{t('scope')}:</span>
+        <span>{layer === 'report' ? (locale === 'ar' ? 'التقرير الحالي' : "Today's report") : locale === 'ar' ? 'المكاتب' : 'Offices'}</span>
+        <span>· {formatTime(turn.scope.clockMs, locale)}</span>
+      </div>
+    )
   return (
     <div className="num mt-2 flex flex-wrap gap-x-2 text-[0.68rem] text-muted" data-testid="turn-scope">
       <span>{t('scope')}:</span>
@@ -73,6 +82,10 @@ function RunTurn({ turn }: { turn: ChatTurn }) {
 }
 
 const TOOL_LABEL: Record<string, Bilingual> = {
+  daily_report: L("Today's report", 'التقرير الحالي'),
+  get_office: L('Office profile', 'ملف المكتب'),
+  list_outage_events: L('Outage records', 'سجلات الانقطاع'),
+  rank_offices: L('Office ranking', 'ترتيب المكاتب'),
   get_national_situation: L('National situation', 'الوضع الوطني'),
   get_incident_context: L('Incident context', 'سياق الحادثة'),
   trace_affected_network: L('Network trace', 'تتبع الشبكة'),
@@ -227,6 +240,7 @@ function InlineCards({ turn, latest }: { turn: ChatTurn; latest: boolean }) {
   const run = useApp((s) => (turn.team?.runId ? s.runs[turn.team.runId] : undefined) ?? (s.activeRunId ? s.runs[s.activeRunId] : undefined))
   const openReport = useApp((s) => s.openReport)
   const cards: ReactNode[] = []
+  if (turn.answer!.layer) return null
   if (latest && MAP_INTENTS.includes(intent))
     cards.push(
       <div key="map" className="h-[17rem] overflow-hidden rounded-2xl border border-se-line" data-testid="inline-map">

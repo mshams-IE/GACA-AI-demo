@@ -8,6 +8,7 @@ import { formatDate, formatTime, toMs, type TimeWindow } from '../domain/time'
 import { Segmented } from '../features/shared/ui'
 import { useT } from './i18n'
 import { useApp } from './store'
+import { ViewSwitch } from '../features/report/ReportViews'
 
 function ClockControl() {
   const { t, locale } = useT()
@@ -90,6 +91,7 @@ export function TopBar() {
   const setPresenterOpen = useApp((s) => s.setPresenterOpen)
   const reduced = useApp((s) => s.reducedMotion)
   const setReduced = useApp((s) => s.setReducedMotion)
+  const report = useApp((s) => s.view === 'report')
   const navigate = useNavigate()
   const [fs, setFs] = useState(false)
   useEffect(() => {
@@ -105,7 +107,8 @@ export function TopBar() {
         <h1 className="truncate text-[1.45rem] font-semibold tracking-tight text-se-navy">{t('appTitle')}</h1>
         <div className="truncate text-[0.85rem] text-muted">{t('expertName')}</div>
       </div>
-      <div className="hidden lg:block">
+      <ViewSwitch />
+      <div className={report ? 'hidden' : 'hidden lg:block'}>
         <Segmented<TimeWindow>
           ariaLabel="time window"
           value={window}
@@ -154,7 +157,7 @@ export function TopBar() {
         </button>
         <button
           type="button"
-          className="btn btn-ghost hidden !px-3 md:inline-flex"
+          className={`btn btn-ghost hidden !px-3 ${report ? '' : 'md:inline-flex'}`}
           title={locale === 'ar' ? 'شاشة القيادة' : 'Command wall'}
           aria-label={locale === 'ar' ? 'شاشة القيادة' : 'Command wall'}
           onClick={() => navigate({ pathname: '/wall', search: globalThis.location.hash.split('?')[1] ?? '' })}
@@ -164,7 +167,7 @@ export function TopBar() {
         </button>
         <button
           type="button"
-          className={`btn !px-3 ${presenterOpen ? 'btn-primary' : 'btn-ghost'}`}
+          className={`btn !px-3 ${presenterOpen ? 'btn-primary' : 'btn-ghost'} ${report ? 'hidden' : ''}`}
           title={t('presenter')}
           aria-label={t('presenter')}
           aria-pressed={presenterOpen}

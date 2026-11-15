@@ -61,6 +61,8 @@ export interface ExpertTurnMemory {
   budgetSarM?: number
   transformerId?: string
   regionId?: string
+  /** Offices or departments: the last one discussed and the last ranking. */
+  op?: { place?: string; ranked?: string[] }
   /** Ids from the last ranking, so "the second one" can be resolved. */
   ranked?: string[]
   compared?: string[]
@@ -115,6 +117,8 @@ export interface ExpertAnswer {
   /** Suggested next questions built from this answer. */
   followUps?: Bilingual[]
   chart?: AnswerChart
+  /** Answered from the office outage records rather than the reference substations. */
+  layer?: 'report' | 'office'
   /** Where the answer came from. */
   howIKnow?: { specialists: AgentStepId[]; tools: string[]; evidence: string[]; notes: Bilingual[] }
 }

@@ -1,6 +1,6 @@
 import { ClipboardList, FileText, LayoutDashboard, Layers, MessageSquare, Network, Sparkles, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { SNAPSHOT } from '../data/snapshot'
 import { toMs } from '../domain/time'
 import { AgentDock, AgentExpanded } from '../features/agents/AgentPanel'
@@ -9,17 +9,20 @@ import { PresenterBar } from '../features/presenter/PresenterBar'
 import { SubstationReportDialog } from '../features/substation/SubstationReportDialog'
 import { bindNavigate } from './controllers'
 import { useT, type DictKey } from './i18n'
-import { useApp } from './store'
+import { NATURAL_VIEW, useApp } from './store'
 import { TopBar } from './TopBar'
 
-const NAV: { to: string; key: DictKey; icon: typeof LayoutDashboard }[] = [
+const NAV: { to: string; key: DictKey; icon: typeof LayoutDashboard; reference?: boolean }[] = [
   { to: '/', key: 'navExperts', icon: Sparkles },
   { to: '/overview', key: 'navOverview', icon: LayoutDashboard },
-  { to: '/outages', key: 'navOutages', icon: Zap },
-  { to: '/planning', key: 'navPlanning', icon: ClipboardList },
-  { to: '/briefs', key: 'navBriefs', icon: FileText },
+  { to: '/outages', key: 'navOutages', icon: Zap, reference: true },
+  { to: '/planning', key: 'navPlanning', icon: ClipboardList, reference: true },
+  { to: '/briefs', key: 'navBriefs', icon: FileText, reference: true },
   { to: '/architecture', key: 'navArchitecture', icon: Layers },
 ]
+
+/** Pages only the digital experts have; Today's report has nothing to put on them. */
+const REFERENCE_ONLY = ['/outages', '/planning', '/briefs', '/wall', '/pack']
 
 function useClockTicker() {
   const playing = useApp((s) => s.clockPlaying)
@@ -96,9 +99,11 @@ function useUrlSync() {
   const budget = useApp((s) => s.budgetSarM)
   const growth = useApp((s) => s.demandGrowthPct)
   const win = useApp((s) => s.windowHours)
+  const view = useApp((s) => s.view)
   useEffect(() => {
     if (!hydrated) return
     const next = new URLSearchParams()
+    if (view !== NATURAL_VIEW) next.set('view', view)
     if (regionId) next.set('region', regionId)
     if (substationId) next.set('ss', substationId)
     if (locale !== 'ar') next.set('lang', locale)
@@ -108,7 +113,7 @@ function useUrlSync() {
     if (next.toString() === params.toString()) return
     const pathname = window.location.hash.replace(/^#/, '').split('?')[0] || '/'
     navigate({ pathname, search: next.toString() }, { replace: true })
-  }, [hydrated, regionId, substationId, locale, budget, growth, win, params, navigate])
+  }, [hydrated, regionId, substationId, locale, budget, growth, win, view, params, navigate])
 }
 
 function Toast() {
@@ -135,6 +140,8 @@ export function Shell() {
   const location = useLocation()
   const [mobileDock, setMobileDock] = useState<'none' | 'expert' | 'team'>('none')
   const expanded = useApp((s) => s.agentExpanded)
+  const report = useApp((s) => s.view === 'report')
+  const nav = NAV.filter((n) => !(report && n.reference))
   const wide = location.pathname === '/architecture'
   const embedded = location.pathname === '/overview'
   const expertPages = location.pathname === '/' || location.pathname.startsWith('/experts')
@@ -143,6 +150,8 @@ export function Shell() {
   useDocumentAttributes()
   useUrlSync()
   useEffect(() => bindNavigate((path) => navigate({ pathname: path, search: location.search })), [navigate, location.search])
+
+  if (report && REFERENCE_ONLY.includes(location.pathname)) return <Navigate to={{ pathname: '/overview', search: location.search }} replace />
 
   if (location.pathname === '/wall' || location.pathname === '/pack')
     return (
@@ -158,7 +167,7 @@ export function Shell() {
       <TopBar />
       <div className="flex min-h-0 flex-1">
         <nav className="no-print hidden w-[7rem] shrink-0 flex-col items-stretch gap-1 bg-se-navy px-2 py-4 text-white lg:flex" aria-label="primary">
-          {NAV.map(({ to, key, icon: Icon }) => (
+          {nav.map(({ to, key, icon: Icon }) => (
             <NavLink
               key={to}
               to={{ pathname: to, search: location.search }}
@@ -187,7 +196,7 @@ export function Shell() {
         )}
       </div>
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-se-line bg-white py-1.5 lg:hidden" aria-label="primary mobile">
-        {NAV.map(({ to, key, icon: Icon }) => (
+        {nav.map(({ to, key, icon: Icon }) => (
           <NavLink key={to} to={{ pathname: to, search: location.search }} end={to === '/'} className={({ isActive }) => `flex flex-col items-center gap-0.5 px-2 py-1 text-[0.65rem] ${isActive ? 'text-se-blue' : 'text-muted'}`}>
             <Icon size={20} />
             {t(key)}

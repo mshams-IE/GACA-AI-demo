@@ -626,6 +626,10 @@ const LIMITS: Record<string, { why: Bilingual; nearest: Bilingual[]; expert?: Bi
     why: L('I do not report SAIDI or SAIFI: those are regulated indices calculated from the full customer base and official interruption records, which I do not hold. I can give interrupted connections and customer-hours over the last 12 months of reference history.', 'لا أقدم مؤشري SAIDI وSAIFI: فهما مؤشران تنظيميان يُحسبان من قاعدة العملاء الكاملة وسجلات الانقطاع الرسمية، وهي غير متوفرة لدي. يمكنني تقديم التوصيلات المنقطعة وساعات انقطاع العملاء خلال آخر 12 شهراً من السجل المرجعي.'),
     nearest: [L('Customer-hours over the last 12 months', 'ساعات انقطاع العملاء خلال آخر 12 شهراً'), L('Which region has the greatest outage impact?', 'أي منطقة لديها أكبر أثر للانقطاع؟')],
   },
+  failure: {
+    why: L('I do not give failure probabilities: there is no validated failure model behind these records. I can show which assets are most exposed today and which substations have the weakest condition.', 'لا أقدم احتمالات للعطل: لا يوجد نموذج أعطال معتمد خلف هذه السجلات. يمكنني أن أبيّن الأصول الأكثر تعرضاً اليوم والمحطات الأضعف حالة.'),
+    nearest: [L('Which transformers are most heavily loaded?', 'أي المحولات الأعلى تحميلاً؟'), L('What is the condition of the Al Khobar substations?', 'ما حالة محطات الخبر؟')],
+  },
   history_range: {
     why: L('I hold 12 months of daily reference history, so I cannot go further back or compare year on year. I can show the last 12 months or any window within them.', 'أحتفظ بسجل مرجعي يومي لمدة 12 شهراً، لذا لا يمكنني الرجوع أبعد من ذلك أو المقارنة سنة بسنة. يمكنني عرض آخر 12 شهراً أو أي فترة ضمنها.'),
     nearest: [L('Chart outages over the last 12 months', 'ارسم الانقطاعات خلال آخر 12 شهراً'), L('Compare summer and winter outages', 'قارن انقطاعات الصيف والشتاء')],

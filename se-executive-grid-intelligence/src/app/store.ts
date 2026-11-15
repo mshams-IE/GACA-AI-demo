@@ -38,6 +38,9 @@ export interface ChatTurn {
   pending?: boolean
 }
 
+/** Today's counts-only report, or the same data read by the digital experts. */
+export type View = 'report' | 'experts'
+
 export type MapCommand = { kind: 'kingdom' | 'region' | 'substation'; id?: string; nonce: number }
 
 interface AppState {
@@ -87,6 +90,7 @@ interface AppState {
   liveSteps: AgentStepId[]
   expertId: string
   contextOpen: boolean
+  view: View
 
   setLocale: (l: Locale) => void
   setClock: (ms: number) => void
@@ -130,6 +134,7 @@ interface AppState {
   setExpertId: (id: string) => void
   showTeam: (runId?: string) => void
   setContextOpen: (open: boolean) => void
+  setView: (v: View) => void
 }
 
 const LS_KEY = 'se-grid-intel:v2'
@@ -171,10 +176,19 @@ const DEFAULT_CLOCK = toMs(SNAPSHOT.defaultClockUtc)
 export const LIVE_END = toMs(SNAPSHOT.replayEndUtc) + 2 * 3600_000
 let liveAnchor = 0
 
+const bootParams = () => (typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.hash.split('?')[1] ?? window.location.search))
+
+/** Today's report unless a test runner drives the page; `?view=` overrides either. */
+export const NATURAL_VIEW: View = import.meta.env.MODE === 'test' || (typeof navigator !== 'undefined' && navigator.webdriver) ? 'experts' : 'report'
+function startView(): View {
+  const q = bootParams().get('view')
+  return q === 'report' || q === 'experts' ? q : NATURAL_VIEW
+}
+
 /** Real time unless the URL asks for the replay (?clock=replay) or a test browser drives the page. */
 function startsLive() {
   if (typeof window === 'undefined') return false
-  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? window.location.search)
+  const q = bootParams()
   if (q.get('clock') === 'replay') return false
   if (q.get('clock') === 'live') return true
   return !navigator.webdriver
@@ -227,6 +241,7 @@ export const useApp = create<AppState>((set) => ({
   liveSteps: [],
   expertId: 'grid',
   contextOpen: true,
+  view: startView(),
   ...initial(),
   clockLive: live,
 
@@ -337,6 +352,7 @@ export const useApp = create<AppState>((set) => ({
       }
     }),
   setContextOpen: (contextOpen) => set({ contextOpen }),
+  setView: (view) => set((s) => (view === s.view ? {} : { view, chat: [], threads: {}, expertMemory: undefined, presenterOpen: false })),
   setLiveStep: (step, on) => set((s) => ({ liveSteps: on ? [...new Set([...s.liveSteps, step])] : s.liveSteps.filter((x) => x !== step) })),
 }))
 

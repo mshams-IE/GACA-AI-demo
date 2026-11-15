@@ -35,6 +35,7 @@ describe('model tools', () => {
         lookup_prepared_analysis: { question: 'What happened?' },
         get_transformer_telemetry: { transformer_id: 'TX-RYD-247-B', at_time: '13:00' },
         get_feeder: { feeder_id: 'FD-247-02' },
+        get_office: { name: 'Al Khobar' },
       }
       const args = sample[t.function.name] ?? {}
       const out = runLlmTool(t.function.name, args, req('x'))

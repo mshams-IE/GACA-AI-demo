@@ -43,7 +43,7 @@ export interface Slots {
   granularity?: Granularity
 }
 
-export type OutOfScope = 'crews' | 'weather' | 'billing' | 'forecast' | 'reliability_index' | 'unrelated' | 'history_range'
+export type OutOfScope = 'crews' | 'weather' | 'billing' | 'forecast' | 'reliability_index' | 'failure' | 'unrelated' | 'history_range'
 
 /** A look-back period as day indices: 0 is today, `from` the oldest day included. */
 export interface HistWindowSpec {
@@ -211,6 +211,8 @@ const OUT_OF_SCOPE: [OutOfScope, string[]][] = [
   ['forecast', ['tomorrow', 'next week', 'next month', 'next year', 'forecast', 'peak season', 'غدا', 'بكره', 'الاسبوع القادم', 'الشهر القادم', 'توقعات الطلب']],
   ['unrelated', ['football', 'match', 'stock price', 'share price', 'recipe', 'movie', 'مباراه', 'سهم', 'وصفه', 'فيلم']],
 ]
+
+const FAILURE = /\bprobabilit|\blikel(y|ihood)\b.*\b(fail|break)|\bchance\b.*\bfail|\bpredict|\bwill (fail|break)\b|\bgoing to (fail|break)\b|\bnext to fail\b|\bfailure (score|model|rate|prediction)|احتمال|تنبؤ|يتنبا|سيتعطل|ستتعطل/
 
 function riyadhDayStart(clockMs: number) {
   return displayDayStart(clockMs)
@@ -457,7 +459,7 @@ export function parseSlots(question: string, clockMs: number): Slots {
   const budget = s.match(/(\d+(?:\.\d+)?)\s*(m\b|million|mn|مليون|ملايين)/) ?? s.match(/(?:sar|ريال)\s*(\d+(?:\.\d+)?)/)
   const pct = s.match(/(\d+(?:\.\d+)?)\s*(%|٪|percent|بالمئه|في المئه)/)
   const hist = parseHistory(s, clockMs)
-  const outOfScope = hist?.beyond && !hist.windows.length ? 'history_range' : OUT_OF_SCOPE.find(([, terms]) => terms.some((w) => wordRe(fold(w).trim()).test(s)))?.[0]
+  const outOfScope = hist?.beyond && !hist.windows.length ? 'history_range' : FAILURE.test(s) ? 'failure' : OUT_OF_SCOPE.find(([, terms]) => terms.some((w) => wordRe(fold(w).trim()).test(s)))?.[0]
   const granularity: Granularity | undefined = /\bdaily\b|per day|by day|each day|day by day|يومي|يوميا/.test(s)
     ? 'day'
     : /weekly|per week|by week|each week|week by week|اسبوعي|اسبوعيا/.test(s)

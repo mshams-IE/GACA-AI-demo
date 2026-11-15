@@ -3,6 +3,8 @@ import { incidentsInScope, isIncidentActive } from '../domain/analytics'
 import { HOUR, toIso } from '../domain/time'
 import type { Bilingual, ExecutiveAction } from '../domain/types'
 import { classify, LocalExpertProvider, type ExpertAction, type ExpertProvider } from '../services/expert'
+import { answerOffice, classifyOffice, clusterPoint, isOfficeQuestion } from '../services/officeAnswers'
+import { answerReport, classifyReport } from '../services/reportAnswers'
 import { planTeam } from '../services/team'
 import { bestExpertFor } from '../services/routing'
 import { expertById } from '../features/experts/catalog'
@@ -106,7 +108,13 @@ export async function askExpert(question: string) {
   st.pushChat({ id: uid('T'), role: 'user', text: q, scope: turnScope(), expertId: expert.id })
   st.setExpertBusy(true)
   const turnId = uid('T')
-  const plan = planTeam(classify(q, st.expertMemory, st.clockMs), expert, st.expertMemory, q)
+  // Today's report and the office layer are answered directly from the outage records: no specialist run and no model.
+  const report = st.view === 'report'
+  const office = !report && isOfficeQuestion(q, st.expertMemory)
+  const local = report ? answerReport : office ? answerOffice : undefined
+  const intent = report ? classifyReport(q, st.clockMs, st.expertMemory) : office ? classifyOffice(q, expert.id, st.expertMemory) : classify(q, st.expertMemory, st.clockMs)
+  const planned = planTeam(intent, expert, st.expertMemory, q)
+  const plan = local ? { ...planned, steps: [], full: false } : planned
 
   if (!plan.inScope) {
     const lead = bestExpertFor(plan.intent, q, expert.id, st.expertMemory, st.clockMs)
@@ -133,7 +141,7 @@ export async function askExpert(question: string) {
     return
   }
 
-  const streaming = provider.id === 'model'
+  const streaming = provider.id === 'model' && !local
   let latest = st.activeRunId ? st.runs[st.activeRunId] : undefined
   // A model chooses its own tools, which light up the same specialists; the team runs first only when a validated recommendation is needed.
   const runTeam = plan.steps.length > 0 && (!streaming || plan.full)
@@ -163,7 +171,8 @@ export async function askExpert(question: string) {
     useApp.getState().updateChat(turnId, { stream: fn(cur) })
   }
   const s1 = useApp.getState()
-  const answer = await provider.answer(
+  const ask = local ? async (req: Parameters<ExpertProvider['answer']>[0]) => local(req) : provider.answer.bind(provider)
+  const raw = await ask(
     {
       question: q,
       locale: s1.locale,
@@ -197,6 +206,8 @@ export async function askExpert(question: string) {
         }
       : undefined,
   )
+  const cluster = !local && raw.intent === 'concern_now' ? clusterPoint(st.clockMs) : undefined
+  const answer = cluster && !raw.points.some((x) => x.en === cluster.en) ? { ...raw, points: [...raw.points, cluster] } : raw
   if (!streaming && !runTeam) await new Promise((r) => setTimeout(r, 350))
   const s2 = useApp.getState()
   const patch = answer.scopePatch

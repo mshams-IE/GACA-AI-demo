@@ -9,6 +9,7 @@ import { ExpertPanel } from '../features/expert/ExpertPanel'
 import { Card } from '../features/shared/ui'
 import { useT } from '../app/i18n'
 import { useApp } from '../app/store'
+import { OfficeWatch, ReportKpis, ReportTable, useReportDates } from '../features/report/ReportViews'
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
   return (
@@ -22,7 +23,38 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
   )
 }
 
+function ReportOverview() {
+  const { p } = useT()
+  const d = useReportDates()
+  return (
+    <div className="space-y-5 p-6" data-testid="page-overview" data-view="report">
+      <PageHeader
+        title={p({ en: 'Daily outage report', ar: 'تقرير الانقطاعات اليومي' })}
+        subtitle={p({ en: `Outages, substations and feeders by department and office · ${d.yesterday} and today to ${d.time}`, ar: `الانقطاعات والمحطات والمغذيات حسب الإدارة والمكتب · ${d.yesterday} واليوم حتى ${d.time}` })}
+      />
+      <ReportKpis />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" data-testid="overview-row">
+        <Card title={p({ en: 'Outages by department and office', ar: 'الانقطاعات حسب الإدارة والمكتب' })} className="flex min-h-0 flex-col xl:h-[46rem]">
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="h-full overflow-auto">
+              <ReportTable />
+            </div>
+          </div>
+        </Card>
+        <div className="card flex min-h-[34rem] flex-col overflow-hidden xl:h-[46rem]">
+          <ExpertPanel />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function OverviewPage() {
+  const report = useApp((s) => s.view === 'report')
+  return report ? <ReportOverview /> : <ReferenceOverview />
+}
+
+function ReferenceOverview() {
   const { t, p, locale } = useT()
   const clockMs = useApp((s) => s.clockMs)
   const regionId = useApp((s) => s.regionId)
@@ -48,6 +80,9 @@ export function OverviewPage() {
       <div className="card h-[max(34rem,calc(100vh-30rem))] overflow-hidden !rounded-[20px]" data-testid="overview-map">
         <GridMap />
       </div>
+      <Card title={p({ en: 'Office watch', ar: 'متابعة المكاتب' })}>
+        <OfficeWatch />
+      </Card>
       <div className="grid gap-5 xl:h-[44rem] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]" data-testid="overview-row">
         <div className="card flex min-h-[34rem] flex-col overflow-hidden">
           <AgentDock embedded />

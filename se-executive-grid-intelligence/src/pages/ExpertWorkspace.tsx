@@ -16,19 +16,31 @@ import { useKpis } from '../features/dashboard/KpiRow'
 import { IncidentList } from '../features/dashboard/IncidentList'
 import { GridMap } from '../features/map/GridMap'
 import { Segmented } from '../features/shared/ui'
+import { ReportKpis, ReportTable, useReportDates } from '../features/report/ReportViews'
+import { REPORT_PROMPTS, REPORT_STARTERS } from '../services/reportAnswers'
+import { OFFICE_STARTERS } from '../services/officeAnswers'
+
+/** Opening questions for the expert in the current view. */
+function useStarters(expert: ExpertDef): Bilingual[] {
+  const report = useApp((s) => s.view === 'report')
+  if (report) return REPORT_STARTERS[expert.id] ?? expert.starters
+  const office = OFFICE_STARTERS[expert.id] ?? []
+  return office.length ? [...expert.starters.slice(0, 6 - office.length), ...office] : expert.starters
+}
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 
 function Welcome({ expert }: { expert: ExpertDef }) {
   const { p } = useT()
   const busy = useApp((s) => s.expertBusy)
+  const starters = useStarters(expert)
   return (
     <div className="flex flex-col items-center pt-6 text-center" data-testid="workspace-welcome">
       <ExpertAvatar expertId={expert.id} size={96} online />
       <h2 className="mt-4 text-[1.6rem] font-semibold text-se-navy">{p(expert.greeting)}</h2>
       <p className="mt-1 max-w-[40rem] text-[1rem] text-muted">{p(expert.summary)}</p>
       <div className="mt-8 grid w-full gap-3 sm:grid-cols-2">
-        {expert.starters.map((q, i) => (
+        {starters.map((q, i) => (
           <button
             key={i}
             type="button"
@@ -45,7 +57,38 @@ function Welcome({ expert }: { expert: ExpertDef }) {
   )
 }
 
+function ReportContextPanel({ expert }: { expert: ExpertDef }) {
+  const { t, p, locale } = useT()
+  const ar = locale === 'ar'
+  const d = useReportDates()
+  return (
+    <aside className="scroll-thin hidden w-[26rem] shrink-0 flex-col gap-4 overflow-y-auto border-s border-se-line bg-white p-5 lg:flex" data-testid="context-panel" data-view="report" aria-label={ar ? 'السياق' : 'Context'}>
+      <div data-testid="context-kpis">
+        <ReportKpis compact />
+      </div>
+      <div>
+        <div className="eyebrow mb-2">{p(L('Outages by department', 'الانقطاعات حسب الإدارة'))}</div>
+        <ReportTable compact />
+      </div>
+      <div className="rounded-2xl bg-se-surface p-4 text-[0.85rem]" data-testid="context-scope">
+        <div className="eyebrow mb-2">{t('scope')}</div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <dt className="text-muted">{ar ? 'التقرير' : 'Report'}</dt>
+          <dd className="num font-medium">{ar ? `${d.yesterday} واليوم حتى ${d.time}` : `${d.yesterday} and today to ${d.time}`}</dd>
+          <dt className="text-muted">{ar ? 'الخبير' : 'Expert'}</dt>
+          <dd className="font-medium">{p(expert.persona)}</dd>
+        </dl>
+      </div>
+    </aside>
+  )
+}
+
 function ContextPanel({ expert }: { expert: ExpertDef }) {
+  const report = useApp((s) => s.view === 'report')
+  return report ? <ReportContextPanel expert={expert} /> : <ReferenceContextPanel expert={expert} />
+}
+
+function ReferenceContextPanel({ expert }: { expert: ExpertDef }) {
   const { t, p, locale } = useT()
   const { national: k } = useKpis()
   const clockMs = useApp((s) => s.clockMs)
@@ -107,7 +150,9 @@ export function ExpertWorkspace() {
   const chat = useApp((s) => s.chat)
   const clearConversation = useApp((s) => s.clearConversation)
   const lastFollowUps = useLastFollowUps()
+  const report = useApp((s) => s.view === 'report')
   const e = EXPERTS.find((x) => x.id === expertId && x.available)
+  const starters = useStarters(e ?? EXPERTS[0])
   useEffect(() => {
     if (e) setExpertId(e.id)
   }, [e, setExpertId])
@@ -115,7 +160,7 @@ export function ExpertWorkspace() {
   const Back = dir === 'rtl' ? ArrowRight : ArrowLeft
   const asked = new Set(chat.filter((c) => c.role === 'user').map((c) => c.text))
   const shown = new Set(lastFollowUps.map((q) => q.en))
-  const prompts = chat.length ? (lastFollowUps.length ? e.starters : [...FOLLOW_UPS, ...e.starters]).filter((q) => !asked.has(p(q)) && !shown.has(q.en)).slice(0, 6) : []
+  const prompts = chat.length ? (lastFollowUps.length ? starters : [...(report ? REPORT_PROMPTS : FOLLOW_UPS), ...starters]).filter((q) => !asked.has(p(q)) && !shown.has(q.en)).slice(0, 6) : []
 
   return (
     <div className="flex h-full min-h-0" data-testid="expert-workspace" data-expert={e.id}>

@@ -6,6 +6,7 @@ import type { AgentStepId, KeyValue, Locale, RunScope } from '../domain/types'
 import { answerLocally, type ExpertRequest } from './expert'
 import type { HistMetric } from '../domain/history'
 import { HIST_TOOL_METRICS, runHistoryTool } from './historyTools'
+import { OFFICE_TOOLS, runOfficeTool } from './officeTools'
 import {
   assessSubstationCondition, calculateCustomerImpact, evaluateRestorationOptions, getIncidentContext, traceAffectedNetwork, validateRecommendation, type ToolResult,
 } from './tools'
@@ -91,6 +92,7 @@ export const LLM_TOOLS: ToolSchema[] = [
     status: { type: 'string', enum: ['on_backup', 'at_risk', 'supplied'] },
   }),
   ...HISTORY_TOOLS,
+  ...OFFICE_TOOLS,
   fn('lookup_prepared_analysis', 'The workspace’s own prepared analysis for a question in the current scope, including figures and recommended next actions.', { question: { type: 'string' } }, ['question']),
 ]
 
@@ -118,6 +120,9 @@ export const TOOL_STEP: Record<string, AgentStepId> = {
   get_customer_history: 'customer',
   get_budget_history: 'planning',
   get_demand_history: 'planning',
+  get_office: 'diagnostics',
+  list_outage_events: 'topology',
+  rank_offices: 'customer',
 }
 
 const kv = (items: KeyValue[], l: Locale) => items.map((k) => ({ label: k.label[l], value: typeof k.value === 'string' ? k.value : k.value[l] }))
@@ -170,6 +175,8 @@ export function runLlmTool(name: string, args: Record<string, unknown>, req: Exp
     return { id, name: ss.name[l], status: cond.status, maxLoadPct: Math.round(cond.maxLoadPct), healthIndex: cond.healthIndex, nMinus1Secure: cond.nMinus1, interruptedFeeders: cond.interruptedFeeders, reasons: cond.reasons.map((r) => r[l]) }
   }
   if (name in HIST_TOOL_METRICS) return runHistoryTool(name, args, req)
+  const office = runOfficeTool(name, args, req)
+  if (office !== undefined) return office
   const fine = runFineTool(name, args, req)
   if (fine !== undefined) return fine
   if (name === 'lookup_prepared_analysis') {
