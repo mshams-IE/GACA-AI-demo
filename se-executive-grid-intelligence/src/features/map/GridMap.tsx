@@ -5,7 +5,8 @@ import type { FeatureCollection, LineString, Point, Polygon } from 'geojson'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { SNAPSHOT } from '../../data/snapshot'
-import { GEO_ATTRIBUTION, KSA_BBOX, REGION_ANCHOR, REGION_BBOX, REGIONS_GEO } from '../../data/geo'
+import { Crosshair, Minus, Plus } from 'lucide-react'
+import { GEO_ATTRIBUTION, KSA_BBOX, NEIGHBOURS_GEO, REGION_ANCHOR, REGION_BBOX, REGIONS_GEO } from '../../data/geo'
 import { activeInterruptions, statusRank } from '../../domain/network'
 import { fmtInt, useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
@@ -35,6 +36,32 @@ export function webglAvailable() {
 }
 
 const PAD = { top: 70, bottom: 40, left: 40, right: 40 }
+const KSA = KSA_BBOX as [number, number, number, number]
+
+const INTRO_KEY = 'se-grid-intel:intro'
+/** The globe-to-Kingdom flight plays once a session for people; never for tests, reduced motion or ?intro=0. */
+function wantsIntro(compact: boolean) {
+  try {
+    const st = useApp.getState()
+    if (compact || st.regionId || st.substationId || navigator.webdriver || prefersReducedMotion()) return false
+    if (/[?&]intro=0\b/.test(window.location.hash + window.location.search)) return false
+    return !sessionStorage.getItem(INTRO_KEY)
+  } catch {
+    return false
+  }
+}
+
+const SEAS = [
+  { id: 'red', at: [38.6, 20.6] as [number, number], rotate: 58, name: { en: 'Red Sea', ar: 'البحر الأحمر' } },
+  { id: 'gulf', at: [51.0, 27.6] as [number, number], rotate: -32, name: { en: 'Arabian Gulf', ar: 'الخليج العربي' } },
+]
+
+function haloGeo(data: MapData): FeatureCollection<Point> {
+  return {
+    type: 'FeatureCollection',
+    features: data.substations.filter((s) => s.interrupted > 0).map(({ ss, interrupted }) => ({ type: 'Feature', properties: { id: ss.id, w: Math.min(1, 0.45 + interrupted / 20000) }, geometry: { type: 'Point', coordinates: ss.coordinates } })),
+  }
+}
 
 function regionLevel(layer: string, r: MapData['regions'][number]) {
   if (layer === 'customer') return r.interrupted >= 10000 ? 3 : r.interrupted >= 2000 ? 2 : r.interrupted > 0 ? 1 : 0
@@ -120,6 +147,8 @@ export function GridMap({ compact = false }: { compact?: boolean }) {
 }
 
 interface Els {
+  seas: { el: HTMLDivElement; i: number }[]
+  callouts: { el: HTMLDivElement; id: string }[]
   cities: { el: HTMLDivElement; i: number }[]
   regions: { el: HTMLDivElement; id: string }[]
   subs: { el: HTMLDivElement; id: string }[]
@@ -141,17 +170,22 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
   const map3d = useApp((s) => s.map3d)
   const tilted = useRef(false)
   const [loaded, setLoaded] = useState(false)
+  const [intro, setIntro] = useState(false)
+  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
 
   useEffect(() => {
     if (!container.current) return
     let map: maplibregl.Map
+    const flyIn = wantsIntro(compact)
     try {
       map = new maplibregl.Map({
         container: container.current,
         style: {
           version: 8,
           sources: {
+            neighbours: { type: 'geojson', data: NEIGHBOURS_GEO, attribution: NEIGHBOURS_GEO.attribution },
             regions: { type: 'geojson', data: REGIONS_GEO, promoteId: 'id', attribution: GEO_ATTRIBUTION },
+            halo: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
             feeders: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
             ties: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
             service: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
@@ -159,8 +193,21 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
           },
           layers: [
             { id: 'bg', type: 'background', paint: { 'background-color': '#DCEAF8' } },
+            { id: 'land', type: 'fill', source: 'neighbours', paint: { 'fill-color': '#EEF1F6' } },
+            { id: 'land-line', type: 'line', source: 'neighbours', paint: { 'line-color': '#C5CFDD', 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.3, 6, 0.9] } },
             { id: 'region-fill', type: 'fill', source: 'regions', paint: { 'fill-color': FILL_OUTAGE, 'fill-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.55, 1] } },
             { id: 'region-line', type: 'line', source: 'regions', paint: { 'line-color': '#9FB3D1', 'line-width': 1 } },
+            {
+              id: 'halo',
+              type: 'circle',
+              source: 'halo',
+              paint: {
+                'circle-color': '#D92D20',
+                'circle-radius': ['interpolate', ['exponential', 1.6], ['zoom'], 3, ['*', 10, ['get', 'w']], 5, ['*', 26, ['get', 'w']], 8, ['*', 48, ['get', 'w']], 11, ['*', 80, ['get', 'w']]],
+                'circle-blur': 0.85,
+                'circle-opacity': 0.4,
+              },
+            },
             { id: 'region-hover', type: 'line', source: 'regions', paint: { 'line-color': '#0066CC', 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, ['boolean', ['feature-state', 'hover'], false], 2, 0] } },
             { id: 'feeder-line', type: 'line', source: 'feeders', minzoom: 9, paint: { 'line-color': ['match', ['get', 'status'], 'interrupted', '#D92D20', 'partial', '#E08A00', '#1FBC8E'], 'line-width': ['case', ['==', ['get', 'focus'], 1], 3.5, 2], 'line-opacity': 0.9 } },
             { id: 'feeder-flow', type: 'line', source: 'feeders', minzoom: 9, filter: ['!=', ['get', 'status'], 'interrupted'], paint: { 'line-color': '#FFFFFF', 'line-width': 1.6, 'line-opacity': 0.85, 'line-dasharray': [0, 4, 3] } },
@@ -188,16 +235,16 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
               paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.88 },
             },
           ],
+          projection: { type: ['interpolate', ['linear'], ['zoom'], 2.8, 'vertical-perspective', 3.8, 'mercator'] },
+          sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 3, 1, 4.6, 0] },
         },
-        bounds: KSA_BBOX as [number, number, number, number],
-        fitBoundsOptions: { padding: compact ? 20 : PAD },
+        ...(flyIn ? { center: [44, 22] as [number, number], zoom: 1.3 } : { bounds: KSA, fitBoundsOptions: { padding: compact ? 20 : PAD } }),
+        minZoom: 1.2,
+        maxZoom: 15,
+        renderWorldCopies: false,
         attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
-        maxBounds: [
-          [KSA_BBOX[0] - 8, KSA_BBOX[1] - 6],
-          [KSA_BBOX[2] + 8, KSA_BBOX[3] + 6],
-        ],
       })
     } catch {
       onFail()
@@ -225,12 +272,14 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
     let hoverId: string | undefined
     map.on('mousemove', 'region-fill', (e) => {
       const id = e.features?.[0]?.id as string | undefined
+      setHover(id ? { id, x: e.point.x, y: e.point.y } : null)
       if (hoverId && hoverId !== id) map.setFeatureState({ source: 'regions', id: hoverId }, { hover: false })
       if (id) map.setFeatureState({ source: 'regions', id }, { hover: true })
       hoverId = id
       map.getCanvas().style.cursor = 'pointer'
     })
     map.on('mouseleave', 'region-fill', () => {
+      setHover(null)
       if (hoverId) map.setFeatureState({ source: 'regions', id: hoverId }, { hover: false })
       hoverId = undefined
       map.getCanvas().style.cursor = ''
@@ -248,6 +297,16 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
         const el = document.createElement('div')
         return el
       }
+      const seas = SEAS.map((x, i) => {
+        const el = mk()
+        new maplibregl.Marker({ element: el }).setLngLat(x.at).addTo(map)
+        return { el, i }
+      })
+      const callouts = SNAPSHOT.substations.map((x) => {
+        const el = mk()
+        new maplibregl.Marker({ element: el, anchor: 'left', offset: [30, 0] }).setLngLat(REGION_ANCHOR[x.regionId] ?? x.coordinates).addTo(map)
+        return { el, id: x.id }
+      })
       const cities = SNAPSHOT.cities.map((c, i) => {
         const el = mk()
         new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 6] }).setLngLat(c.coordinates).addTo(map)
@@ -268,14 +327,33 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
         new maplibregl.Marker({ element: el }).setLngLat(s.coordinates).addTo(map)
         return { el, id: s.id }
       })
-      setEls({ cities, regions, subs, facs })
+      setEls({ seas, callouts, cities, regions, subs, facs })
       setZoom(map.getZoom())
+      if (flyIn) {
+        flying = true
+        setIntro(true)
+        const done = () => {
+          flying = false
+          setIntro(false)
+          try {
+            sessionStorage.setItem(INTRO_KEY, '1')
+          } catch {
+            /* private mode */
+          }
+        }
+        window.setTimeout(() => {
+          map.once('moveend', done)
+          map.fitBounds(KSA, { padding: compact ? 20 : PAD, duration: 2800, essential: true })
+        }, 700)
+      }
       let step = -1
       let last = 0
       const animate = (t: number) => {
         anim = requestAnimationFrame(animate)
-        if (prefersReducedMotion() || map.getZoom() < 9 || t - last < 70) return
+        if (prefersReducedMotion() || t - last < 70) return
         last = t
+        map.setPaintProperty('halo', 'circle-opacity', 0.22 + 0.28 * Math.abs(Math.sin(t / 700)))
+        if (map.getZoom() < 9) return
         step = (step + 1) % DASH_STEPS.length
         map.setPaintProperty('feeder-flow', 'line-dasharray', DASH_STEPS[step])
         map.setPaintProperty('tie-glow', 'line-opacity', 0.15 + 0.2 * Math.abs(Math.sin(t / 600)))
@@ -284,12 +362,13 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
     })
     let anim = 0
     let userMoved = false
+    let flying = flyIn
     map.on('dragstart', () => (userMoved = true))
     map.on('wheel', () => (userMoved = true))
     const ro = new ResizeObserver(() => {
       map.resize()
       const st = useApp.getState()
-      if (!userMoved && !st.regionId && !st.substationId) map.fitBounds(KSA_BBOX as [number, number, number, number], { padding: compact ? 20 : PAD, duration: 0 })
+      if (!flying && !userMoved && !st.regionId && !st.substationId) map.fitBounds(KSA, { padding: compact ? 20 : PAD, duration: 0 })
     })
     ro.observe(container.current)
     return () => {
@@ -317,6 +396,8 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
     ;(map.getSource('ties') as maplibregl.GeoJSONSource).setData(tieGeo(data))
     ;(map.getSource('service') as maplibregl.GeoJSONSource).setData(serviceGeo(data))
     ;(map.getSource('columns') as maplibregl.GeoJSONSource).setData(columnGeo(data, layer, regionId))
+    ;(map.getSource('halo') as maplibregl.GeoJSONSource).setData(haloGeo(data))
+    map.setLayoutProperty('halo', 'visibility', layer === 'health' ? 'none' : 'visible')
   }, [data, layer, regionId, substationId, loaded])
 
   useEffect(() => {
@@ -335,7 +416,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.reducedMotion === 'true'
     const duration = reduce ? 0 : 1400
     setPopup(null)
-    if (mapCommand.kind === 'kingdom') map.fitBounds(KSA_BBOX as [number, number, number, number], { padding: compact ? 20 : PAD, duration })
+    if (mapCommand.kind === 'kingdom') map.fitBounds(KSA, { padding: compact ? 20 : PAD, duration })
     else if (mapCommand.kind === 'region' && mapCommand.id) map.fitBounds(regionFocusBounds(mapCommand.id), { padding: compact ? 20 : { ...PAD, top: 90 }, duration, maxZoom: 10.2 })
     else if (mapCommand.kind === 'substation' && mapCommand.id) {
       const ss = SNAPSHOT.substations.find((s) => s.id === mapCommand.id)!
@@ -353,15 +434,61 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
 
   const out = useMemo(() => new Set(activeInterruptions(data.clockMs).map((r) => r.customerGroupId)), [data.clockMs])
   const national = zoom < 6.2
+  /** Below this the Kingdom is a small part of the globe: only the halos stay, so bubbles do not pile up. */
+  const world = zoom < 3.1
   const showSubLabels = zoom >= 7.4
+  const emergency = useMemo(() => [...data.substations].sort((a, b) => b.interrupted - a.interrupted)[0], [data])
+  const hovered = hover ? data.regions.find((r) => r.regionId === hover.id) : undefined
+  const hoverName = hover ? (SNAPSHOT.regions.find((r) => r.id === hover.id)?.name ?? REGIONS_GEO.features.find((f) => f.properties.id === hover.id)?.properties) : undefined
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-[inherit]" data-testid="grid-map">
+    <div className="relative h-full w-full overflow-hidden rounded-[inherit] bg-[#0B1B3F]" data-testid="grid-map" data-zoom={zoom.toFixed(2)} data-intro={intro || undefined}>
       <div ref={container} dir="ltr" style={{ position: 'absolute', inset: 0 }} />
+      {els &&
+        els.seas.map(({ el, i }) => {
+          const x = SEAS[i]
+          return createPortal(
+            <div className="pointer-events-none select-none whitespace-nowrap text-[0.78rem] font-medium italic tracking-[0.18em] text-[#5A7BA8]" style={{ display: zoom >= 3.3 && zoom < 8 ? 'block' : 'none', transform: `rotate(${x.rotate}deg)` }}>
+              {p(x.name)}
+            </div>,
+            el,
+            `sea-${x.id}`,
+          )
+        })}
+      {els &&
+        emergency &&
+        els.callouts.map(({ el, id }) => {
+          const show = id === emergency.ss.id && emergency.interrupted > 0 && national && !world && !regionId && !intro && layer !== 'health' && !compact
+          return createPortal(
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                useApp.getState().selectSubstation(id)
+              }}
+              className="items-center gap-2 whitespace-nowrap rounded-xl border border-sev-red/40 bg-white/95 px-2.5 py-1.5 text-start shadow-md hover:border-sev-red"
+              style={{ display: show ? 'flex' : 'none' }}
+              data-testid="map-emergency"
+            >
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="pulse-ring absolute inset-0 rounded-full" style={{ border: '2px solid #D92D20' }} />
+                <span className="h-2.5 w-2.5 rounded-full bg-sev-red" />
+              </span>
+              <span className="leading-tight">
+                <span className="block text-[0.78rem] font-semibold text-se-navy">{p(emergency.ss.name)}</span>
+                <span className="num block text-[0.72rem] font-semibold text-sev-red">
+                  {fmtInt(emergency.interrupted)} {p({ en: 'connections off', ar: 'توصيلة منقطعة' })}
+                </span>
+              </span>
+            </button>,
+            el,
+            `callout-${id}`,
+          )
+        })}
       {els &&
         els.cities.map(({ el, i }) => {
           const c = SNAPSHOT.cities[i]
-          const visible = (c.rank === 1 && zoom < 10.5) || (c.rank === 2 && zoom >= 5.6 && zoom < 10.5)
+          const visible = zoom >= 3.1 && ((c.rank === 1 && zoom < 10.5) || (c.rank === 2 && zoom >= 5.6 && zoom < 10.5))
           return createPortal(
             <div className="map-label text-[0.78rem]" style={{ display: visible ? 'block' : 'none', fontSize: c.rank === 1 ? '0.82rem' : '0.72rem' }}>
               {p(c.name)}
@@ -374,7 +501,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
         els.regions.map(({ el, id }) => {
           const r = data.regions.find((x) => x.regionId === id)!
           const subs = data.substations.filter((s) => s.ss.regionId === id)
-          const visible = national && !regionId && subs.length > 0
+          const visible = national && !regionId && subs.length > 0 && !intro && !world
           const color = layer === 'health' ? healthColor(Math.min(...subs.map((s) => s.cond.healthIndex))) : layer === 'customer' ? '#0066CC' : STATUS_COLOR[r.worst]
           const size = layer === 'customer' ? 34 + Math.min(40, Math.sqrt(r.interrupted) / 3) : 38
           return createPortal(
@@ -464,6 +591,34 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
       {!compact && (
         <div className="pointer-events-none absolute bottom-9 right-3 z-10" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
           <Legend />
+        </div>
+      )}
+      {!compact && (
+        <div className="absolute bottom-9 left-3 z-10 flex flex-col overflow-hidden rounded-xl border border-se-line bg-white shadow-sm" role="group" aria-label={p({ en: 'Map zoom', ar: 'تكبير الخريطة' })}>
+          {[
+            { id: 'in', icon: <Plus size={16} />, label: { en: 'Zoom in', ar: 'تكبير' }, run: () => mapRef.current?.zoomIn() },
+            { id: 'out', icon: <Minus size={16} />, label: { en: 'Zoom out', ar: 'تصغير' }, run: () => mapRef.current?.zoomOut() },
+            { id: 'fit', icon: <Crosshair size={16} />, label: { en: 'Fit the Kingdom', ar: 'عرض المملكة كاملة' }, run: () => mapRef.current?.fitBounds(KSA, { padding: PAD, duration: prefersReducedMotion() ? 0 : 900 }) },
+          ].map((b) => (
+            <button key={b.id} type="button" onClick={b.run} title={p(b.label)} aria-label={p(b.label)} className="flex h-9 w-9 items-center justify-center border-b border-se-line text-se-navy last:border-b-0 hover:bg-se-pale" data-testid={`map-zoom-${b.id}`}>
+              {b.icon}
+            </button>
+          ))}
+        </div>
+      )}
+      {hover && hovered && hoverName && !compact && (
+        <div className="pointer-events-none absolute z-20 w-56 rounded-xl border border-se-line bg-white/95 px-3 py-2 text-[0.78rem] shadow-md" style={{ left: hover.x + 16, top: hover.y + 16 }} data-testid="map-hover">
+          <div className="mb-1 font-semibold text-se-navy">{'en' in hoverName ? p(hoverName) : locale === 'ar' ? hoverName.nameAr : hoverName.nameEn}</div>
+          {[
+            { label: { en: 'Active incidents', ar: 'الحوادث النشطة' }, value: hovered.activeIncidents, red: hovered.activeIncidents > 0 },
+            { label: { en: 'Connections off', ar: 'التوصيلات المنقطعة' }, value: hovered.interrupted, red: hovered.interrupted > 0 },
+            { label: { en: 'Substations needing attention', ar: 'محطات تحتاج انتباهاً' }, value: data.substations.filter((x) => x.ss.regionId === hover.id && x.cond.status !== 'normal').length, red: false },
+          ].map((r) => (
+            <div key={r.label.en} className="flex items-center justify-between gap-3">
+              <span className="text-muted">{p(r.label)}</span>
+              <span className={`num font-semibold ${r.red ? 'text-sev-red' : 'text-ink'}`}>{fmtInt(r.value)}</span>
+            </div>
+          ))}
         </div>
       )}
     </div>

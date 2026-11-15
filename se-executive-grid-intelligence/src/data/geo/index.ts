@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson'
 import raw from './sau-adm1.json'
+import neighbours from './neighbours.json'
 import { SNAPSHOT } from '../snapshot'
 
 export interface RegionProps {
@@ -11,6 +12,8 @@ export interface RegionProps {
 
 export const REGIONS_GEO = raw as unknown as FeatureCollection<Polygon | MultiPolygon, RegionProps> & { attribution: string }
 export const GEO_ATTRIBUTION = REGIONS_GEO.attribution
+/** Land outside the Kingdom, for context only: it carries no outage data and no assets. */
+export const NEIGHBOURS_GEO = neighbours as unknown as FeatureCollection<Polygon | MultiPolygon, { near: number }> & { attribution: string }
 
 export type BBox = [number, number, number, number]
 

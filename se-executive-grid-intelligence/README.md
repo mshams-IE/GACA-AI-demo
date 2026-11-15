@@ -15,7 +15,7 @@ npm run dev              # http://127.0.0.1:5180
 | Command | Purpose |
 | --- | --- |
 | `npm run build` / `npm run preview` | Production build in `dist/` and a local preview |
-| `npm run build:offline` | One self-contained `dist-offline/index.html` (about 4 MB) that opens by double-click with no network: fonts, map boundaries, the MapLibre worker and logos are inlined |
+| `npm run build:offline` | One self-contained `dist-offline/index.html` (about 5 MB) that opens by double-click with no network: fonts, map boundaries, the MapLibre worker and logos are inlined |
 | `npm test` | Vitest: geography, time zones, telemetry, KPIs, planner, orchestrator, expert |
 | `npm run test:e2e` | Playwright journeys (first run: `npx playwright install chromium`) |
 | `npm run lint` | oxlint |
@@ -119,6 +119,7 @@ The offline single file (`file://`) has no server, so it always uses the local e
 - **Robot specialists.** Each of the seven agents has its own robot. A robot dims while queued, animates while working with a live activity line ("Comparing top-oil with alarm and trip settings"), and shows a badge when done, failed or blocked.
 - **Paced investigations.** A full run takes about 19 seconds: context gathering, three specialists in parallel, response planning, validation and the executive brief. The team header shows the current phase, a progress bar and elapsed time. Append `?pace=0.25` to the URL for a run four times faster (used by the browser tests).
 - **Substation investigation window.** Clicking a substation on any map opens a window where five specialists work on that substation for about 6 seconds, then a report: executive findings, transformer temperatures and loading trends, feeder connectivity, customer impact, events, response options and supporting evidence. *Skip to report* jumps ahead, *Run full investigation* starts the seven-agent run, and Esc closes it. Every figure comes from `src/domain/substationReport.ts`, built on the same functions as the rest of the app. The pacing is presentational; the data calls are not.
+- **Zoom and globe.** The map zooms freely with the wheel or the +, − and fit buttons (bottom left). Zoomed out, it turns into a globe with the neighbouring countries and sea labels; below the Kingdom's own scale only the red halos of interrupted substations remain. On first opening With Digital Experts in a session, the map flies in from the globe (not under reduced motion or automated browsers, and not with `?intro=0`). A callout next to the busiest region names today's worst substation and its connections off, and hovering a province shows its incidents, connections off and substations needing attention.
 - **3D map.** The 3D button tilts the map. Regions rise by interrupted connections, substations become columns by loading, and feeders show animated flow.
 - **What-if.** On Response Planning, *What if TX-RYD-247-B also trips?* shows its loading and estimated top-oil temperature against alarm and trip settings, plus current against post-trip interruptions. The heat slider and the demand assumption change the result. It is an indicative steady-state calculation, not a protection study and not a likelihood.
 - **Command wall** (`#/wall`, monitor button in the top bar). A full-screen view for a control-room display with KPIs, the map, a ticker and an automatic regional tour. Esc exits.
@@ -173,6 +174,7 @@ Optional drill: in the expanded agent view, choose a *failure drill* (for exampl
 | Item | Source |
 | --- | --- |
 | Office register and outage records (`src/data/synthetic/`) | Generated for this build. Office names follow common romanisations, and Arabic names are given only where the spelling is settled. |
+| Neighbouring countries | [Natural Earth](https://www.naturalearthdata.com/) via `world-atlas` (public domain), built into `src/data/geo/neighbours.json` by `scripts/build-neighbours.mjs`. Context only: no data or assets are drawn outside the Kingdom. |
 | Region boundaries | [geoBoundaries](https://www.geoboundaries.org/) gbOpen SAU ADM1 (OpenStreetMap contributors, Wambacher), ODbL 1.0, simplified. Attribution is shown on the map. |
 | Logos (`src/assets/brand/`) | Saudi Electricity wordmarks taken from the public site se.com.sa for this reference build. Replace them with the official brand-kit files before external distribution. No logo was redrawn or invented. |
 | Typeface | IBM Plex Sans Arabic via `@fontsource` (SIL OFL), bundled locally |
