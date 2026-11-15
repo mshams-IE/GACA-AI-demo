@@ -517,7 +517,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
               style={{ display: visible ? 'flex' : 'none', width: size, height: size, borderColor: color, color: '#001F5E', fontSize: '0.85rem' }}
             >
               {r.worst === 'outage' && layer === 'outage' && <span className="pulse-ring absolute inset-0 rounded-full" style={{ border: `2px solid ${color}` }} />}
-              <span className="num">{layer === 'customer' ? (r.interrupted ? `${Math.round(r.interrupted / 100) / 10}k` : '0') : subs.length}</span>
+              <span className="num">{layer === 'customer' ? (r.interrupted ? `${Math.round(r.interrupted / 100) / 10}k` : '0') : subs.filter((s) => s.cond.status !== 'normal').length}</span>
               {r.activeIncidents > 0 && layer !== 'customer' && (
                 <span className="num absolute -end-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-sev-red px-1 text-[0.68rem] text-white">{r.activeIncidents}</span>
               )}
@@ -612,7 +612,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
           {[
             { label: { en: 'Active incidents', ar: 'الحوادث النشطة' }, value: hovered.activeIncidents, red: hovered.activeIncidents > 0 },
             { label: { en: 'Connections off', ar: 'التوصيلات المنقطعة' }, value: hovered.interrupted, red: hovered.interrupted > 0 },
-            { label: { en: 'Substations needing attention', ar: 'محطات تحتاج انتباهاً' }, value: data.substations.filter((x) => x.ss.regionId === hover.id && x.cond.status !== 'normal').length, red: false },
+            { label: { en: 'Grid substations needing attention', ar: 'محطات نقل تحتاج انتباهاً' }, value: data.substations.filter((x) => x.ss.regionId === hover.id && x.cond.status !== 'normal').length, red: false },
           ].map((r) => (
             <div key={r.label.en} className="flex items-center justify-between gap-3">
               <span className="text-muted">{p(r.label)}</span>

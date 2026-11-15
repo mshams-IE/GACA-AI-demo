@@ -332,8 +332,8 @@ function outages(D: OpDay, p: ReportParse): Built {
   return {
     intent: 'count',
     conclusion: L(
-      `${outagesWord(t.outages).en} ${when.en}, on ${n0(t.feeders)} feeders across ${n0(t.substations)} substations in ${offices.length} offices.${lead ? ` ${lead.name.en} had the most, with ${lead.tally.outages}.` : ''}`,
-      `${outagesWord(t.outages).ar} ${when.ar}، على ${arN(t.feeders, AR_FEEDER)} في ${arN(t.substations, AR_SUB)} ضمن ${arN(offices.length, AR_OFFICE)}.${lead ? ` سجل ${lead.name.ar} أكثرها بـ ${lead.tally.outages}.` : ''}`,
+      `${outagesWord(t.outages).en} ${when.en}, on ${n0(t.feeders)} feeders across ${n0(t.substations)} distribution substations in ${offices.length} offices.${lead ? ` ${lead.name.en} had the most, with ${lead.tally.outages}.` : ''}`,
+      `${outagesWord(t.outages).ar} ${when.ar}، على ${arN(t.feeders, AR_FEEDER)} في ${arN(t.substations, AR_SUB)} للتوزيع ضمن ${arN(offices.length, AR_OFFICE)}.${lead ? ` سجل ${lead.name.ar} أكثرها بـ ${lead.tally.outages}.` : ''}`,
     ),
     points: [],
     metrics: [

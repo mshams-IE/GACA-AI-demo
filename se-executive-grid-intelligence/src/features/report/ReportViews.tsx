@@ -61,7 +61,7 @@ export function ReportKpis({ compact = false }: { compact?: boolean }) {
   const tiles = [
     { id: 'today', label: L('Outages today', 'انقطاعات اليوم'), value: t.outages, note: at(L(`${d.today} to ${d.time}`, `${d.today} حتى ${d.time}`)) },
     { id: 'yesterday', label: L('Outages yesterday', 'انقطاعات أمس'), value: y.outages, note: at(L(d.yesterday, d.yesterday)) },
-    { id: 'substations', label: L(`Substations, ${SPAN_LABEL[day].en}`, `المحطات، ${SPAN_LABEL[day].ar}`), value: span.substations, note: at(L('with at least one outage', 'بها انقطاع واحد على الأقل')) },
+    { id: 'substations', label: L(`Distribution substations, ${SPAN_LABEL[day].en}`, `محطات التوزيع، ${SPAN_LABEL[day].ar}`), value: span.substations, note: at(L('with at least one outage', 'بها انقطاع واحد على الأقل')) },
     { id: 'feeders', label: L(`Feeders, ${SPAN_LABEL[day].en}`, `المغذيات، ${SPAN_LABEL[day].ar}`), value: span.feeders, note: at(L('with at least one outage', 'بها انقطاع واحد على الأقل')) },
   ]
   const shown = compact ? tiles.filter((x) => x.id !== 'substations') : tiles
@@ -494,7 +494,7 @@ export function ReportMap() {
             </span>
           ))}
         </div>
-        {p(L(`Outages ${SPAN_LABEL[day].en}, by the administrative region of each department. Departments do not follow provincial borders exactly.`, `الانقطاعات ${SPAN_LABEL[day].ar} حسب المنطقة الإدارية لكل إدارة. لا تتطابق الإدارات مع حدود المناطق تماماً.`))}
+        {p(L(`Bubble and shade: outages ${SPAN_LABEL[day].en}, by the administrative region of each department. Departments do not follow provincial borders exactly.`, `الدائرة واللون: الانقطاعات ${SPAN_LABEL[day].ar} حسب المنطقة الإدارية لكل إدارة. لا تتطابق الإدارات مع حدود المناطق تماماً.`))}
         <div className="mt-0.5 text-[0.62rem]" dir="ltr">
           {GEO_ATTRIBUTION}
         </div>

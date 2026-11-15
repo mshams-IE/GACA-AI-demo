@@ -109,12 +109,12 @@ export function KpiRow() {
       series: hist.map((h) => h.attention),
       delta: k.attention - hourAgo.attention,
       worseUp: true,
-      sub: ar ? `من ${SNAPSHOT.substations.length} محطة` : `of ${SNAPSHOT.substations.length} substations`,
+      sub: ar ? `من ${SNAPSHOT.substations.length} محطة نقل مراقبة` : `of ${SNAPSHOT.substations.length} monitored`,
       scoped: scoped && `${p(region!.name)}: ${scoped.attention}`,
       tone: k.attention ? '#E08A00' : '#0E8A66',
       def: ar
-        ? 'محطات بحالة غير طبيعية مشتقة من السجلات: مغذيات منقطعة، أو محول مفصول، أو تحميل عند حد السياسة 90% أو أعلى، أو إنذار حرارة الزيت، أو تحميل فوق 80%، أو تحذير تحليل الغازات.'
-        : 'Substations whose derived status is not normal: interrupted feeders, a tripped transformer, loading at or above the 90% policy limit, a top-oil alarm, loading above 80%, or a DGA caution.',
+        ? 'محطات النقل المراقبة (132/13.8 ك.ف) بحالة غير طبيعية مشتقة من السجلات: مغذيات منقطعة، أو محول مفصول، أو تحميل عند حد السياسة 90% أو أعلى، أو إنذار حرارة الزيت، أو تحميل فوق 80%، أو تحذير تحليل الغازات، أو تكرار فصل المغذيات اليوم في المكتب الذي يشاركها المدينة. يختلف ذلك عن محطات التوزيع في التقرير اليومي التي تُحتسب عند حدوث انقطاع واحد على الأقل.'
+        : 'Monitored grid substations (132/13.8 kV) whose derived status is not normal: interrupted feeders, a tripped transformer, loading at or above the 90% policy limit, a top-oil alarm, loading above 80%, a DGA caution, or repeat feeder trips today in the office that shares its city. This is a different count from the distribution substations in Today\'s report, which count once they have at least one outage.',
     },
     {
       key: 'kpiProgress' as DictKey,

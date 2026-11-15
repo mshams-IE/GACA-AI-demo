@@ -99,7 +99,7 @@ export function CommandWall() {
   const tiles = [
     { k: t('kpiIncidents'), v: k.activeIncidents, sub: ar ? `${k.criticalIncidents} حرج` : `${k.criticalIncidents} critical`, c: '#FF7A6E' },
     { k: t('kpiCustomers'), v: k.interrupted.connections, sub: ar ? `${k.interrupted.critical} منشأة حرجة` : `${k.interrupted.critical} critical facilities`, c: '#FF7A6E' },
-    { k: t('kpiAttention'), v: k.attention, sub: ar ? `من ${SNAPSHOT.substations.length} محطة` : `of ${SNAPSHOT.substations.length} substations`, c: '#FFB547' },
+    { k: t('kpiAttention'), v: k.attention, sub: ar ? `من ${SNAPSHOT.substations.length} محطة نقل مراقبة` : `of ${SNAPSHOT.substations.length} monitored`, c: '#FFB547' },
     { k: t('kpiProgress'), v: Math.round(k.progress.pct), suffix: '%', sub: `${fmtInt(k.progress.restored)} / ${fmtInt(k.progress.affected)}`, c: '#4FD1A5' },
   ]
   return (

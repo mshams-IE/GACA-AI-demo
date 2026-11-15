@@ -24,7 +24,7 @@ const D = {
   window24h: { en: 'Last 24 h', ar: 'آخر 24 ساعة' },
   kpiIncidents: { en: 'Active incidents', ar: 'الحوادث النشطة' },
   kpiCustomers: { en: 'Interrupted customers', ar: 'العملاء المنقطعة عنهم الخدمة' },
-  kpiAttention: { en: 'Substations requiring attention', ar: 'محطات تتطلب الانتباه' },
+  kpiAttention: { en: 'Grid substations requiring attention', ar: 'محطات النقل التي تتطلب الانتباه' },
   kpiProgress: { en: 'Restoration progress', ar: 'تقدم الاستعادة' },
   definition: { en: 'Definition', ar: 'التعريف' },
   connections: { en: 'connections', ar: 'توصيلة' },

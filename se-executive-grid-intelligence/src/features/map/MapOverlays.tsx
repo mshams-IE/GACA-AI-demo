@@ -88,6 +88,12 @@ export function Legend() {
           ))}
         </div>
       )}
+      {layer !== 'customer' && (
+        <div className="mt-2 flex max-w-[14rem] items-start gap-2 border-t border-se-line pt-2 text-muted" data-testid="legend-bubble">
+          <span className="num mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-sev-amber bg-white text-[0.6rem] font-bold text-se-navy">2</span>
+          <span>{locale === 'ar' ? 'رقم الدائرة: محطات النقل التي تحتاج انتباهاً في المنطقة' : 'Region bubble: grid substations needing attention'}</span>
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-2 border-t border-se-line pt-2">
         <svg width="28" height="6">
           <line x1="0" y1="3" x2="28" y2="3" stroke="#0066CC" strokeWidth="2" strokeDasharray="4 3" />
