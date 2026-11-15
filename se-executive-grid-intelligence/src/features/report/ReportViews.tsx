@@ -1,3 +1,4 @@
+import { SNAPSHOT } from '../../data/snapshot'
 import { ArrowDown, ArrowUp, ChevronRight, MessageCircleQuestion } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { GEO_ATTRIBUTION, KSA_BBOX, REGION_BBOX, REGIONS_GEO, type BBox } from '../../data/geo'
@@ -403,7 +404,8 @@ export function ReportMap() {
       REGIONS_GEO.features.map((f) => {
         const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
         const d = polys.map((poly) => poly.map((ring) => 'M' + ring.map((pt) => proj(pt).map((v) => v.toFixed(1)).join(',')).join('L') + 'Z').join('')).join('')
-        return { id: f.properties.id, name: locale === 'ar' ? f.properties.nameAr : f.properties.nameEn, d, at: proj(anchor(f)) }
+        const region = SNAPSHOT.regions.find((r) => r.id === f.properties.id)
+        return { id: f.properties.id, name: region ? region.name[locale] : locale === 'ar' ? f.properties.nameAr : f.properties.nameEn, d, at: proj(anchor(f)) }
       }),
     [proj, locale],
   )
