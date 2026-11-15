@@ -61,7 +61,7 @@ describe('grounding check', () => {
     expect(ungroundedNumbers('13,032 connections, about 13.0k, SAR 4.6M', sources)).toEqual([])
     expect(ungroundedNumbers('roughly 20,000 connections', sources)).toEqual(['20000'])
     expect(ungroundedNumbers('3 feeders over 2 options', sources)).toEqual([])
-    expect(ungroundedNumbers('North Riyadh 247 (SS-RYD-247, TX-RYD-247-A) has 13,032', sources)).toEqual([])
+    expect(ungroundedNumbers('Riyadh North 247 (SS-RYD-247, TX-RYD-247-A) has 13,032', sources)).toEqual([])
   })
 })
 

@@ -83,7 +83,7 @@ describe('With Digital Experts: offices', () => {
   it('routes office questions to the office records and leaves the reference network alone', () => {
     for (const q of ['Compare Al Khobar and Riyadh North', 'Tell me about Riyadh North', 'How many customers were interrupted in Al Khobar?', 'Why does Al Khobar keep tripping?', 'Which offices lost the most customer-minutes today?', 'What would it cost to fix Al Khobar?', 'أخبرني عن الخبر'])
       expect(isOfficeQuestion(q), q).toBe(true)
-    for (const q of ['What should I be concerned about?', 'Tell me about Riyadh', 'What happened at North Riyadh 247?', 'Is the hospital supplied?', 'Which substations need attention in Makkah?', 'Compare restoration options', 'How is the Jeddah substation doing?', 'How many customers were interrupted?', 'What is the SAIDI for Riyadh North?', 'Dispatch a crew to Al Khobar', 'Which office in Dammam is most likely to fail?'])
+    for (const q of ['What should I be concerned about?', 'Tell me about Riyadh', 'What happened at Riyadh North 247?', 'Is the hospital supplied?', 'Which substations need attention in Makkah?', 'Compare restoration options', 'How is the Jeddah substation doing?', 'How many customers were interrupted?', 'What is the SAIDI for Riyadh North?', 'Dispatch a crew to Al Khobar', 'Which office in Dammam is most likely to fail?'])
       expect(isOfficeQuestion(q), q).toBe(false)
   })
 

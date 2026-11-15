@@ -156,19 +156,19 @@ const wordRe = (w: string) => {
   return new RegExp(`(^|[^\\p{L}\\d])${arabic ? '(?:و|ب|ل|ف|وب|ول|وال)?' : ''}${body}($|[^\\p{L}\\d])`, 'u')
 }
 
-const REGION_ALIASES: Record<string, string[]> = {
+export const REGION_ALIASES: Record<string, string[]> = {
   riyadh: ['riyadh', 'الرياض'],
   makkah: ['makkah', 'mecca', 'makkah region', 'مكه', 'منطقه مكه'],
-  madinah: ['madinah', 'medina', 'المدينه', 'المدينه المنوره'],
+  madinah: ['madinah', 'al madinah', 'al-madinah', 'medina', 'المدينه', 'المدينه المنوره'],
   eastern: ['eastern province', 'eastern region', 'the east', 'الشرقيه', 'المنطقه الشرقيه'],
   qassim: ['qassim', 'al-qassim', 'القصيم'],
   hail: ['hail', 'حائل'],
   tabuk: ['tabuk', 'تبوك'],
-  northern: ['northern borders', 'الحدود الشماليه'],
+  northern: ['northern frontier', 'northern borders', 'northern border', 'الحدود الشماليه'],
   jazan: ['jazan', 'jizan', 'جازان', 'جيزان'],
   najran: ['najran', 'نجران'],
-  bahah: ['bahah', 'al-bahah', 'baha', 'الباحه'],
-  jawf: ['jawf', 'al-jawf', 'jouf', 'الجوف'],
+  bahah: ['bahah', 'al-bahah', 'al baha', 'baha', 'الباحه'],
+  jawf: ['jawf', 'al-jawf', 'jouf', 'al jouf', 'الجوف'],
   asir: ['asir', 'aseer', 'عسير'],
 }
 
@@ -400,6 +400,22 @@ const CHART_WORDS = ['chart', 'graph', 'plot', 'visuali', 'diagram', 'histogram'
 
 const GENERIC = new Set(['north', 'south', 'east', 'west', 'central', 'industrial', 'شمال', 'جنوب', 'شرق', 'غرب', 'وسط', 'الصناعيه'])
 
+/** Earlier and common spellings; displayed names follow the office register. */
+export const SUBSTATION_ALIASES: Record<string, string[]> = {
+  'SS-RYD-247': ['north riyadh 247'],
+  'SS-RYD-305': ['east riyadh 305'],
+  'SS-RYD-412': ['south riyadh 412'],
+  'SS-KHJ-021': ['al-kharj 021', 'al kharj', 'al-kharj', 'kharj'],
+  'SS-DMM-077': ['dammam 077'],
+  'SS-KHB-052': ['al-khobar 052', 'alkhobar 052', 'khobar 052'],
+  'SS-HOF-045': ['al-ahsa 045', 'al-ahsa', 'al ahsa', 'alhasa', 'al-hasa', 'hofuf', 'al-hofuf'],
+  'SS-MED-091': ['madinah central 091', 'madinah central'],
+  'SS-BRD-033': ['buraidah 033', 'buraidah'],
+  'SS-UNZ-008': ['unaizah 008', 'unaizah'],
+  'SS-BAH-005': ['al-bahah 005'],
+  'SS-KMS-015': ['khamis mushait 015', 'khamis mushait'],
+}
+
 function substationMatches(s: string) {
   const exact = new Set<string>()
   const partial = new Set<string>()
@@ -407,11 +423,12 @@ function substationMatches(s: string) {
     const num = ss.id.slice(-3)
     const en = fold(ss.name.en)
     const ar = fold(ss.name.ar)
-    if (s.includes(fold(ss.id)) || s.includes(en) || s.includes(ar) || wordRe(num).test(s)) {
+    const aliases = SUBSTATION_ALIASES[ss.id] ?? []
+    if (s.includes(fold(ss.id)) || s.includes(en) || s.includes(ar) || wordRe(num).test(s) || aliases.some((a) => /\d/.test(a) && s.includes(a))) {
       exact.add(ss.id)
       continue
     }
-    const tokens = [...en.replace(/\s*\d+$/, '').split(/[\s-]+/), ...ar.replace(/\s*\d+$/, '').split(/\s+/)].filter((w) => w.length >= (/^[\u0600-\u06FF]/.test(w) ? 3 : 4) && !GENERIC.has(w))
+    const tokens = [...en.replace(/\s*\d+$/, '').split(/[\s-]+/), ...ar.replace(/\s*\d+$/, '').split(/\s+/), ...aliases.filter((a) => !/\d/.test(a))].filter((w) => w.length >= (/^[\u0600-\u06FF]/.test(w) ? 3 : 4) && !GENERIC.has(w))
     if (tokens.some((w) => wordRe(w).test(s))) partial.add(ss.id)
   }
   return { exact: [...exact], partial: [...partial] }

@@ -47,7 +47,7 @@ export function incidentTrace(): Trace {
       {
         nodes: ['scada'],
         edges: [],
-        title: L('Breaker opens at North Riyadh 247', 'فتح القاطع في شمال الرياض 247'),
+        title: L('Breaker opens at Riyadh North 247', 'فتح القاطع في شمال الرياض 247'),
         detail: L(`${TX} overtemperature protection at ${at('en')}; top-oil ${tel.topOilC.toFixed(1)} °C.`, `حماية الحرارة للمحول ${TX} الساعة ${at('ar')}؛ الزيت العلوي ${tel.topOilC.toFixed(1)} °م.`),
         code: `52-${TX} OPEN`,
         ms: 1500,

@@ -58,7 +58,7 @@ export const COMPONENTS: ArchComponent[] = [
     id: 'scada', lane: 'sources', y: 56, icon: 'radio', product: 'SCADA / EMS', tag: 'SCADA / EMS',
     name: L('SCADA / EMS', 'سكادا / إدارة الطاقة'),
     role: L('Breaker states, analogs and alarms from substations.', 'حالات القواطع والقياسات والإنذارات من المحطات.'),
-    inSolution: L('Top-oil temperature, loading and the 13:05 AST breaker trip at North Riyadh 247.', 'حرارة الزيت العلوي والتحميل وفصل القاطع الساعة 13:05 في شمال الرياض 247.'),
+    inSolution: L('Top-oil temperature, loading and the 13:05 AST breaker trip at Riyadh North 247.', 'حرارة الزيت العلوي والتحميل وفصل القاطع الساعة 13:05 في شمال الرياض 247.'),
     data: [L('Transformer telemetry, 1-minute', 'قياسات المحولات كل دقيقة'), L('Protection and alarm events', 'أحداث الحماية والإنذار')],
     powers: { route: '/outages', label: L('Substation investigation', 'التحقيق في المحطة') },
     status: 'target',

@@ -6,7 +6,7 @@ import { toMs } from './time'
 const CLOCK = toMs(SNAPSHOT.defaultClockUtc)
 
 describe('substation report', () => {
-  it('reports the North Riyadh 247 outage from the same figures as the incident', () => {
+  it('reports the Riyadh North 247 outage from the same figures as the incident', () => {
     const r = buildSubstationReport('SS-RYD-247', CLOCK)
     expect(r.condition.status).toBe('outage')
     expect(r.incidentActive).toBe(true)

@@ -6,7 +6,7 @@ import { evaluatePlan, type PlanEvaluation } from '../domain/planning'
 import { formatTime, type TimeWindow } from '../domain/time'
 import type { AgentRun, AgentStepId, Bilingual, KeyValue, Locale } from '../domain/types'
 import { toMs } from '../domain/time'
-import { parseSlots, splitParts, type Slots } from './nlu'
+import { REGION_ALIASES, SUBSTATION_ALIASES, parseSlots, splitParts, type Slots } from './nlu'
 import { answerHistory, type HistAsk } from './historyAnswers'
 import { SUBSTATION_INTENTS, answerAsset, answerAtTime, answerClarify, answerCompare, answerCount, answerLimit, answerRank, answerTrend, nearestQuestions } from './families'
 
@@ -254,13 +254,13 @@ export function resolveEntities(question: string, ctx: ExpertContext, previous?:
   let substationId: string | undefined
   for (const s of SNAPSHOT.substations) {
     const num = s.id.slice(-3)
-    if (q.includes(s.id.toLowerCase()) || q.includes(normalise(s.name.en)) || q.includes(normalise(s.name.ar)) || new RegExp(`\\b${num}\\b`).test(q)) {
+    if (q.includes(s.id.toLowerCase()) || q.includes(normalise(s.name.en)) || q.includes(normalise(s.name.ar)) || new RegExp(`\\b${num}\\b`).test(q) || (SUBSTATION_ALIASES[s.id] ?? []).some((a) => /\d/.test(a) && q.includes(a))) {
       substationId = s.id
       break
     }
   }
   let regionId: string | undefined
-  for (const r of SNAPSHOT.regions) if (q.includes(normalise(r.name.en)) || q.includes(normalise(r.name.ar))) regionId = r.id
+  for (const r of SNAPSHOT.regions) if (q.includes(normalise(r.name.en)) || q.includes(normalise(r.name.ar)) || (REGION_ALIASES[r.id] ?? []).some((a) => a.includes(' ') && q.includes(a))) regionId = r.id
   const deictic = has(q, ['this substation', 'this one', 'هذه المحطه', 'هذه', 'هنا'])
   substationId = substationId ?? (deictic ? ctx.substationId ?? previous?.substationId : undefined) ?? ctx.substationId ?? previous?.substationId
   let incidentId = ctx.incidentId

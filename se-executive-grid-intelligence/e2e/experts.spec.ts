@@ -132,7 +132,7 @@ test('each expert keeps its own conversation', async ({ page }) => {
   await expect(page.locator('[data-testid="expert-answer"][data-expert="customer"]')).toHaveCount(1, { timeout: 20_000 })
   await page.goto('/#/experts/grid/chat?pace=0.25&lang=en')
   await expect(page.getByTestId('expert-answer')).toHaveCount(1)
-  await expect(page.getByTestId('expert-answer')).toContainText('North Riyadh 247')
+  await expect(page.getByTestId('expert-answer')).toContainText('Riyadh North 247')
   await page.getByTestId('new-conversation').click()
   await expect(page.getByTestId('expert-answer')).toHaveCount(0)
   await page.goto('/#/experts/customer/chat?pace=0.25&lang=en')

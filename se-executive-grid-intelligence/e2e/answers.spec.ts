@@ -19,9 +19,9 @@ test('a ranking question lists the leaders and offers follow-ups built from the 
   await open(page)
   const a = await ask(page, 'Top 3 substations by loading in Riyadh')
   await expect(a).toHaveAttribute('data-intent', 'rank')
-  await expect(a).toContainText('North Riyadh 247')
+  await expect(a).toContainText('Riyadh North 247')
   await expect(a).toContainText('90.1%')
-  await expect(a.getByTestId('follow-up-chip').first()).toHaveText('Tell me about North Riyadh 247')
+  await expect(a.getByTestId('follow-up-chip').first()).toHaveText('Tell me about Riyadh North 247')
   await expect(a.getByTestId('team-strip')).toHaveAttribute('data-steps', /topology/)
 
   await a.getByTestId('how-i-know-toggle').click()
@@ -32,7 +32,7 @@ test('a ranking question lists the leaders and offers follow-ups built from the 
   await a.getByTestId('follow-up-chip').first().click()
   const next = page.getByTestId('expert-answer').last()
   await expect(page.getByTestId('expert-answer')).toHaveCount(2)
-  await expect(next).toContainText('North Riyadh 247')
+  await expect(next).toContainText('Riyadh North 247')
 })
 
 test('a past-time telemetry question gives the value then and now', async ({ page }) => {

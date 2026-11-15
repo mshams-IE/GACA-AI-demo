@@ -14,7 +14,7 @@ async function mockModel(page: Page, answer: string) {
 }
 
 test('model-backed expert answers with tool calls and a verified figure', async ({ page }) => {
-  await mockModel(page, 'North Riyadh 247 has 13,032 interrupted connections.')
+  await mockModel(page, 'Riyadh North 247 has 13,032 interrupted connections.')
   await page.goto('/#/overview?pace=0.25&lang=en')
   await expect(page.getByTestId('expert-model')).toContainText('test-model')
   await page.getByTestId('expert-input').fill('How many customers are affected?')

@@ -119,7 +119,7 @@ describe('routing to the expert who owns the topic', () => {
   })
 
   it('names Khalid for crew questions instead of handing off', async () => {
-    const a = await new LocalExpertProvider().answer({ question: 'Dispatch a crew to North Riyadh 247', locale: 'en', context: { clockMs: Date.parse(SNAPSHOT.defaultClockUtc), window: 'today', budgetSarM: 5, windowHours: 12, demandGrowthPct: 0 }, expertId: 'grid' })
+    const a = await new LocalExpertProvider().answer({ question: 'Dispatch a crew to Riyadh North 247', locale: 'en', context: { clockMs: Date.parse(SNAPSHOT.defaultClockUtc), window: 'today', budgetSarM: 5, windowHours: 12, demandGrowthPct: 0 }, expertId: 'grid' })
     expect(a.intent).toBe('limit')
     expect(a.conclusion.en).toContain('Khalid')
     expect(a.actions.some((x) => x.kind === 'handoff')).toBe(false)

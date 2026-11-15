@@ -47,7 +47,7 @@ export const STORY: StoryStep[] = [
   {
     title: { en: 'A transformer trips', ar: 'فصل محول' },
     narration: {
-      en: 'At 13:05 the overtemperature protection on North Riyadh 247 transformer A operates. Six feeders lose supply, including a hospital feeder.',
+      en: 'At 13:05 the overtemperature protection on Riyadh North 247 transformer A operates. Six feeders lose supply, including a hospital feeder.',
       ar: 'الساعة 13:05 تعمل حماية الحرارة على المحول A في شمال الرياض 247. تنقطع التغذية عن ستة مغذيات من بينها مغذي مستشفى.',
     },
     durationMs: 12000,
@@ -119,7 +119,7 @@ export const STORY: StoryStep[] = [
     enter: () => {
       const s = useApp.getState()
       s.setPlanning({ budgetSarM: 5, demandGrowthPct: 0, windowHours: 12 })
-      startInvestigation(lang() === 'ar' ? 'تحقيق في حادث شمال الرياض 247' : 'Investigate the North Riyadh 247 incident')
+      startInvestigation(lang() === 'ar' ? 'تحقيق في حادث شمال الرياض 247' : 'Investigate the Riyadh North 247 incident')
       useApp.getState().setAgentExpanded(true)
     },
   },

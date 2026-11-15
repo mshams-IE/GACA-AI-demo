@@ -6,7 +6,7 @@ import { secondTrip } from './whatif'
 const clockMs = toMs(SNAPSHOT.defaultClockUtc)
 
 describe('second-trip what-if', () => {
-  it('loses bus B at North Riyadh 247 and counts the added connections once', () => {
+  it('loses bus B at Riyadh North 247 and counts the added connections once', () => {
     const w = secondTrip({ incidentId: 'INC-RYD-0812-01', clockMs, demandGrowthPct: 0, ambientDeltaC: 0 })!
     expect(w.transformerId).toBe('TX-RYD-247-B')
     expect(w.addedConnections).toBe(9567)

@@ -9,7 +9,7 @@ import { calendarOf, dayStartMs } from '../domain/history'
 import { formatTime } from '../domain/time'
 import type { Bilingual, KeyValue } from '../domain/types'
 import { parseBudget, type AnswerChart, type ExpertAnswer, type ExpertRequest, type ExpertTurnMemory, type Intent } from './expert'
-import { fold } from './nlu'
+import { SUBSTATION_ALIASES, fold } from './nlu'
 import { findPlaces, refFromKey, refKey, refOf, resolve, type PlaceRef } from './officePlaces'
 import { AR_FEEDER, AR_OFFICE, AR_SUB, arN, listJoin, n0, outagesWord, within } from './reportAnswers'
 
@@ -38,7 +38,8 @@ export interface OfficeParse {
 
 /** Office and department names that are also reference regions; they stay with the reference engine unless the question says office. */
 const REFERENCE_NAMES = new Set(SNAPSHOT.regions.flatMap((r) => [fold(r.name.en), fold(r.name.ar)]).concat(['riyadh', 'riyadh city', 'الرياض', 'makkah', 'مكه', 'madinah', 'almadinah', 'qassim', 'hail', 'tabuk', 'jazan', 'najran', 'asir', 'albaha', 'aljouf']))
-const REFERENCE_TEXT = SNAPSHOT.substations.flatMap((s) => [fold(s.name.en), fold(s.name.ar)]).concat(SNAPSHOT.regions.flatMap((r) => [fold(r.name.en), fold(r.name.ar)])).join(' | ')
+/** Substations named after their office's city match on their former spelling here, so a bare office name such as "Al Khobar" stays with the office layer. */
+const REFERENCE_TEXT = SNAPSHOT.substations.flatMap((s) => [SUBSTATION_ALIASES[s.id]?.[0] ?? fold(s.name.en), fold(s.name.ar)]).concat(SNAPSHOT.regions.flatMap((r) => [fold(r.name.en), fold(r.name.ar)])).join(' | ')
 const referenceLike = (key?: string) => !!key && (REFERENCE_NAMES.has(fold(key)) || REFERENCE_TEXT.includes(fold(key)))
 const REFERENCE_ASSETS = SNAPSHOT.substations.flatMap((s) => [fold(s.name.en), fold(s.name.ar), fold(s.id)]).concat(SNAPSHOT.incidents.map((i) => fold(i.id)))
 /** Questions the reference engine refuses or hands on; they keep its wording whichever place they name. */

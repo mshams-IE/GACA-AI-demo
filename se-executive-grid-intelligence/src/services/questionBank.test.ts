@@ -38,7 +38,7 @@ export const BANK: Case[] = [
   { q: 'Give me the top three substations by customers out', intent: 'rank', figure: '13,032' },
   // comparison
   { q: 'Compare Riyadh and Makkah', intent: 'compare', figure: '13,032' },
-  { q: 'Compare North Riyadh 247 with Jeddah North 133', intent: 'compare', entity: 'SS-JED-133', figure: '1,461' },
+  { q: 'Compare Riyadh North 247 with Jeddah North 133', intent: 'compare', entity: 'SS-JED-133', figure: '1,461' },
   { q: 'Compare TX-RYD-247-B and TX-JUB-019-A', intent: 'compare', figure: '90.1%' },
   { q: 'Riyadh vs Asir, which is worse?', intent: 'compare', figure: '3,554' },
   // value at a past time
@@ -48,7 +48,7 @@ export const BANK: Case[] = [
   { q: 'TX-RYD-247-B temperature 2 hours ago', intent: 'metric_at_time', entity: 'TX-RYD-247-B' },
   // trend
   { q: 'Is TX-RYD-247-B loading rising?', intent: 'trend', figure: '1.8 %/h' },
-  { q: 'How has top-oil changed over the last 3 hours at North Riyadh 247?', intent: 'trend', entity: 'TX-RYD-247-B' },
+  { q: 'How has top-oil changed over the last 3 hours at Riyadh North 247?', intent: 'trend', entity: 'TX-RYD-247-B' },
   { q: 'Is the temperature still going up on transformer B?', intent: 'trend', entity: 'TX-RYD-247-B' },
   // asset detail
   { q: 'Tell me about TX-RYD-247-A', intent: 'asset_detail', figure: '13:05' },
@@ -61,13 +61,13 @@ export const BANK: Case[] = [
   { q: 'How many feeders are interrupted?', intent: 'count', figure: '9 of 182' },
   { q: 'How many active incidents are there?', intent: 'count', figure: '3' },
   { q: 'How many substations are in outage?', intent: 'count' },
-  { q: 'How many transformers are in service at North Riyadh 247?', intent: 'count', entity: 'TX-RYD-247-B' },
+  { q: 'How many transformers are in service at Riyadh North 247?', intent: 'count', entity: 'TX-RYD-247-B' },
   { q: 'how many hospitls on backup', intent: 'count', figure: '2 of 2' },
   // situation, cause, customers, planning
   { q: 'What should I be concerned about right now?', intent: 'concern_now', figure: '18,047' },
   { q: "What's the situation now?", intent: 'concern_now', figure: '18,047' },
-  { q: 'Which substations need attention?', intent: 'attention', entity: 'North Riyadh 247' },
-  { q: 'What happened at this substation?', intent: 'substation_status', entity: 'North Riyadh 247', scope: RYD },
+  { q: 'Which substations need attention?', intent: 'attention', entity: 'Riyadh North 247' },
+  { q: 'What happened at this substation?', intent: 'substation_status', entity: 'Riyadh North 247', scope: RYD },
   { q: 'Why did the transformer trip?', intent: 'cause', entity: 'TX-RYD-247-A', scope: RYD },
   { q: 'What is the risk of a second trip?', intent: 'second_trip', entity: 'TX-RYD-247-B', scope: RYD },
   { q: 'Which customers are affected?', intent: 'customers', figure: '13,032', scope: RYD },

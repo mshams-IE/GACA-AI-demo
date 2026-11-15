@@ -6,7 +6,7 @@ test('command wall shows national KPIs, ticker and exits back to the overview', 
   await expect(page.getByTestId('command-wall')).toBeVisible()
   await expect(page.getByTestId('wall-kpi')).toHaveCount(4)
   await expect(page.getByTestId('wall-kpi').nth(1)).toContainText('18,047')
-  await expect(page.getByTestId('wall-ticker')).toContainText('North Riyadh 247')
+  await expect(page.getByTestId('wall-ticker')).toContainText('Riyadh North 247')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('page-overview')).toBeVisible()
 })

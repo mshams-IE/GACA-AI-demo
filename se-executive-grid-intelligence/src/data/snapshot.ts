@@ -27,16 +27,16 @@ const t = (hhmm: string, day = DAY) => `${day}T${hhmm}:00Z`
 const regions: Region[] = [
   { id: 'riyadh', iso: 'SA-01', name: { en: 'Riyadh', ar: 'الرياض' }, peakDemandMw: 21180, availableCapacityMw: 22400 },
   { id: 'makkah', iso: 'SA-02', name: { en: 'Makkah', ar: 'مكة المكرمة' }, peakDemandMw: 13900, availableCapacityMw: 15100 },
-  { id: 'madinah', iso: 'SA-03', name: { en: 'Madinah', ar: 'المدينة المنورة' }, peakDemandMw: 4700, availableCapacityMw: 5400 },
+  { id: 'madinah', iso: 'SA-03', name: { en: 'Almadinah', ar: 'المدينة المنورة' }, peakDemandMw: 4700, availableCapacityMw: 5400 },
   { id: 'eastern', iso: 'SA-04', name: { en: 'Eastern Province', ar: 'المنطقة الشرقية' }, peakDemandMw: 17800, availableCapacityMw: 19900 },
-  { id: 'qassim', iso: 'SA-05', name: { en: 'Al-Qassim', ar: 'القصيم' }, peakDemandMw: 3100, availableCapacityMw: 3600 },
+  { id: 'qassim', iso: 'SA-05', name: { en: 'Qassim', ar: 'القصيم' }, peakDemandMw: 3100, availableCapacityMw: 3600 },
   { id: 'hail', iso: 'SA-06', name: { en: 'Hail', ar: 'حائل' }, peakDemandMw: 1200, availableCapacityMw: 1450 },
   { id: 'tabuk', iso: 'SA-07', name: { en: 'Tabuk', ar: 'تبوك' }, peakDemandMw: 1300, availableCapacityMw: 1600 },
-  { id: 'northern', iso: 'SA-08', name: { en: 'Northern Borders', ar: 'الحدود الشمالية' }, peakDemandMw: 600, availableCapacityMw: 760 },
+  { id: 'northern', iso: 'SA-08', name: { en: 'Northern Frontier', ar: 'الحدود الشمالية' }, peakDemandMw: 600, availableCapacityMw: 760 },
   { id: 'jazan', iso: 'SA-09', name: { en: 'Jazan', ar: 'جازان' }, peakDemandMw: 1700, availableCapacityMw: 1950 },
   { id: 'najran', iso: 'SA-10', name: { en: 'Najran', ar: 'نجران' }, peakDemandMw: 900, availableCapacityMw: 1080 },
-  { id: 'bahah', iso: 'SA-11', name: { en: 'Al-Bahah', ar: 'الباحة' }, peakDemandMw: 520, availableCapacityMw: 640 },
-  { id: 'jawf', iso: 'SA-12', name: { en: 'Al-Jawf', ar: 'الجوف' }, peakDemandMw: 750, availableCapacityMw: 900 },
+  { id: 'bahah', iso: 'SA-11', name: { en: 'Albaha', ar: 'الباحة' }, peakDemandMw: 520, availableCapacityMw: 640 },
+  { id: 'jawf', iso: 'SA-12', name: { en: 'Aljouf', ar: 'الجوف' }, peakDemandMw: 750, availableCapacityMw: 900 },
   { id: 'asir', iso: 'SA-14', name: { en: 'Asir', ar: 'عسير' }, peakDemandMw: 2600, availableCapacityMw: 3000 },
 ]
 
@@ -58,29 +58,29 @@ interface SubstationSpec {
 
 const generated: SubstationSpec[] = [
   { id: 'SS-RYD-118', en: 'Olaya 118', ar: 'العليا 118', region: 'riyadh', at: [46.676, 24.7], ratingMva: 50, busPct: [0.64, 0.699], feedersPerBus: 4, connectionsPerFeeder: 2050, category: 'commercial', age: 14 },
-  { id: 'SS-RYD-305', en: 'East Riyadh 305', ar: 'شرق الرياض 305', region: 'riyadh', at: [46.778, 24.734], ratingMva: 50, busPct: [0.72, 0.66], feedersPerBus: 4, connectionsPerFeeder: 2180, age: 11 },
-  { id: 'SS-RYD-412', en: 'South Riyadh 412', ar: 'جنوب الرياض 412', region: 'riyadh', at: [46.734, 24.586], ratingMva: 50, busPct: [0.62, 0.6], feedersPerBus: 4, connectionsPerFeeder: 1960, age: 18 },
-  { id: 'SS-KHJ-021', en: 'Al-Kharj 021', ar: 'الخرج 021', region: 'riyadh', at: [47.305, 24.152], ratingMva: 40, busPct: [0.58, 0.55], feedersPerBus: 3, connectionsPerFeeder: 1720, age: 21 },
+  { id: 'SS-RYD-305', en: 'Riyadh East 305', ar: 'شرق الرياض 305', region: 'riyadh', at: [46.778, 24.734], ratingMva: 50, busPct: [0.72, 0.66], feedersPerBus: 4, connectionsPerFeeder: 2180, age: 11 },
+  { id: 'SS-RYD-412', en: 'Riyadh South 412', ar: 'جنوب الرياض 412', region: 'riyadh', at: [46.734, 24.586], ratingMva: 50, busPct: [0.62, 0.6], feedersPerBus: 4, connectionsPerFeeder: 1960, age: 18 },
+  { id: 'SS-KHJ-021', en: 'Alkharj 021', ar: 'الخرج 021', region: 'riyadh', at: [47.305, 24.152], ratingMva: 40, busPct: [0.58, 0.55], feedersPerBus: 3, connectionsPerFeeder: 1720, age: 21 },
   { id: 'SS-JED-133', en: 'Jeddah North 133', ar: 'شمال جدة 133', region: 'makkah', at: [39.152, 21.628], ratingMva: 50, busPct: [0.71, 0.68], feedersPerBus: 4, connectionsPerFeeder: 2010, age: 16 },
   { id: 'SS-JED-219', en: 'Jeddah Al-Safa 219', ar: 'جدة الصفا 219', region: 'makkah', at: [39.207, 21.585], ratingMva: 50, busPct: [0.6, 0.63], feedersPerBus: 4, connectionsPerFeeder: 1940, age: 9 },
   { id: 'SS-MKK-064', en: 'Makkah Al-Aziziyah 064', ar: 'مكة العزيزية 064', region: 'makkah', at: [39.862, 21.404], ratingMva: 50, busPct: [0.84, 0.82], feedersPerBus: 4, connectionsPerFeeder: 2230, age: 13 },
   { id: 'SS-TIF-038', en: 'Taif 038', ar: 'الطائف 038', region: 'makkah', at: [40.415, 21.27], ratingMva: 40, busPct: [0.57, 0.54], feedersPerBus: 3, connectionsPerFeeder: 1810, age: 19 },
-  { id: 'SS-DMM-077', en: 'Dammam 077', ar: 'الدمام 077', region: 'eastern', at: [50.103, 26.42], ratingMva: 50, busPct: [0.69, 0.66], feedersPerBus: 4, connectionsPerFeeder: 2240, age: 12 },
-  { id: 'SS-KHB-052', en: 'Al-Khobar 052', ar: 'الخبر 052', region: 'eastern', at: [50.205, 26.281], ratingMva: 50, busPct: [0.65, 0.62], feedersPerBus: 4, connectionsPerFeeder: 2080, age: 10 },
+  { id: 'SS-DMM-077', en: 'Ad Dammam 077', ar: 'الدمام 077', region: 'eastern', at: [50.103, 26.42], ratingMva: 50, busPct: [0.69, 0.66], feedersPerBus: 4, connectionsPerFeeder: 2240, age: 12 },
+  { id: 'SS-KHB-052', en: 'Al Khobar 052', ar: 'الخبر 052', region: 'eastern', at: [50.205, 26.281], ratingMva: 50, busPct: [0.65, 0.62], feedersPerBus: 4, connectionsPerFeeder: 2080, age: 10 },
   { id: 'SS-JUB-019', en: 'Jubail Industrial 019', ar: 'الجبيل الصناعية 019', region: 'eastern', at: [49.63, 27.005], ratingMva: 67, busPct: [0.86, 0.83], feedersPerBus: 4, connectionsPerFeeder: 240, category: 'industrial', age: 15 },
-  { id: 'SS-HOF-045', en: 'Al-Ahsa 045', ar: 'الأحساء 045', region: 'eastern', at: [49.59, 25.382], ratingMva: 40, busPct: [0.68, 0.64], feedersPerBus: 3, connectionsPerFeeder: 1890, age: 27, dga: 'caution' },
-  { id: 'SS-MED-091', en: 'Madinah Central 091', ar: 'وسط المدينة 091', region: 'madinah', at: [39.611, 24.468], ratingMva: 50, busPct: [0.66, 0.63], feedersPerBus: 4, connectionsPerFeeder: 1870, age: 14 },
+  { id: 'SS-HOF-045', en: 'Alhufuf 045', ar: 'الأحساء 045', region: 'eastern', at: [49.59, 25.382], ratingMva: 40, busPct: [0.68, 0.64], feedersPerBus: 3, connectionsPerFeeder: 1890, age: 27, dga: 'caution' },
+  { id: 'SS-MED-091', en: 'Almadinah Central 091', ar: 'وسط المدينة 091', region: 'madinah', at: [39.611, 24.468], ratingMva: 50, busPct: [0.66, 0.63], feedersPerBus: 4, connectionsPerFeeder: 1870, age: 14 },
   { id: 'SS-YNB-012', en: 'Yanbu 012', ar: 'ينبع 012', region: 'madinah', at: [38.063, 24.089], ratingMva: 40, busPct: [0.55, 0.52], feedersPerBus: 3, connectionsPerFeeder: 1500, age: 17 },
-  { id: 'SS-BRD-033', en: 'Buraidah 033', ar: 'بريدة 033', region: 'qassim', at: [43.975, 26.327], ratingMva: 40, busPct: [0.61, 0.58], feedersPerBus: 3, connectionsPerFeeder: 1760, age: 15 },
-  { id: 'SS-UNZ-008', en: 'Unaizah 008', ar: 'عنيزة 008', region: 'qassim', at: [43.993, 26.087], ratingMva: 40, busPct: [0.52, 0.5], feedersPerBus: 3, connectionsPerFeeder: 1430, age: 20 },
+  { id: 'SS-BRD-033', en: 'Buraydah 033', ar: 'بريدة 033', region: 'qassim', at: [43.975, 26.327], ratingMva: 40, busPct: [0.61, 0.58], feedersPerBus: 3, connectionsPerFeeder: 1760, age: 15 },
+  { id: 'SS-UNZ-008', en: 'Unayzah 008', ar: 'عنيزة 008', region: 'qassim', at: [43.993, 26.087], ratingMva: 40, busPct: [0.52, 0.5], feedersPerBus: 3, connectionsPerFeeder: 1430, age: 20 },
   { id: 'SS-ABH-027', en: 'Abha 027', ar: 'أبها 027', region: 'asir', at: [42.505, 18.217], ratingMva: 40, busPct: [0.6, 0.57], feedersPerBus: 3, connectionsPerFeeder: 1700, age: 22 },
-  { id: 'SS-KMS-015', en: 'Khamis Mushait 015', ar: 'خميس مشيط 015', region: 'asir', at: [42.729, 18.3], ratingMva: 40, busPct: [0.58, 0.55], feedersPerBus: 3, connectionsPerFeeder: 1650, age: 16 },
+  { id: 'SS-KMS-015', en: 'Khamis Mushayt 015', ar: 'خميس مشيط 015', region: 'asir', at: [42.729, 18.3], ratingMva: 40, busPct: [0.58, 0.55], feedersPerBus: 3, connectionsPerFeeder: 1650, age: 16 },
   { id: 'SS-TBK-024', en: 'Tabuk 024', ar: 'تبوك 024', region: 'tabuk', at: [36.566, 28.383], ratingMva: 40, busPct: [0.56, 0.53], feedersPerBus: 3, connectionsPerFeeder: 1620, age: 18 },
   { id: 'SS-HAL-017', en: 'Hail 017', ar: 'حائل 017', region: 'hail', at: [41.69, 27.521], ratingMva: 40, busPct: [0.54, 0.51], feedersPerBus: 3, connectionsPerFeeder: 1580, age: 19 },
   { id: 'SS-ARR-006', en: 'Arar 006', ar: 'عرعر 006', region: 'northern', at: [41.038, 30.975], ratingMva: 25, busPct: [0.5, 0.48], feedersPerBus: 3, connectionsPerFeeder: 1210, age: 23 },
   { id: 'SS-JZN-029', en: 'Jazan 029', ar: 'جازان 029', region: 'jazan', at: [42.551, 16.889], ratingMva: 40, busPct: [0.63, 0.6], feedersPerBus: 3, connectionsPerFeeder: 1690, age: 12 },
   { id: 'SS-NJR-011', en: 'Najran 011', ar: 'نجران 011', region: 'najran', at: [44.127, 17.493], ratingMva: 25, busPct: [0.55, 0.52], feedersPerBus: 3, connectionsPerFeeder: 1340, age: 20 },
-  { id: 'SS-BAH-005', en: 'Al-Bahah 005', ar: 'الباحة 005', region: 'bahah', at: [41.468, 20.012], ratingMva: 25, busPct: [0.49, 0.47], feedersPerBus: 3, connectionsPerFeeder: 1100, age: 24 },
+  { id: 'SS-BAH-005', en: 'Albaha 005', ar: 'الباحة 005', region: 'bahah', at: [41.468, 20.012], ratingMva: 25, busPct: [0.49, 0.47], feedersPerBus: 3, connectionsPerFeeder: 1100, age: 24 },
   { id: 'SS-SKK-009', en: 'Sakaka 009', ar: 'سكاكا 009', region: 'jawf', at: [40.206, 29.97], ratingMva: 25, busPct: [0.52, 0.5], feedersPerBus: 3, connectionsPerFeeder: 1180, age: 21 },
 ]
 
@@ -156,11 +156,11 @@ for (const spec of generated) {
   })
 }
 
-/* ---------- North Riyadh 247: the presentation incident substation ---------- */
+/* ---------- Riyadh North 247: the presentation incident substation ---------- */
 
 const ss247: Substation = {
   id: 'SS-RYD-247',
-  name: { en: 'North Riyadh 247', ar: 'شمال الرياض 247' },
+  name: { en: 'Riyadh North 247', ar: 'شمال الرياض 247' },
   regionId: 'riyadh',
   coordinates: [46.627, 24.808],
   voltageLevelsKv: [132, 13.8],
@@ -333,7 +333,7 @@ addGroupToFeeder('FD-027-02', { id: 'CG-027-H2', connections: 1, category: 'crit
 const incidents: Incident[] = [
   {
     id: 'INC-RYD-0812-01',
-    title: { en: 'Transformer overtemperature trip — North Riyadh 247', ar: 'فصل المحول بسبب ارتفاع الحرارة — شمال الرياض 247' },
+    title: { en: 'Transformer overtemperature trip — Riyadh North 247', ar: 'فصل المحول بسبب ارتفاع الحرارة — شمال الرياض 247' },
     substationId: 'SS-RYD-247',
     assetIds: ['TX-RYD-247-A'],
     feederIds: ['FD-247-01', 'FD-247-02', 'FD-247-03', 'FD-247-04', 'FD-247-05', 'FD-247-06'],
@@ -418,7 +418,7 @@ const incidents: Incident[] = [
   },
   {
     id: 'INC-DMM-0812-04',
-    title: { en: 'Feeder protection operation — Dammam 077', ar: 'عمل حماية مغذٍ — الدمام 077' },
+    title: { en: 'Feeder protection operation — Ad Dammam 077', ar: 'عمل حماية مغذٍ — الدمام 077' },
     substationId: 'SS-DMM-077',
     assetIds: ['FD-077-05'],
     feederIds: ['FD-077-05'],
@@ -437,7 +437,7 @@ const incidents: Incident[] = [
   },
   {
     id: 'INC-MED-0811-05',
-    title: { en: 'Breaker failure — Madinah Central 091', ar: 'عطل قاطع — وسط المدينة 091' },
+    title: { en: 'Breaker failure — Almadinah Central 091', ar: 'عطل قاطع — وسط المدينة 091' },
     substationId: 'SS-MED-091',
     assetIds: ['FD-091-03'],
     feederIds: ['FD-091-03'],
@@ -520,9 +520,9 @@ const options: RestorationOption[] = [
     id: 'OPT-RYD-MSS',
     incidentId: 'INC-RYD-0812-01',
     kind: 'mobile',
-    title: { en: 'Deploy mobile substation MSS-02 to North Riyadh 247', ar: 'نشر المحطة المتنقلة MSS-02 إلى شمال الرياض 247' },
+    title: { en: 'Deploy mobile substation MSS-02 to Riyadh North 247', ar: 'نشر المحطة المتنقلة MSS-02 إلى شمال الرياض 247' },
     measures: [
-      { en: 'Transport MSS-02 (40 MVA) from Al-Kharj depot to declared laydown area', ar: 'نقل MSS-02 (40 م.ف.أ) من مستودع الخرج إلى منطقة التركيب المعلنة' },
+      { en: 'Transport MSS-02 (40 MVA) from Alkharj depot to declared laydown area', ar: 'نقل MSS-02 (40 م.ف.أ) من مستودع الخرج إلى منطقة التركيب المعلنة' },
       { en: 'Connect to bus A and re-energise prioritised feeders', ar: 'التوصيل بالقضيب A وإعادة تغذية المغذيات ذات الأولوية' },
     ],
     prerequisites: [
@@ -645,7 +645,7 @@ const options: RestorationOption[] = [
     id: 'OPT-ABH-T015',
     incidentId: 'INC-ABH-0812-03',
     kind: 'transfer',
-    title: { en: 'Prepare load transfer FD-027-03 → Khamis Mushait 015', ar: 'تحضير نقل حمل FD-027-03 إلى خميس مشيط 015' },
+    title: { en: 'Prepare load transfer FD-027-03 → Khamis Mushayt 015', ar: 'تحضير نقل حمل FD-027-03 إلى خميس مشيط 015' },
     measures: [{ en: 'Verify tie TIE-027-015 after fault isolation', ar: 'التحقق من الربط TIE-027-015 بعد عزل العطل' }],
     prerequisites: [
       { id: 'tie', text: { en: 'Declared tie TIE-027-015 (9.5 MVA)', ar: 'ربط معلن TIE-027-015 (9.5 م.ف.أ)' } },
@@ -706,7 +706,7 @@ export const SNAPSHOT: OperationalSnapshot = {
   interruptions,
   options,
   mobileResources: [
-    { id: 'MSS-02', name: { en: 'Mobile substation MSS-02', ar: 'المحطة المتنقلة MSS-02' }, ratingMva: 40, depot: { en: 'Al-Kharj depot', ar: 'مستودع الخرج' }, available: true, travelHours: 3 },
+    { id: 'MSS-02', name: { en: 'Mobile substation MSS-02', ar: 'المحطة المتنقلة MSS-02' }, ratingMva: 40, depot: { en: 'Alkharj depot', ar: 'مستودع الخرج' }, available: true, travelHours: 3 },
   ],
   maintenance,
   alarms,
@@ -714,13 +714,13 @@ export const SNAPSHOT: OperationalSnapshot = {
     { name: { en: 'Riyadh', ar: 'الرياض' }, coordinates: [46.716, 24.688], rank: 1 },
     { name: { en: 'Jeddah', ar: 'جدة' }, coordinates: [39.173, 21.543], rank: 1 },
     { name: { en: 'Makkah', ar: 'مكة' }, coordinates: [39.826, 21.389], rank: 1 },
-    { name: { en: 'Madinah', ar: 'المدينة' }, coordinates: [39.61, 24.524], rank: 1 },
+    { name: { en: 'Almadinah', ar: 'المدينة' }, coordinates: [39.61, 24.524], rank: 1 },
     { name: { en: 'Dammam', ar: 'الدمام' }, coordinates: [50.103, 26.392], rank: 1 },
-    { name: { en: 'Al-Khobar', ar: 'الخبر' }, coordinates: [50.208, 26.217], rank: 2 },
+    { name: { en: 'Al Khobar', ar: 'الخبر' }, coordinates: [50.208, 26.217], rank: 2 },
     { name: { en: 'Jubail', ar: 'الجبيل' }, coordinates: [49.661, 27.004], rank: 2 },
-    { name: { en: 'Al-Hofuf', ar: 'الهفوف' }, coordinates: [49.586, 25.364], rank: 2 },
+    { name: { en: 'Alhufuf', ar: 'الهفوف' }, coordinates: [49.586, 25.364], rank: 2 },
     { name: { en: 'Taif', ar: 'الطائف' }, coordinates: [40.416, 21.27], rank: 2 },
-    { name: { en: 'Buraidah', ar: 'بريدة' }, coordinates: [43.975, 26.359], rank: 2 },
+    { name: { en: 'Buraydah', ar: 'بريدة' }, coordinates: [43.975, 26.359], rank: 2 },
     { name: { en: 'Abha', ar: 'أبها' }, coordinates: [42.505, 18.216], rank: 2 },
     { name: { en: 'Tabuk', ar: 'تبوك' }, coordinates: [36.566, 28.383], rank: 2 },
     { name: { en: 'Hail', ar: 'حائل' }, coordinates: [41.69, 27.521], rank: 2 },
