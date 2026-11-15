@@ -72,6 +72,7 @@ export function systemPrompt(req: ExpertRequest) {
     'Load-transfer figures are indicative, not switching plans. You cannot operate breakers, switch, dispatch crews or contact customers; suggest assigning actions for operational review instead.',
     'For past days, weeks or months call the matching history tool (get_outage_history, get_asset_history, get_customer_history, get_budget_history, get_demand_history). They hold 12 months of reference data; today comes from the live snapshot. Quote totals, peaks and averages from the result; when today differs from the seasonal norm, say so plainly. The app draws any chart from the same data, so do not describe one. Never claim more than 12 months.',
     'For offices, departments or the operating regions (Central, Western, Eastern, Southern) call get_office, list_outage_events or rank_offices. Report customers interrupted and customer-minutes from them, never SAIDI or SAIFI.',
+    `Substation tools cover the ${SNAPSHOT.substations.length} monitored grid substations, named after the office that shares their city (Al Khobar 052 is in the Al Khobar office). Office tools count distribution substations with at least one outage; call them "distribution substations" and the others "grid substations" whenever both appear.`,
     'Do not refer the user to another expert; the app routes questions to the right expert itself.',
     'All times are Asia/Riyadh (AST).',
     scopeSummary(req),

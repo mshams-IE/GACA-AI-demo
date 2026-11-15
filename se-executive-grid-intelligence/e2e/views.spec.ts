@@ -25,6 +25,8 @@ test("Today's report shows counts only, and its expert holds the limit", async (
   await expect(table).toBeVisible()
   await expect(table).toContainText('Al Khobar')
   await expect(table).not.toContainText(/customer|cause|minutes/i)
+  await expect(page.getByTestId('report-kpi-substations')).toContainText('Distribution substations')
+  await expect(page.getByTestId('report-map-legend')).toContainText('Bubble and shade: outages')
   const today = await page.getByTestId('report-kpi-today').locator('.num').innerText()
   await expect(page.getByTestId('report-total').locator('td').nth(4)).toHaveText(today)
   await expect(page.getByRole('link', { name: /Outages/ })).toHaveCount(0)
@@ -84,6 +86,24 @@ test('With Digital Experts answers the same question in full on the same data', 
   expect(Number(today.replace(/,/g, ''))).toBeGreaterThan(20)
   await ask(page, 'Compare Al Khobar and Riyadh North')
   await expect(lastConclusion(page)).toContainText('but Riyadh North cost customers more')
+})
+
+test('Al Khobar is the same story on the experts map: Al Khobar 052 is flagged for the repeat trips', async ({ page }) => {
+  await open(page, '/overview?view=experts')
+  await expect(page.getByTestId('kpi-kpiAttention').getByTestId('kpi-value')).toHaveText('7')
+  await expect(page.getByTestId('kpi-kpiAttention')).toContainText('Grid substations requiring attention')
+  await expect(page.getByTestId('region-bubble-eastern')).toHaveText('3')
+  await page.getByTestId('region-bubble-eastern').click()
+  await page.getByTestId('ss-marker-SS-KHB-052').click()
+  await page.getByTestId('report-close').click()
+  const pop = page.getByTestId('substation-popover')
+  await expect(pop).toContainText('Al Khobar 052')
+  await expect(pop).toContainText('17 feeder trips today from insulator salt, all restored')
+  await pop.getByTestId('repeat-trips-link').click()
+  await expect(lastConclusion(page)).toContainText('salt-contaminated insulators')
+
+  await open(page, '/outages?ss=SS-KHB-052&view=experts')
+  await expect(page.getByTestId('repeat-trips')).toContainText('17 feeder trips today')
 })
 
 test('Sarah prices the Al Khobar options and Noura reads the cause', async ({ page }) => {

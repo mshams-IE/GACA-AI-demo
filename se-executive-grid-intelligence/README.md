@@ -40,6 +40,12 @@ The top bar switches between two views of the same outage records. Both share th
 
 Today's story: by count, Al Khobar leads with an early-morning cluster of salt flashovers on coastal feeders, all restored within the hour. Riyadh North has fewer outages, but its six feeders from the Riyadh North 247 trip are still off, with a hospital on backup, and it leads on customer-minutes. The report alone points at Al Khobar. The experts show that Riyadh North is today's emergency and Al Khobar is a recurring problem that needs a programme.
 
+### Names and figures across the two views
+
+- **One spelling.** Grid substations and provinces use the office register's spelling: Riyadh North 247, Riyadh East 305, Riyadh South 412, Alkharj 021, Ad Dammam 077, Al Khobar 052, Alhufuf 045, Almadinah Central 091, Buraydah 033, Unayzah 008, Khamis Mushayt 015 and Albaha 005, and the provinces Qassim, Almadinah, Northern Frontier, Albaha and Aljouf. A unit test (`src/data/names.test.ts`) fails if a reference name stops matching an office, department or region. The earlier spellings (North Riyadh 247, Al-Khobar, Al-Ahsa, Northern Borders and so on) are still understood in questions.
+- **Al Khobar on both views.** After the morning cluster, Al Khobar 052 turns elevated (amber) with the reason "17 feeder trips today from insulator salt, all restored", read from the Al Khobar office records at the clock. Before the cluster it is normal. Grid substations needing attention therefore read 7 of 26 at the default clock. The national concern answer's cluster point names the substation, and its popover and investigation page link to *Why does Al Khobar keep tripping?*. Connections off (18,047 nationally, 13,032 at Riyadh North 247) do not change.
+- **Two kinds of substation.** With Digital Experts counts the 26 monitored **grid substations**; its region bubbles show how many need attention. Today's report counts **distribution substations** with at least one outage; its bubbles and shading show outages. The tiles, legends and answers say which is which.
+
 ### Outage records (`src/data/synthetic/`)
 
 The organisation and the outage history are generated, deterministically, and are not records of any utility.
@@ -144,7 +150,7 @@ Open the presenter bar with the clapperboard button in the top bar and pick a st
    - the hospital on dual feeders.
 
    The cause is presented as a *suspected driver* until inspection confirms it.
-5. **Ask the expert.** "What should I be concerned about right now?" Then try follow-ups such as "why?", "what about the other option?" or "this substation". Every answer shows the scope it used.
+5. **Ask the expert.** "What should I be concerned about right now?" The answer leads with Riyadh North 247 and closes on the Al Khobar cluster, naming Al Khobar 052 as the grid substation flagged for it. Then try follow-ups such as "why?", "what about the other option?" or "this substation". Every answer shows the scope it used.
 6. **The operations team investigates.** The run takes about 19 seconds. The expanded graph shows the orchestrator, then topology, diagnostics and customer impact in parallel, then planning, validation and briefing. Click any node to see its tool inputs, findings and evidence.
 7. **Compare options.**
    - At SAR 5M, two load transfers plus the mobile substation restore all 13,032 connections within 12 h. 9,567 connections stay exposed to a second trip.

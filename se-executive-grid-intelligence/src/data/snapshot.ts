@@ -503,7 +503,7 @@ const options: RestorationOption[] = [
     id: 'OPT-RYD-T305',
     incidentId: 'INC-RYD-0812-01',
     kind: 'transfer',
-    title: { en: 'Prepare load transfer FD-247-05 → East Riyadh 305', ar: 'تحضير نقل حمل FD-247-05 إلى شرق الرياض 305' },
+    title: { en: 'Prepare load transfer FD-247-05 → Riyadh East 305', ar: 'تحضير نقل حمل FD-247-05 إلى شرق الرياض 305' },
     measures: [{ en: 'Field verification of TIE-247-305 and protection settings', ar: 'التحقق الميداني من TIE-247-305 وإعدادات الحماية' }],
     prerequisites: [
       { id: 'tie', text: { en: 'Declared tie TIE-247-305 (9.5 MVA)', ar: 'ربط معلن TIE-247-305 (9.5 م.ف.أ)' } },

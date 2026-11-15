@@ -19,7 +19,7 @@ test('overview opens in Arabic, right-to-left, with consistent national KPIs', a
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await expect(page.getByTestId('kpi-kpiIncidents').getByTestId('kpi-value')).toHaveText('3')
   await expect(page.getByTestId('kpi-kpiCustomers').getByTestId('kpi-value')).toHaveText('18,047')
-  await expect(page.getByTestId('kpi-kpiAttention').getByTestId('kpi-value')).toHaveText('6')
+  await expect(page.getByTestId('kpi-kpiAttention').getByTestId('kpi-value')).toHaveText('7')
   await expect(page.getByTestId('incident-INC-RYD-0812-01')).toBeVisible()
   await expect(page.getByText('Powered by')).toBeVisible()
   const body = (await page.locator('body').innerText()).toLowerCase()
