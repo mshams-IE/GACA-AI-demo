@@ -7,6 +7,7 @@ import { OP_CAUSE_LABEL, minutesOff } from '../data/synthetic/events'
 import { OFFICE_BY_ID, officeByName, placeName } from '../data/synthetic/org'
 import { calendarOf, dayStartMs } from '../domain/history'
 import { formatTime } from '../domain/time'
+import { IDX, OFFICE_SIGNAL, substationCondition } from '../domain/network'
 import type { Bilingual, KeyValue } from '../domain/types'
 import { parseBudget, type AnswerChart, type ExpertAnswer, type ExpertRequest, type ExpertTurnMemory, type Intent } from './expert'
 import { SUBSTATION_ALIASES, fold } from './nlu'
@@ -504,9 +505,11 @@ export function clusterPoint(clockMs: number): Bilingual | undefined {
   if (!top) return undefined
   const salt = top.events.filter((e) => e.cause === 'salt')
   if (salt.length < 5) return undefined
+  const grid = Object.keys(OFFICE_SIGNAL).find((id) => OFFICE_SIGNAL[id] === top.key && substationCondition(id, clockMs).repeatTrips)
+  const gridName = grid ? IDX.substation.get(grid)!.name : undefined
   return L(
-    `Separately, ${top.name.en} had ${top.tally.outages} outages today, the most of any office: ${new Set(salt.map((e) => e.feederId)).size} feeders tripped ${salt.length} times on salt-contaminated insulators earlier today, all restored. It is a recurring problem worth a programme, not today's emergency.`,
-    `وبشكل منفصل، سجل ${top.name.ar} ${outagesWord(top.tally.outages).ar} اليوم، وهو الأعلى بين المكاتب: فُصل ${arN(new Set(salt.map((e) => e.feederId)).size, AR_FEEDER)} ${salt.length} مرة بسبب تلوث العوازل بالأملاح في وقت سابق اليوم وأعيدت جميعها. إنها مشكلة متكررة تستحق برنامجاً، وليست حالة اليوم الطارئة.`,
+    `Separately, ${top.name.en} had ${top.tally.outages} outages today, the most of any office: ${new Set(salt.map((e) => e.feederId)).size} feeders tripped ${salt.length} times on salt-contaminated insulators earlier today, all restored.${gridName ? ` Its grid substation, ${gridName.en}, is flagged elevated for it.` : ''} It is a recurring problem worth a programme, not today's emergency.`,
+    `وبشكل منفصل، سجل ${top.name.ar} ${outagesWord(top.tally.outages).ar} اليوم، وهو الأعلى بين المكاتب: فُصل ${arN(new Set(salt.map((e) => e.feederId)).size, AR_FEEDER)} ${salt.length} مرة بسبب تلوث العوازل بالأملاح في وقت سابق اليوم وأعيدت جميعها.${gridName ? ` ومحطة النقل ${gridName.ar} مصنفة مرتفعة بسبب ذلك.` : ''} إنها مشكلة متكررة تستحق برنامجاً، وليست حالة اليوم الطارئة.`,
   )
 }
 

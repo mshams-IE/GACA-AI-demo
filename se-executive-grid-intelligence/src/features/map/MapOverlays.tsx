@@ -5,6 +5,8 @@ import { useApp, type MapLayer } from '../../app/store'
 import { askExpert, go } from '../../app/controllers'
 import { Segmented, STATUS_COLOR, STATUS_KEY, StatusChip } from '../shared/ui'
 import type { MapData } from './useMapData'
+import type { SubstationCondition } from '../../domain/network'
+import { placeName } from '../../data/synthetic/org'
 
 export function LayerSwitch() {
   const { t } = useT()
@@ -154,6 +156,7 @@ export function SubstationPopover({ data, substationId, onClose }: { data: MapDa
           ))}
         </ul>
       )}
+      <RepeatTripsLink cond={item.cond} compact />
       <div className="mt-3 flex gap-2">
         <button type="button" className="btn btn-primary !px-3 !py-1.5 !text-[0.82rem]" onClick={() => go('/outages')}>
           {t('investigate')} <ArrowUpRight size={14} />
@@ -163,6 +166,20 @@ export function SubstationPopover({ data, substationId, onClose }: { data: MapDa
         </button>
       </div>
     </div>
+  )
+}
+
+/** Links a grid substation flagged by its office's repeat trips to the office-layer explanation. */
+export function RepeatTripsLink({ cond, compact = false }: { cond: SubstationCondition; compact?: boolean }) {
+  const { locale } = useT()
+  const r = cond.repeatTrips
+  if (!r) return null
+  const name = placeName(r.office)
+  const q = locale === 'ar' ? `لماذا يتكرر الفصل في ${name.ar}؟` : `Why does ${name.en} keep tripping?`
+  return (
+    <button type="button" data-testid="repeat-trips-link" className={`${compact ? 'mt-2 text-[0.8rem]' : 'text-[0.88rem]'} flex items-center gap-1.5 text-start font-medium text-se-blue hover:underline`} onClick={() => void askExpert(q)}>
+      <MessageSquare size={compact ? 13 : 15} /> {q}
+    </button>
   )
 }
 

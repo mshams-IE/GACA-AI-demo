@@ -1,6 +1,7 @@
 import { SNAPSHOT } from '../data/snapshot'
 import type { CustomerGroup, Feeder, Incident, OperationalSnapshot, Substation, Transformer, TransformerState } from './types'
 import { MINUTE, riyadhHour, toMs } from './time'
+import { restoredTripsToday } from '../data/synthetic/events'
 
 /**
  * Network state derived from the snapshot at an application clock.
@@ -172,7 +173,13 @@ export interface SubstationCondition {
   healthIndex: number
   nMinus1: boolean
   interruptedFeeders: number
+  /** Restored feeder trips today in the office that shares the substation's city, when they raise its status. */
+  repeatTrips?: { office: string; trips: number; reason: { en: string; ar: string } }
 }
+
+/** Grid substations that share a city with a distribution office; repeat trips in that office today raise the substation to elevated. */
+export const OFFICE_SIGNAL: Record<string, string> = { 'SS-KHB-052': 'Al Khobar' }
+const REPEAT_TRIPS = 5
 
 export function substationCondition(ssId: string, clockMs: number): SubstationCondition {
   const ss = IDX.substation.get(ssId)!
@@ -199,6 +206,9 @@ export function substationCondition(ssId: string, clockMs: number): SubstationCo
     : 0
   const nMinus1 = totalLoad <= firmCapacity
   const dgaCaution = txs.some((t) => t.dga !== 'normal')
+  const office = OFFICE_SIGNAL[ssId]
+  const repeat = office ? restoredTripsToday(office, clockMs) : { trips: 0, salt: 0 }
+  const repeatTrips = repeat.trips >= REPEAT_TRIPS
 
   if (interruptedFeeders > 0) reasons.push({ en: `${interruptedFeeders} feeder(s) interrupted`, ar: `${interruptedFeeders} مغذٍ منقطع` })
   if (tripped) reasons.push({ en: 'Transformer tripped', ar: 'فصل محول' })
@@ -206,11 +216,20 @@ export function substationCondition(ssId: string, clockMs: number): SubstationCo
   if (alarm) reasons.push({ en: 'Top-oil temperature alarm', ar: 'إنذار حرارة الزيت العلوي' })
   if (dgaCaution) reasons.push({ en: 'DGA caution', ar: 'تحذير تحليل الغازات' })
   if (maxLoadPct >= 80 && !atLimit) reasons.push({ en: 'Loading above 80%', ar: 'تحميل فوق 80%' })
+  let repeatReason: { en: string; ar: string } | undefined
+  if (repeatTrips) {
+    const salt = repeat.salt * 2 > repeat.trips
+    repeatReason = {
+      en: `${repeat.trips} feeder trips today${salt ? ' from insulator salt' : ''}, all restored`,
+      ar: `${repeat.trips} فصلاً للمغذيات اليوم${salt ? ' بسبب أملاح العوازل' : ''}، أعيدت جميعها`,
+    }
+    reasons.push(repeatReason)
+  }
 
   let status: SubstationStatus = 'normal'
   if (interruptedFeeders > 0) status = 'outage'
   else if (tripped || atLimit || alarm) status = 'constrained'
-  else if (maxLoadPct >= 80 || dgaCaution) status = 'elevated'
+  else if (maxLoadPct >= 80 || dgaCaution || repeatTrips) status = 'elevated'
 
   // Heuristic health index (0–100): documented weights, not a failure probability.
   let hi = 100
@@ -223,7 +242,7 @@ export function substationCondition(ssId: string, clockMs: number): SubstationCo
   if (atLimit) hi -= 10
   if (alarm) hi -= 8
   if (tripped) hi -= 10
-  return { status, reasons, maxLoadPct, healthIndex: Math.max(5, Math.round(hi)), nMinus1, interruptedFeeders }
+  return { status, reasons, maxLoadPct, healthIndex: Math.max(5, Math.round(hi)), nMinus1, interruptedFeeders, ...(repeatReason && office ? { repeatTrips: { office, trips: repeat.trips, reason: repeatReason } } : {}) }
 }
 
 export const statusRank: Record<SubstationStatus, number> = { outage: 3, constrained: 2, elevated: 1, normal: 0 }

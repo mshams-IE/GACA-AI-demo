@@ -8,7 +8,7 @@ import type { AgentRun, AgentStepId, Bilingual, KeyValue, Locale } from '../doma
 import { toMs } from '../domain/time'
 import { REGION_ALIASES, SUBSTATION_ALIASES, parseSlots, splitParts, type Slots } from './nlu'
 import { answerHistory, type HistAsk } from './historyAnswers'
-import { SUBSTATION_INTENTS, answerAsset, answerAtTime, answerClarify, answerCompare, answerCount, answerLimit, answerRank, answerTrend, nearestQuestions } from './families'
+import { STATUS_LABEL, SUBSTATION_INTENTS, answerAsset, answerAtTime, answerClarify, answerCompare, answerCount, answerLimit, answerRank, answerTrend, nearestQuestions } from './families'
 
 export type Intent =
   | 'concern_now'
@@ -340,7 +340,7 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
             )
           : L('No active incident in scope.', 'لا توجد حوادث نشطة ضمن النطاق.'),
         points: [
-          L(`${k.activeIncidents} active incidents; ${k.attention} substations need attention`, `${k.activeIncidents} حوادث نشطة؛ ${k.attention} محطات تحتاج انتباهاً`),
+          L(`${k.activeIncidents} active incidents; ${k.attention} of ${SNAPSHOT.substations.length} grid substations need attention`, `${k.activeIncidents} حوادث نشطة؛ ${k.attention} من ${SNAPSHOT.substations.length} محطة نقل تحتاج انتباهاً`),
           L('North District Hospital is running on backup generation', 'مستشفى الحي الشمالي يعمل على المولدات الاحتياطية'),
           L('Riyadh regional reserve is reduced by a 220 MW demand increase and 380 MW capacity reduction', 'الاحتياطي الإقليمي في الرياض انخفض بزيادة طلب 220 ميجاواط وانخفاض سعة 380 ميجاواط'),
           ...(cond && !cond.nMinus1 ? [L('Substation is not N-1 secure', 'المحطة غير آمنة وفق N-1')] : []),
@@ -392,7 +392,10 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
       const list = k.attentionIds.map((id) => ({ ss: IDX.substation.get(id)!, c: substationCondition(id, ctx.clockMs) }))
       return {
         intent,
-        conclusion: L(`${list.length} substations require attention: ${list.filter((x) => x.c.status === 'outage').length} with interrupted feeders, the rest with loading, temperature or DGA concerns.`, `${list.length} محطات تحتاج انتباهاً: ${list.filter((x) => x.c.status === 'outage').length} بمغذيات منقطعة، والباقي بسبب التحميل أو الحرارة أو تحليل الغازات.`),
+        conclusion: L(
+          `${list.length} of the ${ent.regionId ? `${SNAPSHOT.substations.filter((x) => x.regionId === ent.regionId).length} monitored grid substations in ${SNAPSHOT.regions.find((r) => r.id === ent.regionId)!.name.en}` : `${SNAPSHOT.substations.length} monitored grid substations`} require attention: ${list.filter((x) => x.c.status === 'outage').length} with interrupted feeders, the rest with loading, temperature, DGA or repeat-trip concerns.`,
+          `${list.length} من ${ent.regionId ? `${SNAPSHOT.substations.filter((x) => x.regionId === ent.regionId).length} محطة نقل مراقبة في ${SNAPSHOT.regions.find((r) => r.id === ent.regionId)!.name.ar}` : `${SNAPSHOT.substations.length} محطة نقل مراقبة`} تحتاج انتباهاً: ${list.filter((x) => x.c.status === 'outage').length} بمغذيات منقطعة، والباقي بسبب التحميل أو الحرارة أو تحليل الغازات أو تكرار الفصل.`,
+        ),
         points: list.map(({ ss, c }) => L(`${ss.name.en} — ${c.reasons.map((r) => r.en).join('; ')}`, `${ss.name.ar} — ${c.reasons.map((r) => r.ar).join('؛ ')}`)),
         metrics: [{ label: L('Requiring attention', 'تحتاج انتباهاً'), value: String(list.length), tone: 'warning' }],
         actions: list.slice(0, 2).map(({ ss }) => ({ kind: 'open_substation' as const, substationId: ss.id, label: L(`Open ${ss.name.en}`, `فتح ${ss.name.ar}`) })),
@@ -411,7 +414,10 @@ export function answerLocally(req: ExpertRequest): ExpertAnswer {
         intent,
         conclusion: sInc
           ? L(`${ss.name.en}: ${sInc.title.en.split(' — ')[0]} at ${formatTime(sInc.eventAtUtc, 'en')}. ${c.interruptedFeeders} feeders are interrupted and the substation is ${c.nMinus1 ? '' : 'not '}N-1 secure.`, `${ss.name.ar}: ${sInc.title.ar.split(' — ')[0]} الساعة ${formatTime(sInc.eventAtUtc, 'ar')}. ${c.interruptedFeeders} مغذيات منقطعة والمحطة ${c.nMinus1 ? '' : 'غير '}آمنة وفق N-1.`)
-          : L(`${ss.name.en} is ${c.status}; maximum transformer loading ${r1(c.maxLoadPct)}%.`, `${ss.name.ar} في حالة ${c.status}؛ أقصى تحميل للمحولات ${r1(c.maxLoadPct)}%.`),
+          : L(
+              `${ss.name.en} is ${STATUS_LABEL[c.status].en}${c.reasons.length ? ` (${c.reasons.map((r) => r.en.charAt(0).toLowerCase() + r.en.slice(1)).join('; ')})` : ''}; maximum transformer loading ${r1(c.maxLoadPct)}%.`,
+              `${ss.name.ar} في حالة ${STATUS_LABEL[c.status].ar}${c.reasons.length ? ` (${c.reasons.map((r) => r.ar).join('؛ ')})` : ''}؛ أقصى تحميل للمحولات ${r1(c.maxLoadPct)}%.`,
+            ),
         points: txs.map(({ tx, tel, st }) =>
           st === 'in_service'
             ? L(`${tx.id}: ${r1(tel.loadMva)} MVA of ${tx.ratingMva} MVA (${r1(tel.loadPct)}%), top-oil ${r1(tel.topOilC)} °C`, `${tx.id}: ${r1(tel.loadMva)} من ${tx.ratingMva} م.ف.أ (${r1(tel.loadPct)}%)، حرارة الزيت ${r1(tel.topOilC)} °م`)

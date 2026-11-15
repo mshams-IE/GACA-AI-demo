@@ -113,9 +113,20 @@ describe('KPIs', () => {
     const k = computeKpis(CLOCK, 'today')
     expect(k.activeIncidents).toBe(3)
     expect(k.interrupted.connections).toBe(13032 + 1461 + 3554)
-    expect(k.attention).toBe(6)
+    expect(k.attention).toBe(7)
+    expect(k.attentionIds).toContain('SS-KHB-052')
     expect(k.progress.pct).toBeGreaterThan(0)
     expect(k.progress.pct).toBeLessThan(100)
+  })
+
+  it('raises Al Khobar 052 to elevated once the Al Khobar salt cluster has been restored', () => {
+    const c = substationCondition('SS-KHB-052', CLOCK)
+    expect(c.status).toBe('elevated')
+    expect(c.reasons.map((r) => r.en)).toContain('17 feeder trips today from insulator salt, all restored')
+    expect(c.interruptedFeeders).toBe(0)
+    const dawn = substationCondition('SS-KHB-052', Date.parse('2026-08-11T23:30:00Z'))
+    expect(dawn.status).toBe('normal')
+    expect(substationCondition('SS-DMM-077', CLOCK).reasons.some((r) => /feeder trips today/.test(r.en))).toBe(false)
   })
 
   it('respects the window: yesterday’s Madinah incident is outside today but inside 24h', () => {

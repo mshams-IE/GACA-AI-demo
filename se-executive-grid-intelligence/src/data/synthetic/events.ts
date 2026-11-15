@@ -223,8 +223,7 @@ function dayEvents(clockMs: number, d: number): OpEvent[] {
 
 const cache = new Map<number, OpEvent[]>()
 
-/** Every feeder outage in the 365 days to the clock; today's stop at the clock and may still be open. */
-export function opEvents(clockMs: number): OpEvent[] {
+function generated(clockMs: number): OpEvent[] {
   const key = dayStartMs(clockMs, 0)
   let all = cache.get(key)
   if (!all) {
@@ -232,10 +231,32 @@ export function opEvents(clockMs: number): OpEvent[] {
     for (let d = 0; d < HISTORY_DAYS; d++) all.push(...dayEvents(clockMs, d))
     cache.set(key, all)
   }
+  return all
+}
+
+/** Every feeder outage in the 365 days to the clock; today's stop at the clock and may still be open. */
+export function opEvents(clockMs: number): OpEvent[] {
+  const all = generated(clockMs)
   // Today's other outages enter the records once restored; what is still off comes from the reference incidents.
   return all
     .filter((e) => e.startMs <= clockMs && (e.day > 0 || (e.endMs ?? Infinity) <= clockMs))
     .concat(snapshotEvents(clockMs).filter((e) => e.day >= 0 && e.day < HISTORY_DAYS))
+}
+
+const todayCache = new Map<string, OpEvent[]>()
+
+/** An office's feeder trips today that were restored by the clock, and how many of them were salt flashovers. */
+export function restoredTripsToday(officeName: string, clockMs: number): { trips: number; salt: number } {
+  const o = officeByName(officeName)
+  if (!o) return { trips: 0, salt: 0 }
+  const key = `${dayStartMs(clockMs, 0)}|${o.id}`
+  let today = todayCache.get(key)
+  if (!today) {
+    today = generated(clockMs).filter((e) => e.day === 0 && e.officeId === o.id)
+    todayCache.set(key, today)
+  }
+  const done = today.filter((e) => e.startMs <= clockMs && e.endMs !== undefined && e.endMs <= clockMs)
+  return { trips: done.length, salt: done.filter((e) => e.cause === 'salt').length }
 }
 
 /** Minutes the feeder has been or was off, up to the clock. */

@@ -9,7 +9,7 @@ import { askExpert, go, startInvestigation } from '../../app/controllers'
 import { fmt1, fmtInt, useT } from '../../app/i18n'
 import { activeRun, useApp } from '../../app/store'
 import { Card, InfoPopover, SeverityChip, StatusChip } from '../shared/ui'
-import { FacilityPin } from '../map/MapOverlays'
+import { FacilityPin, RepeatTripsLink } from '../map/MapOverlays'
 import { OneLine } from './OneLine'
 import { TelemetryCharts } from './TelemetryCharts'
 
@@ -121,6 +121,12 @@ export function SubstationInvestigation({ substationId }: { substationId: string
                 [{ss.coordinates[0].toFixed(3)}, {ss.coordinates[1].toFixed(3)}]
               </span>
             </div>
+            {cond.repeatTrips && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.88rem]" data-testid="repeat-trips">
+                <span className="text-sev-amber">{p(cond.repeatTrips.reason)}</span>
+                <RepeatTripsLink cond={cond} />
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-ghost" onClick={() => void askExpert(locale === 'ar' ? 'ما الذي حدث في هذه المحطة؟' : 'What happened at this substation?')} data-testid="ask-about-substation">

@@ -1,8 +1,9 @@
 import { SNAPSHOT } from '../data/snapshot'
 import { facilityStatus, regionSummaries } from '../domain/analytics'
-import { IDX, telemetryAt, transformerState } from '../domain/network'
+import { IDX, OFFICE_SIGNAL, substationCondition, telemetryAt, transformerState } from '../domain/network'
 import { formatIsoDate, formatTime } from '../domain/time'
 import type { Bilingual } from '../domain/types'
+import { placeName } from '../data/synthetic/org'
 import type { ExpertAnswer, ExpertRequest, Intent } from './expert'
 import { METRIC_DOMAIN, type HistDomain } from '../domain/history'
 import { HISTORY_TOOL } from './historyAnswers'
@@ -129,10 +130,17 @@ function followUpsFor(a: ExpertAnswer, clockMs: number, asked = ''): Bilingual[]
       break
     case 'concern_now':
     case 'substation_status':
-    case 'attention':
-      out.push(q('Why did the transformer trip?', 'لماذا فصل المحول؟'), q('Top 3 transformers by loading', 'أعلى 3 محولات تحميلاً'))
+    case 'attention': {
+      const signal = (a.intent === 'substation_status' ? (m.substationId ? [m.substationId] : []) : Object.keys(OFFICE_SIGNAL))
+        .map((id) => substationCondition(id, clockMs).repeatTrips)
+        .find((r) => r)
+      const own = a.intent === 'substation_status' && signal
+      if (!own) out.push(q('Why did the transformer trip?', 'لماذا فصل المحول؟'))
+      if (signal) out.push(q(`Why does ${signal.office} keep tripping?`, `لماذا يتكرر الفصل في ${placeName(signal.office).ar}؟`))
+      out.push(q('Top 3 transformers by loading', 'أعلى 3 محولات تحميلاً'))
       if (tx) out.push(q(`Is ${tx} loading rising?`, `هل يرتفع تحميل ${tx}؟`))
       break
+    }
     case 'cause':
       out.push(q('What is the risk of a second trip?', 'ما خطر حدوث فصل ثانٍ؟'), q('When will customers be restored?', 'متى تعود الخدمة للعملاء؟'))
       break
