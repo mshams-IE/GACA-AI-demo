@@ -50,6 +50,8 @@ export interface ExpertContext {
   budgetSarM: number
   windowHours: number
   demandGrowthPct: number
+  /** The slice of today's report on screen, as a place key. */
+  reportFocus?: string
 }
 
 export interface ExpertTurnMemory {
@@ -119,6 +121,8 @@ export interface ExpertAnswer {
   chart?: AnswerChart
   /** Answered from the office outage records rather than the reference substations. */
   layer?: 'report' | 'office'
+  /** The place a report answer is about, as a place key, so the map and table can follow it. */
+  focus?: string
   /** Where the answer came from. */
   howIKnow?: { specialists: AgentStepId[]; tools: string[]; evidence: string[]; notes: Bilingual[] }
 }

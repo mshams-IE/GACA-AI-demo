@@ -5,6 +5,7 @@ import type { Bilingual, ExecutiveAction } from '../domain/types'
 import { classify, LocalExpertProvider, type ExpertAction, type ExpertProvider } from '../services/expert'
 import { answerOffice, classifyOffice, clusterPoint, isOfficeQuestion } from '../services/officeAnswers'
 import { answerReport, classifyReport } from '../services/reportAnswers'
+import { focusOfRef, refFromKey, refKey, refOfFocus } from '../services/officePlaces'
 import { planTeam } from '../services/team'
 import { bestExpertFor } from '../services/routing'
 import { expertById } from '../features/experts/catalog'
@@ -110,9 +111,10 @@ export async function askExpert(question: string) {
   const turnId = uid('T')
   // Today's report and the office layer are answered directly from the outage records: no specialist run and no model.
   const report = st.view === 'report'
+  const focusRef = report ? refOfFocus(st.reportFocus) : undefined
   const office = !report && isOfficeQuestion(q, st.expertMemory)
   const local = report ? answerReport : office ? answerOffice : undefined
-  const intent = report ? classifyReport(q, st.clockMs, st.expertMemory) : office ? classifyOffice(q, expert.id, st.expertMemory) : classify(q, st.expertMemory, st.clockMs)
+  const intent = report ? classifyReport(q, st.clockMs, st.expertMemory, focusRef) : office ? classifyOffice(q, expert.id, st.expertMemory) : classify(q, st.expertMemory, st.clockMs)
   const planned = planTeam(intent, expert, st.expertMemory, q)
   const plan = local ? { ...planned, steps: [], full: false } : planned
 
@@ -185,6 +187,7 @@ export async function askExpert(question: string) {
         budgetSarM: s1.budgetSarM,
         windowHours: s1.windowHours,
         demandGrowthPct: s1.demandGrowthPct,
+        reportFocus: focusRef ? refKey(focusRef) : undefined,
       },
       previous: s1.expertMemory,
       expertId: s1.expertId,
@@ -210,6 +213,8 @@ export async function askExpert(question: string) {
   const answer = cluster && !raw.points.some((x) => x.en === cluster.en) ? { ...raw, points: [...raw.points, cluster] } : raw
   if (!streaming && !runTeam) await new Promise((r) => setTimeout(r, 350))
   const s2 = useApp.getState()
+  const focused = answer.layer === 'report' && answer.focus ? refFromKey(answer.focus) : undefined
+  if (focused && s2.view === 'report') s2.setReportFocus(focusOfRef(focused))
   const patch = answer.scopePatch
   if (patch) {
     if (patch.substationId && patch.substationId !== s2.substationId) s2.selectSubstation(patch.substationId)

@@ -23,6 +23,34 @@ export function refFromKey(k: string): PlaceRef | undefined {
 export const refOf = (p: Place): PlaceRef =>
   p.level === 'office' ? { level: 'office', key: p.key, department: p.offices[0].department, officeId: p.offices[0].id } : { level: p.level, key: p.key, department: p.level === 'mainOffice' ? p.offices[0]?.department : undefined }
 
+/** A report slice: the region, department and office it narrows to. */
+export interface SliceFocus {
+  region?: string
+  department?: string
+  officeId?: string
+}
+
+export function focusOfRef(r: PlaceRef): SliceFocus {
+  if (r.level === 'office') {
+    const o = OFFICE_BY_ID.get(r.officeId!)
+    return o ? { region: o.region, department: o.department, officeId: o.id } : {}
+  }
+  if (r.level === 'department' || r.level === 'mainOffice') {
+    const department = r.level === 'department' ? r.key : r.department!
+    return { region: OFFICES.find((o) => o.department === department)?.region, department }
+  }
+  if (r.level === 'region') return { region: r.key }
+  return {}
+}
+
+export function refOfFocus(f: SliceFocus): PlaceRef | undefined {
+  const o = f.officeId ? OFFICE_BY_ID.get(f.officeId) : undefined
+  if (o) return { level: 'office', key: o.office, department: o.department, officeId: o.id }
+  if (f.department) return { level: 'department', key: f.department }
+  if (f.region) return { level: 'region', key: f.region }
+  return undefined
+}
+
 export function resolve(D: OpDay, w: Win, r: PlaceRef): Place {
   if (r.level === 'office') return officePlace(D, w, r.officeId!)
   if (r.level === 'mainOffice') return mainOfficePlace(D, w, r.department!, r.key)

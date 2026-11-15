@@ -41,6 +41,14 @@ export interface ChatTurn {
 /** Today's counts-only report, or the same data read by the digital experts. */
 export type View = 'report' | 'experts'
 
+/** The slice of today's report everyone on the page reads: map, tiles, table and expert. */
+export interface ReportFocus {
+  region?: string
+  department?: string
+  officeId?: string
+}
+export type ReportDay = 'today' | 'yesterday' | 'both'
+
 export type MapCommand = { kind: 'kingdom' | 'region' | 'substation'; id?: string; nonce: number }
 
 interface AppState {
@@ -91,6 +99,8 @@ interface AppState {
   expertId: string
   contextOpen: boolean
   view: View
+  reportFocus: ReportFocus
+  reportDay: ReportDay
 
   setLocale: (l: Locale) => void
   setClock: (ms: number) => void
@@ -135,6 +145,8 @@ interface AppState {
   showTeam: (runId?: string) => void
   setContextOpen: (open: boolean) => void
   setView: (v: View) => void
+  setReportFocus: (f: ReportFocus) => void
+  setReportDay: (d: ReportDay) => void
 }
 
 const LS_KEY = 'se-grid-intel:v2'
@@ -242,6 +254,8 @@ export const useApp = create<AppState>((set) => ({
   expertId: 'grid',
   contextOpen: true,
   view: startView(),
+  reportFocus: {},
+  reportDay: 'both',
   ...initial(),
   clockLive: live,
 
@@ -327,7 +341,7 @@ export const useApp = create<AppState>((set) => ({
   selectStep: (selectedStep) => set({ selectedStep }),
   setPresenterOpen: (presenterOpen) => set({ presenterOpen }),
   showToast: (text) => set({ toast: { text, nonce: Date.now() } }),
-  resetSession: () => set({ ...initial(), mapCommand: { kind: 'kingdom', nonce: Date.now() } }),
+  resetSession: () => set({ ...initial(), reportFocus: {}, reportDay: 'both', mapCommand: { kind: 'kingdom', nonce: Date.now() } }),
   setArchDeployment: (archDeployment) => set({ archDeployment }),
   requestArchTrace: (kind) => set({ archTraceRequest: { kind, nonce: Date.now() } }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
@@ -352,7 +366,9 @@ export const useApp = create<AppState>((set) => ({
       }
     }),
   setContextOpen: (contextOpen) => set({ contextOpen }),
-  setView: (view) => set((s) => (view === s.view ? {} : { view, chat: [], threads: {}, expertMemory: undefined, presenterOpen: false })),
+  setView: (view) => set((s) => (view === s.view ? {} : { view, chat: [], threads: {}, expertMemory: undefined, presenterOpen: false, reportFocus: {}, reportDay: 'both' as const })),
+  setReportFocus: (reportFocus) => set({ reportFocus }),
+  setReportDay: (reportDay) => set({ reportDay }),
   setLiveStep: (step, on) => set((s) => ({ liveSteps: on ? [...new Set([...s.liveSteps, step])] : s.liveSteps.filter((x) => x !== step) })),
 }))
 

@@ -19,11 +19,13 @@ import { Segmented } from '../features/shared/ui'
 import { ReportKpis, ReportTable, useReportDates } from '../features/report/ReportViews'
 import { REPORT_PROMPTS, REPORT_STARTERS } from '../services/reportAnswers'
 import { OFFICE_STARTERS } from '../services/officeAnswers'
+import { useSlicePrompts } from '../features/report/ReportViews'
 
 /** Opening questions for the expert in the current view. */
 function useStarters(expert: ExpertDef): Bilingual[] {
   const report = useApp((s) => s.view === 'report')
-  if (report) return REPORT_STARTERS[expert.id] ?? expert.starters
+  const slice = useSlicePrompts()
+  if (report) return [...slice, ...(REPORT_STARTERS[expert.id] ?? expert.starters)]
   const office = OFFICE_STARTERS[expert.id] ?? []
   return office.length ? [...expert.starters.slice(0, 6 - office.length), ...office] : expert.starters
 }

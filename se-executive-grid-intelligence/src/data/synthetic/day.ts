@@ -118,6 +118,17 @@ export function officePlace(D: OpDay, w: Win, officeId: string): Place {
   return place(D, w, 'office', o.office, [o], [...(o.mainOffice !== o.office ? [o.mainOffice] : []), o.department, o.region])
 }
 
+export type DaySpan = 'today' | 'yesterday' | 'both'
+export const spanWin = (d: DaySpan): Win => (d === 'today' ? TODAY : d === 'yesterday' ? YESTERDAY : REPORT)
+
+/** The narrowest place a report slice names: an office, else a department, else a region, else the kingdom. */
+export function slicePlace(D: OpDay, w: Win, f: { region?: string; department?: string; officeId?: string }): Place {
+  if (f.officeId && OFFICE_BY_ID.has(f.officeId)) return officePlace(D, w, f.officeId)
+  if (f.department) return departmentPlace(D, w, f.department)
+  if (f.region) return regionPlace(D, w, f.region)
+  return kingdomPlace(D, w)
+}
+
 export type RankBy = 'outages' | 'customers' | 'minutes'
 const score = (t: Tally, by: RankBy) => (by === 'customers' ? t.customers : by === 'minutes' ? t.customerMinutes : t.outages)
 const order = (by: RankBy) => (a: Place, b: Place) => score(b.tally, by) - score(a.tally, by) || b.tally.feeders - a.tally.feeders || b.customers - a.customers || a.key.localeCompare(b.key)

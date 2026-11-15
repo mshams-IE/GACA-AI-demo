@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { SNAPSHOT } from '../data/snapshot'
-import { TODAY, YESTERDAY, kingdomPlace, officePlace, opDay } from '../data/synthetic/day'
+import { REPORT, TODAY, YESTERDAY, departmentPlace, kingdomPlace, officePlace, opDay, regionPlace, slicePlace } from '../data/synthetic/day'
 import { officeByName } from '../data/synthetic/org'
 import { toMs } from '../domain/time'
 import { answerLocally, type ExpertRequest } from './expert'
 import { answerOffice, classifyOffice, isOfficeQuestion } from './officeAnswers'
 import { runOfficeTool } from './officeTools'
 import { answerReport, parseReport } from './reportAnswers'
+import { focusOfRef, refFromKey } from './officePlaces'
 
 const clockMs = toMs(SNAPSHOT.defaultClockUtc)
 const D = opDay(clockMs)
@@ -47,6 +48,27 @@ describe("Today's report", () => {
     const a = answerReport(req(q))
     expect(a.intent).toBe('limit')
     expect(a.conclusion.en).not.toMatch(/\d{2,}/)
+  })
+
+  it('slices the report by region, department and office for either day', () => {
+    const eastern = regionPlace(D, TODAY, 'Eastern')
+    const sum = ['Dammam', 'Alhasa', 'Northern Region'].reduce((t, d) => t + departmentPlace(D, TODAY, d).tally.outages, 0)
+    expect(eastern.tally.outages).toBe(sum)
+    expect(slicePlace(D, TODAY, { region: 'Eastern' }).tally.outages).toBe(sum)
+    const kh = officeByName('Al Khobar')!
+    expect(slicePlace(D, TODAY, { region: 'Eastern', department: 'Dammam', officeId: kh.id }).tally.outages).toBe(17)
+    expect(slicePlace(D, REPORT, {}).tally.outages).toBe(kingdomPlace(D, TODAY).tally.outages + kingdomPlace(D, YESTERDAY).tally.outages)
+  })
+
+  it('ranks inside the region on screen and points the page at what it answered', () => {
+    const scoped = answerReport({ ...req('Which offices had the most outages today?'), context: { ...req('x').context, reportFocus: 'region||Eastern' } })
+    expect(scoped.conclusion.en).toMatch(/^By outages today .*, in Eastern, the leading office is Al Khobar with 17/)
+    expect(scoped.focus).toBe('region||Eastern')
+    const named = answerReport(req('Which offices had the most outages in Riyadh City?'))
+    expect(named.conclusion.en).toMatch(/in Riyadh City, the leading office is Riyadh North/)
+    const kh = answerReport(req('Tell me about Al Khobar'))
+    expect(focusOfRef(refFromKey(kh.focus!)!)).toEqual({ region: 'Eastern', department: 'Dammam', officeId: officeByName('Al Khobar')!.id })
+    expect(answerReport(req('What should I be concerned about?')).focus).toBeUndefined()
   })
 
   it('words limits as what this report counts, and points to the experts for the rest', () => {

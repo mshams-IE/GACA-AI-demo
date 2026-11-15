@@ -9,6 +9,7 @@ import { useApp } from '../../app/store'
 import { expertById } from '../experts/catalog'
 import { ChatThread, Composer, ExpertAvatar, useLastFollowUps } from './chat'
 import { REPORT_PROMPTS } from '../../services/reportAnswers'
+import { useSlicePrompts } from '../report/ReportViews'
 import { OFFICE_STARTERS } from '../../services/officeAnswers'
 
 const SP = SUGGESTED_PROMPTS
@@ -27,8 +28,9 @@ function useContextPrompts(followUp: boolean) {
   const last = useLastFollowUps()
   const report = useApp((s) => s.view === 'report')
   const expertId = useApp((s) => s.expertId)
+  const slice = useSlicePrompts()
   return useMemo(() => {
-    if (report) return [...(followUp ? last : []), ...REPORT_PROMPTS].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
+    if (report) return [...slice, ...(followUp ? last : []), ...REPORT_PROMPTS].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
     const idx = ROUTE_PROMPTS[pathname] ?? ROUTE_PROMPTS['/overview']
     let list = idx.map((i) => SP[i])
     if (pathname === '/overview' && !substationId && !regionId) list = [...list.slice(0, 3), ...(OFFICE_STARTERS[expertId] ?? OFFICE_STARTERS.grid), ...list.slice(3)]
@@ -41,7 +43,7 @@ function useContextPrompts(followUp: boolean) {
     if (!followUp) return [...list, ...rest].slice(0, 9)
     const lead = last.length ? last : FOLLOW_UPS
     return [...lead, ...list, ...rest].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
-  }, [pathname, regionId, substationId, followUp, last, report, expertId])
+  }, [pathname, regionId, substationId, followUp, last, report, expertId, slice])
 }
 
 export function ExpertPanel() {

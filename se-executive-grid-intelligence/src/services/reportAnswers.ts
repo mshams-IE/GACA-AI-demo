@@ -48,6 +48,8 @@ export interface ReportParse {
   kind: ReportKind
   limit?: ReportLimit
   places: PlaceRef[]
+  /** Rank only inside this region or department. */
+  scope?: PlaceRef
   win: Win
   level: 'office' | 'department' | 'region'
   top: number
@@ -99,7 +101,7 @@ function parseLimit(q: string, raw: string, clockMs: number): ReportLimit | unde
   return undefined
 }
 
-export function parseReport(question: string, clockMs: number, previous?: ExpertTurnMemory): ReportParse {
+export function parseReport(question: string, clockMs: number, previous?: ExpertTurnMemory, focus?: PlaceRef): ReportParse {
   const q = fold(question)
   let places = findPlaces(question)
   const { win, outside } = parseWindow(q)
@@ -121,10 +123,13 @@ export function parseReport(question: string, clockMs: number, previous?: Expert
 
   const isRank = has(q, /\bwhich\b|\btop\b|\bmost\b|\bhighest\b|\bworst\b|\brank|\blist\b|\bleading\b|\bfewest\b|\bleast\b|ترتيب|رتب|اكثر|اعلي|الاقل|اي (المكاتب|الادارات|المناطق|مكتب|اداره|منطقه)/)
   const isConcern = has(q, /concern|worr|\bpriorit|should i (know|look|focus|watch)|what('?s| is) (happening|going on)|situation|stand(s)? out|biggest (issue|problem|risk)|need(s)? attention|\bwatch\b|اقلق|القلق|الاولويه|الاولويات|الوضع|ماذا يحدث|يجب ان اعرف|انتباه|يلفت/)
+  const area = (r?: PlaceRef) => (r && (r.level === 'region' || r.level === 'department' || r.level === 'mainOffice') ? r : undefined)
+  if (isRank && places.length === 1 && area(places[0])) return { ...base, places: [], scope: places[0], kind: 'rank' }
   if (places.length >= 2) return { ...base, kind: 'compare' }
-  if (isRank && !places.length) return { ...base, kind: 'rank' }
+  if (isRank && !places.length) return { ...base, scope: base.level === 'region' ? undefined : (area(focus) ?? (focus?.level === 'office' && focus.department ? { level: 'department', key: focus.department } : undefined)), kind: 'rank' }
   if (isConcern && !places.length) return { ...base, kind: 'concern' }
   if (places.length) return { ...base, kind: 'detail' }
+  if ((has(q, /how many|number of|total|كم|عدد/) || win) && focus) return { ...base, places: [focus], kind: 'detail' }
   if (has(q, /how many|number of|total|كم|عدد/) || win) return { ...base, kind: 'outages' }
   if (isRank) return { ...base, kind: 'rank' }
   return { ...base, kind: 'unknown' }
@@ -133,7 +138,7 @@ export function parseReport(question: string, clockMs: number, previous?: Expert
 const INTENT: Record<ReportKind, Intent> = { concern: 'concern_now', rank: 'rank', detail: 'count', outages: 'count', compare: 'compare', limit: 'limit', unknown: 'unknown' }
 
 /** The shared intent, so the team and handoff rules apply to report questions too. */
-export const classifyReport = (question: string, clockMs: number, previous?: ExpertTurnMemory): Intent => INTENT[parseReport(question, clockMs, previous).kind]
+export const classifyReport = (question: string, clockMs: number, previous?: ExpertTurnMemory, focus?: PlaceRef): Intent => INTENT[parseReport(question, clockMs, previous, focus).kind]
 
 export const Q = {
   concern: L('What should I be concerned about?', 'بماذا يجب أن أقلق؟'),
@@ -222,6 +227,7 @@ interface Built {
   metrics?: KeyValue[]
   followUps?: Bilingual[]
   op?: ExpertTurnMemory['op']
+  focus?: string
 }
 
 const countsLine = (p: Place): Bilingual =>
@@ -258,11 +264,15 @@ function concern(D: OpDay): Built {
 }
 
 function rank(D: OpDay, p: ReportParse): Built {
-  const all = p.level === 'region' ? rankedRegions(D, p.win) : p.level === 'department' ? rankedDepartments(D, p.win) : rankedOffices(D, p.win)
+  const area = p.scope ? resolve(D, p.win, p.scope) : undefined
+  const level = area && p.level === 'region' ? 'department' : p.level
+  const ranked = level === 'region' ? rankedRegions(D, p.win) : level === 'department' ? rankedDepartments(D, p.win) : rankedOffices(D, p.win)
+  const all = area ? ranked.filter((x) => x.offices.every((o) => area.offices.includes(o))) : ranked
   const list = (p.ascending ? [...all].reverse() : all).slice(0, p.top)
   const lead = list[0]
-  const when = windowLabel(D, p.win)
-  const what = L(p.level === 'region' ? 'region' : p.level === 'department' ? 'department' : 'office', p.level === 'region' ? 'المناطق' : p.level === 'department' ? 'الإدارات' : 'المكاتب')
+  const scoped = area ? L(`, in ${area.name.en}`, ` في ${area.name.ar}`) : L('', '')
+  const when = L(`${windowLabel(D, p.win).en}${scoped.en}`, `${windowLabel(D, p.win).ar}${scoped.ar}`)
+  const what = L(level === 'region' ? 'region' : level === 'department' ? 'department' : 'office', level === 'region' ? 'المناطق' : level === 'department' ? 'الإدارات' : 'المكاتب')
   return {
     intent: 'rank',
     conclusion: lead
@@ -273,11 +283,12 @@ function rank(D: OpDay, p: ReportParse): Built {
       : L(`No outages are recorded ${when.en}.`, `لا توجد انقطاعات مسجلة ${when.ar}.`),
     points: list.map((x, i) => L(`${i + 1}. ${within(x).en}: ${countsLine(x).en}`, `${i + 1}. ${within(x).ar}: ${countsLine(x).ar}`)),
     metrics: [
-      { label: L('Outages in window', 'الانقطاعات في الفترة'), value: n0(kingdomPlace(D, p.win).tally.outages) },
-      { label: L('Offices with outages', 'مكاتب بها انقطاعات'), value: n0(rankedOffices(D, p.win).length) },
+      { label: L('Outages in window', 'الانقطاعات في الفترة'), value: n0((area ?? kingdomPlace(D, p.win)).tally.outages) },
+      { label: L('Offices with outages', 'مكاتب بها انقطاعات'), value: n0(rankedOffices(D, p.win).filter((x) => !area || area.offices.includes(x.offices[0])).length) },
     ],
-    followUps: [lead ? L(`Tell me about ${lead.name.en}`, `أخبرني عن ${lead.name.ar}`) : Q.concern, Q.customers, p.level === 'office' ? Q.departments : Q.rank],
+    followUps: [lead ? L(`Tell me about ${lead.name.en}`, `أخبرني عن ${lead.name.ar}`) : Q.concern, Q.customers, level === 'office' ? Q.departments : Q.rank],
     op: { ranked: list.map((x) => refKey(refOf(x))), place: lead ? refKey(refOf(lead)) : undefined },
+    focus: p.scope ? refKey(p.scope) : undefined,
   }
 }
 
@@ -305,6 +316,7 @@ function detail(D: OpDay, ref: PlaceRef, win: Win): Built {
       { label: L('Outages today', 'انقطاعات اليوم'), value: n0(t.tally.outages), tone: t.tally.outages >= 10 ? 'warning' : 'neutral' },
       { label: L('Feeders', 'المغذيات'), value: n0(p.tally.feeders) },
     ],
+    focus: refKey(ref),
     followUps: [ref.key === 'Al Khobar' ? Q.compare : L(`Compare ${p.name.en} and Al Khobar`, `قارن ${p.name.ar} والخبر`), Q.rank, L(`How many customers were interrupted in ${p.name.en}?`, `كم عدد العملاء المتأثرين في ${p.name.ar}؟`)],
     op: { place: refKey(ref) },
   }
@@ -365,7 +377,8 @@ const unknown = (): Built => ({
 
 export function answerReport(req: ExpertRequest): ExpertAnswer {
   const D = opDay(req.context.clockMs)
-  const p = parseReport(req.question, D.clockMs, req.previous)
+  const focus = req.context.reportFocus ? refFromKey(req.context.reportFocus) : undefined
+  const p = parseReport(req.question, D.clockMs, req.previous, focus)
   let b: Built
   if (p.kind === 'limit') {
     const lim = LIMIT_TEXT[p.limit!]
@@ -388,6 +401,7 @@ export function answerReport(req: ExpertRequest): ExpertAnswer {
     memory: { intent: b.intent, op: b.op ?? req.previous?.op },
     source: 'local',
     layer: 'report',
+    focus: b.focus,
     followUps: follow,
     howIKnow: {
       specialists: [],

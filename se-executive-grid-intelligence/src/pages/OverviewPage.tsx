@@ -9,7 +9,7 @@ import { ExpertPanel } from '../features/expert/ExpertPanel'
 import { Card } from '../features/shared/ui'
 import { useT } from '../app/i18n'
 import { useApp } from '../app/store'
-import { OfficeWatch, ReportKpis, ReportTable, useReportDates } from '../features/report/ReportViews'
+import { OfficeWatch, ReportKpis, ReportMap, ReportSliceBar, ReportTable, useReportDates } from '../features/report/ReportViews'
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
   return (
@@ -32,7 +32,11 @@ function ReportOverview() {
         title={p({ en: 'Daily outage report', ar: 'تقرير الانقطاعات اليومي' })}
         subtitle={p({ en: `Outages, substations and feeders by department and office · ${d.yesterday} and today to ${d.time}`, ar: `الانقطاعات والمحطات والمغذيات حسب الإدارة والمكتب · ${d.yesterday} واليوم حتى ${d.time}` })}
       />
+      <ReportSliceBar />
       <ReportKpis />
+      <div className="card h-[26rem] overflow-hidden !rounded-[20px] xl:h-[30rem]" data-testid="overview-map">
+        <ReportMap />
+      </div>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" data-testid="overview-row">
         <Card title={p({ en: 'Outages by department and office', ar: 'الانقطاعات حسب الإدارة والمكتب' })} className="flex min-h-0 flex-col xl:h-[46rem]">
           <div className="min-h-0 flex-1 overflow-hidden">

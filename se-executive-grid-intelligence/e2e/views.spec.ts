@@ -35,6 +35,37 @@ test("Today's report shows counts only, and its expert holds the limit", async (
   await expect(lastConclusion(page)).toContainText('This report only counts outages')
 })
 
+test("Today's report slices by map, breadcrumb, day and chat", async ({ page }) => {
+  await open(page, '/overview?view=report')
+  await expect(page.getByTestId('report-map')).toBeVisible()
+  await expect(page.getByTestId('report-map')).toHaveAttribute('data-level', 'kingdom')
+
+  await page.getByTestId('report-adm1-eastern').click()
+  await expect(page.getByTestId('report-slice')).toHaveAttribute('data-level', 'region')
+  await expect(page.getByTestId('report-crumb').last()).toHaveText('Eastern')
+  const table = page.getByTestId('report-table')
+  await expect(table).toContainText('Dammam')
+  await expect(table).not.toContainText('Riyadh City')
+  const today = await page.getByTestId('report-kpi-today').locator('.num').innerText()
+  await expect(page.getByTestId('report-total').locator('td').nth(4)).toHaveText(today)
+
+  await page.getByTestId('report-map-row').filter({ hasText: 'Dammam' }).click()
+  await expect(page.getByTestId('report-crumb').last()).toHaveText('Dammam')
+  await page.getByTestId('report-day-today').click()
+  await expect(table).toHaveAttribute('data-days', 'today')
+  await expect(table).not.toContainText('Yesterday')
+  await page.getByTestId('report-ask').click()
+  await expect(lastConclusion(page)).toContainText('in Dammam, the leading office is Al Khobar')
+
+  await page.getByTestId('report-crumb').first().click()
+  await expect(page.getByTestId('report-slice')).toHaveAttribute('data-level', 'kingdom')
+  await expect(table).toContainText('Riyadh City')
+
+  await ask(page, 'Tell me about Riyadh North')
+  await expect(page.getByTestId('report-crumb').last()).toHaveText('Riyadh North')
+  await expect(page.locator('[data-testid="report-row"][data-focused="true"]')).toHaveAttribute('data-office', 'Riyadh North')
+})
+
 test('With Digital Experts answers the same question in full on the same data', async ({ page }) => {
   await open(page, '/overview?view=report')
   const today = await page.getByTestId('report-kpi-today').locator('.num').innerText()
