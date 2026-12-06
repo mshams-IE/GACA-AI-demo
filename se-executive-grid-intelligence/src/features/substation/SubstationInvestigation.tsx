@@ -35,7 +35,7 @@ export function LoadBars({ substationId }: { substationId: string }) {
         const pct = (mva / tx.ratingMva) * 100
         const limitPct = tx.policyLimitFraction * 100
         const tel = telemetryAt(id, clockMs)
-        const color = st !== 'in_service' ? '#8A94A6' : pct >= limitPct ? '#D92D20' : pct >= 80 ? '#E08A00' : '#0066CC'
+        const color = st !== 'in_service' ? '#8A94A6' : pct >= limitPct ? '#D92D20' : pct >= 80 ? '#E08A00' : 'var(--color-se-blue)'
         return (
           <div key={id}>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[0.88rem]">
@@ -142,8 +142,8 @@ export function SubstationInvestigation({ substationId }: { substationId: string
           {[
             { l: locale === 'ar' ? 'مغذيات منقطعة' : 'Feeders interrupted', v: `${outCount} / ${ss.feederIds.length}`, c: outCount ? '#D92D20' : '#0E8A66' },
             { l: t('kpiCustomers'), v: fmtInt(cust.connections), c: cust.connections ? '#D92D20' : '#0E8A66' },
-            { l: t('unserved'), v: `${fmt1(unserved.mw)} MW`, c: '#001F5E' },
-            { l: t('energyNotServed'), v: `${fmtInt(unserved.mwh)} MWh`, c: '#001F5E' },
+            { l: t('unserved'), v: `${fmt1(unserved.mw)} MW`, c: 'var(--color-se-navy)' },
+            { l: t('energyNotServed'), v: `${fmtInt(unserved.mwh)} MWh`, c: 'var(--color-se-navy)' },
             { l: locale === 'ar' ? 'أمان N-1' : 'N-1 security', v: cond.nMinus1 ? (locale === 'ar' ? 'متوفر' : 'Secure') : locale === 'ar' ? 'غير متوفر' : 'Not secure', c: cond.nMinus1 ? '#0E8A66' : '#D92D20' },
             { l: t('healthIndex'), v: `${cond.healthIndex}/100`, c: cond.healthIndex < 60 ? '#D92D20' : cond.healthIndex < 80 ? '#E08A00' : '#0E8A66', info: true },
           ].map((m) => (
@@ -217,7 +217,7 @@ export function SubstationInvestigation({ substationId }: { substationId: string
             <ol className="relative space-y-3 border-s-2 border-se-line ps-5" data-testid="incident-timeline">
               {timeline.map((e, i) => (
                 <li key={i} className="relative">
-                  <span className="absolute -start-[1.72rem] top-1 h-3.5 w-3.5 rounded-full border-2 border-white" style={{ background: e.kind === 'observation' ? '#5B6B8C' : e.kind === 'detection' ? '#D92D20' : e.kind === 'investigation' ? '#0066CC' : e.kind === 'recommendation' ? '#1FBC8E' : '#001F5E' }} />
+                  <span className="absolute -start-[1.72rem] top-1 h-3.5 w-3.5 rounded-full border-2 border-white" style={{ background: e.kind === 'observation' ? '#5B6B8C' : e.kind === 'detection' ? '#D92D20' : e.kind === 'investigation' ? 'var(--color-se-blue)' : e.kind === 'recommendation' ? '#1FBC8E' : 'var(--color-se-navy)' }} />
                   <div className="flex flex-wrap items-baseline gap-2 text-[0.75rem]">
                     <span className="eyebrow !text-[0.7rem]">{p(STAGE_LABEL[e.kind])}</span>
                     <span className="num text-muted">{formatTime(e.atUtc, locale)}</span>
@@ -260,7 +260,7 @@ export function SubstationInvestigation({ substationId }: { substationId: string
                       <td>{f.busSection}</td>
                       <td className="num">{fmt1(f.loadMw)}</td>
                       <td>
-                        <span className="chip" style={{ background: `${c}18`, color: c }}>
+                        <span className="chip" style={{ background: `color-mix(in srgb, ${c} 9%, transparent)`, color: c }}>
                           {t(st)}
                         </span>
                       </td>

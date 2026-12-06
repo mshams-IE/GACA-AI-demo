@@ -1,8 +1,7 @@
-import { Clapperboard, Maximize, Minimize, MonitorPlay, Pause, Play, RotateCcw, Type, Wind } from 'lucide-react'
+import { Clapperboard, Palette, Maximize, Minimize, MonitorPlay, Pause, Play, RotateCcw, Type, Wind } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import logoAr from '../assets/brand/se-logo-ar.svg?url'
-import logoEn from '../assets/brand/se-logo-en.svg?url'
+import { BRANDS, useBrand, useBrandStore, type BrandId } from './brand'
 import { SNAPSHOT } from '../data/snapshot'
 import { formatDate, formatTime, toMs, type TimeWindow } from '../domain/time'
 import { Segmented } from '../features/shared/ui'
@@ -27,7 +26,7 @@ function ClockControl() {
     <div className="flex items-center gap-2 rounded-2xl border border-se-line bg-se-surface px-2 py-1.5 sm:gap-3 sm:px-3" data-testid="clock">
       <button
         type="button"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-se-blue text-white hover:bg-[#0057ad]"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-se-blue text-white hover:bg-[var(--color-se-blue-hover)]"
         aria-label={playing ? t('pause') : t('replay')}
         onClick={() => {
           if (!playing && clockMs >= end) setClock(start)
@@ -80,8 +79,32 @@ function ClockControl() {
   )
 }
 
+/** The current brand's logo. A wide wordmark reads at about a line of text; a crest takes the full height. */
+export function BrandLogo({ className = '', wordmarkClassName = 'h-[1.2rem] w-auto sm:h-[1.35rem]' }: { className?: string; wordmarkClassName?: string }) {
+  const { locale } = useT()
+  const brand = useBrand()
+  return <img src={brand.logo[locale]} alt={brand.name[locale]} data-shape={brand.logoShape} className={brand.logoShape === 'wordmark' ? wordmarkClassName : className} data-testid="brand-logo" />
+}
+
+/** One tap switches between Cloudera and the original SE branding; the choice is remembered on this screen. */
+function BrandSwitch() {
+  const brand = useBrandStore((s) => s.brand)
+  const setBrand = useBrandStore((s) => s.setBrand)
+  const { locale } = useT()
+  const ids = Object.keys(BRANDS) as BrandId[]
+  const next = ids[(ids.indexOf(brand) + 1) % ids.length]
+  const label = locale === 'ar' ? `التبديل إلى هوية ${BRANDS[next].label}` : `Switch to ${BRANDS[next].label} branding`
+  return (
+    <button type="button" className="btn btn-ghost !px-3" onClick={() => setBrand(next)} title={label} aria-label={label} data-testid="brand-switch" data-brand={brand}>
+      <Palette size={16} />
+      <span className="hidden text-[0.75rem] 2xl:inline">{BRANDS[next].label}</span>
+    </button>
+  )
+}
+
 export function TopBar() {
   const { t, locale } = useT()
+  const brand = useBrand()
   const setLocale = useApp((s) => s.setLocale)
   const window = useApp((s) => s.window)
   const setWindow = useApp((s) => s.setWindow)
@@ -102,11 +125,13 @@ export function TopBar() {
   const scales = [1, 1.12, 1.25]
   return (
     <header className="no-print flex h-[5.2rem] shrink-0 items-center gap-2 border-b border-se-line bg-white px-3 sm:gap-4 sm:px-5">
-      <img src={locale === 'ar' ? logoAr : logoEn} alt={locale === 'ar' ? 'الشركة السعودية للكهرباء' : 'Saudi Electricity'} className="h-[2.6rem] w-auto sm:h-[3.4rem]" />
-      <div className="me-auto hidden min-w-0 border-s border-se-line ps-4 leading-tight sm:block">
+      <BrandLogo className="h-[2.6rem] w-auto sm:h-[3.4rem]" />
+      {/* A wide wordmark leaves little room: the title then shows only on wide screens. */}
+      <div className={`me-auto hidden min-w-0 border-s border-se-line ps-4 leading-tight ${brand.logoShape === 'wordmark' ? 'min-[1760px]:block' : 'sm:block'}`}>
         <h1 className="truncate text-[1.45rem] font-semibold tracking-tight text-se-navy">{t('appTitle')}</h1>
         <div className="truncate text-[0.85rem] text-muted">{t('expertName')}</div>
       </div>
+      {brand.logoShape === 'wordmark' && <span className="me-auto min-[1760px]:hidden" aria-hidden />}
       <ViewSwitch />
       <div className={report ? 'hidden' : 'hidden whitespace-nowrap min-[1700px]:block'}>
         <Segmented<TimeWindow>
@@ -122,6 +147,7 @@ export function TopBar() {
       </div>
       <ClockControl />
       <div className="flex items-center gap-1.5">
+        <BrandSwitch />
         <button type="button" className="btn btn-ghost !px-3" onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')} data-testid="lang-toggle" aria-label="language">
           {locale === 'ar' ? 'EN' : 'ع'}
         </button>

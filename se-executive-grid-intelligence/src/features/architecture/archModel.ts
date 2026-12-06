@@ -249,11 +249,11 @@ export const FLOWS: ArchFlow[] = [
 ]
 
 export const FLOW_COLOR: Record<FlowKind, string> = {
-  telemetry: '#0066CC',
+  telemetry: 'var(--color-se-blue)',
   event: '#E08A00',
   batch: '#6B7FA8',
   ai: '#1FBC8E',
-  governance: '#001F5E',
+  governance: 'var(--color-se-navy)',
 }
 
 export const FLOW_LABEL: Record<FlowKind, Bilingual> = {

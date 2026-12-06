@@ -1,3 +1,4 @@
+import { currentBrand } from '../../app/brand'
 import type { Bilingual, Locale } from '../../domain/types'
 import { formatDateTime } from '../../domain/time'
 import type { BriefDraft } from '../../services/tools'
@@ -26,11 +27,12 @@ function column(b: BriefDraft, locale: Locale) {
 }
 
 export function briefToHtml(b: BriefDraft) {
+  const { hex } = currentBrand()
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(b.title.en)}</title><style>
-body{font-family:'IBM Plex Sans Arabic','Segoe UI',system-ui,sans-serif;color:#001F5E;margin:32px;background:#fff}
+body{font-family:'IBM Plex Sans Arabic','Segoe UI',system-ui,sans-serif;color:${hex.navy};margin:32px;background:#fff}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:40px}
-article{border-top:4px solid #0066CC;padding-top:16px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#0066CC;margin:18px 0 4px}
+article{border-top:4px solid ${hex.primary};padding-top:16px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:${hex.primary};margin:18px 0 4px}
 [dir=rtl] h2{letter-spacing:0}
 p,li{font-size:14px;line-height:1.6;margin:0}ul{margin:0;padding-inline-start:20px}
 .meta{font-size:12px;color:#5B6B8C}footer{margin-top:20px;font-size:11px;color:#5B6B8C}

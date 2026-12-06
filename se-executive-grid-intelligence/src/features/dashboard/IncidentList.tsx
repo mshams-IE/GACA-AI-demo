@@ -96,7 +96,7 @@ function RestorationCountdown({ eventMs, est, clockMs }: { eventMs: number; est:
         <span className="num font-medium text-se-navy">{text}</span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-se-surface" dir="ltr">
-        <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${pct}%`, background: clockMs < close ? '#0066CC' : '#E08A00' }} />
+        <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${pct}%`, background: clockMs < close ? 'var(--color-se-blue)' : '#E08A00' }} />
       </div>
     </div>
   )

@@ -8,8 +8,8 @@ interface Look {
 }
 
 const LOOK: Record<AgentStepId, Look> = {
-  orchestrator: { body: '#001F5E', accent: '#1FBC8E', headRadius: 9, antenna: 'twin' },
-  topology: { body: '#0066CC', accent: '#7FD3FF', headRadius: 15, antenna: 'fork' },
+  orchestrator: { body: 'var(--color-se-navy)', accent: '#1FBC8E', headRadius: 9, antenna: 'twin' },
+  topology: { body: 'var(--color-se-blue)', accent: '#7FD3FF', headRadius: 15, antenna: 'fork' },
   diagnostics: { body: '#0B6E8A', accent: '#8AF0E0', headRadius: 4, antenna: 'dish' },
   customer: { body: '#2E5BA8', accent: '#A9C8FF', headRadius: 13, antenna: 'ball' },
   planning: { body: '#0E8A66', accent: '#B8F5DE', headRadius: 6, antenna: 'ball' },

@@ -1,8 +1,7 @@
 import { ChevronLeft, ChevronRight, Printer, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import logoAr from '../assets/brand/se-logo-ar.svg?url'
-import logoEn from '../assets/brand/se-logo-en.svg?url'
+import { BrandLogo } from '../app/TopBar'
 import { SNAPSHOT } from '../data/snapshot'
 import { computeKpis, isIncidentActive } from '../domain/analytics'
 import { formatDate, formatTime, toIso, toMs } from '../domain/time'
@@ -45,7 +44,7 @@ function usePackData() {
   }, [minute, window, budgetSarM, windowHours, demandGrowthPct, ambientDeltaC])
 }
 
-function Big({ label, value, tone = '#001F5E', suffix = '' }: { label: string; value: number; tone?: string; suffix?: string }) {
+function Big({ label, value, tone = 'var(--color-se-navy)', suffix = '' }: { label: string; value: number; tone?: string; suffix?: string }) {
   return (
     <div className="rounded-3xl bg-se-surface px-7 py-6">
       <div className="text-[1.05rem] text-muted">{label}</div>
@@ -76,11 +75,10 @@ function Scaled({ children }: { children: ReactNode }) {
 }
 
 function Slide({ n, total, eyebrow, title, children, print }: { n: number; total: number; eyebrow: string; title: string; children: ReactNode; print?: boolean }) {
-  const { locale } = useT()
   return (
     <section className="pack-slide flex h-[720px] w-[1280px] flex-col overflow-hidden rounded-[28px] bg-white px-16 py-10 text-ink shadow-2xl" data-testid={print ? undefined : `pack-slide-${n}`}>
       <div className="flex items-center justify-between">
-        <img src={locale === 'ar' ? logoAr : logoEn} alt="" className="h-12 w-auto" />
+        <BrandLogo className="h-12 w-auto" wordmarkClassName="h-7 w-auto" />
         <span className="num text-[1rem] text-muted">
           {n} / {total}
         </span>
@@ -107,10 +105,10 @@ export function ExecutivePack() {
     title: L(`Grid status at ${formatTime(d.minute, 'en')}`, `حالة الشبكة الساعة ${formatTime(d.minute, 'ar')}`),
     body: (
       <div className="grid h-full grid-cols-2 gap-5">
-        <Big label={t('kpiIncidents')} value={d.kpis.activeIncidents} tone={d.kpis.criticalIncidents ? '#D92D20' : '#001F5E'} />
+        <Big label={t('kpiIncidents')} value={d.kpis.activeIncidents} tone={d.kpis.criticalIncidents ? '#D92D20' : 'var(--color-se-navy)'} />
         <Big label={t('kpiCustomers')} value={d.kpis.interrupted.connections} tone="#D92D20" />
         <Big label={t('kpiAttention')} value={d.kpis.attention} tone="#E08A00" />
-        <Big label={t('kpiProgress')} value={Math.round(d.kpis.progress.pct)} suffix="%" tone="#0066CC" />
+        <Big label={t('kpiProgress')} value={Math.round(d.kpis.progress.pct)} suffix="%" tone="var(--color-se-blue)" />
       </div>
     ),
   })

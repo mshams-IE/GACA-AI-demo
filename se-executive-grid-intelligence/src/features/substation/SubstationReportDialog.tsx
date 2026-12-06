@@ -190,12 +190,12 @@ function ReportBody({ report, agents }: { report: SubstationReport; agents: Agen
   const tiles = [
     { l: ar ? 'مغذيات منقطعة' : 'Feeders interrupted', v: `${out} / ${report.feeders.length}`, c: out ? '#D92D20' : '#0E8A66' },
     { l: ar ? 'توصيلات منقطعة' : 'Connections interrupted', v: fmtInt(report.connections), c: report.connections ? '#D92D20' : '#0E8A66' },
-    { l: ar ? 'حمل غير مخدوم' : 'Unserved load', v: `${fmt1(report.unservedMw)} MW`, c: '#001F5E' },
+    { l: ar ? 'حمل غير مخدوم' : 'Unserved load', v: `${fmt1(report.unservedMw)} MW`, c: 'var(--color-se-navy)' },
     { l: ar ? 'أمان N-1' : 'N-1 security', v: report.condition.nMinus1 ? (ar ? 'متوفر' : 'Secure') : ar ? 'غير متوفر' : 'Not secure', c: report.condition.nMinus1 ? '#0E8A66' : '#D92D20' },
     { l: t('healthIndex'), v: `${report.condition.healthIndex}/100`, c: report.condition.healthIndex < 60 ? '#D92D20' : report.condition.healthIndex < 80 ? '#E08A00' : '#0E8A66' },
   ]
   const events = [
-    ...(report.incident ? report.incident.timeline.filter((e) => toMs(e.atUtc) <= report.clockMs).map((e) => ({ at: e.atUtc, text: e.text, ref: e.evidenceRef, tone: e.kind === 'detection' ? '#D92D20' : '#0066CC' })) : []),
+    ...(report.incident ? report.incident.timeline.filter((e) => toMs(e.atUtc) <= report.clockMs).map((e) => ({ at: e.atUtc, text: e.text, ref: e.evidenceRef, tone: e.kind === 'detection' ? '#D92D20' : 'var(--color-se-blue)' })) : []),
     ...report.alarms.map((a) => ({ at: a.atUtc, text: a.text, ref: a.id, tone: a.severity === 'alarm' ? '#D92D20' : '#E08A00' })),
   ].sort((a, b) => toMs(b.at) - toMs(a.at))
 
@@ -245,7 +245,7 @@ function ReportBody({ report, agents }: { report: SubstationReport; agents: Agen
             {report.feeders.map((f) => {
               const c = f.status === 'interrupted' ? '#D92D20' : f.status === 'partial' ? '#E08A00' : '#0E8A66'
               return (
-                <span key={f.id} className="num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.72rem] font-semibold" style={{ background: `${c}14`, color: c }} title={f.tieId ? `${f.tieId}` : undefined}>
+                <span key={f.id} className="num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.72rem] font-semibold" style={{ background: `color-mix(in srgb, ${c} 8%, transparent)`, color: c }} title={f.tieId ? `${f.tieId}` : undefined}>
                   <span dir="ltr">{f.id}</span> · {fmtInt(f.connections)}
                 </span>
               )

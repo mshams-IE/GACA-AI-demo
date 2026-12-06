@@ -185,7 +185,7 @@ export function PlanningPage() {
                 <label htmlFor="growth" className="font-medium">
                   {t('demandChange')}
                 </label>
-                <span className="num text-[1.3rem] font-semibold" style={{ color: growth ? '#9A6200' : '#001F5E' }} data-testid="growth-value">
+                <span className="num text-[1.3rem] font-semibold" style={{ color: growth ? '#9A6200' : 'var(--color-se-navy)' }} data-testid="growth-value">
                   +{growth}%
                 </span>
               </div>
@@ -229,7 +229,7 @@ export function PlanningPage() {
                 <div key={s.k} className="rounded-2xl bg-se-surface p-3.5">
                   <div className="text-[0.78rem] text-muted">{s.k}</div>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                    <span className="num whitespace-nowrap text-[1.6rem] font-semibold" style={{ color: s.good ? '#0E8A66' : '#001F5E' }}>
+                    <span className="num whitespace-nowrap text-[1.6rem] font-semibold" style={{ color: s.good ? '#0E8A66' : 'var(--color-se-navy)' }}>
                       {s.plan}
                     </span>
                     <span className="num whitespace-nowrap text-[0.8rem] text-muted line-through decoration-muted/40">{s.base}</span>
@@ -261,7 +261,7 @@ export function PlanningPage() {
                     <XAxis dataKey="hour" type="number" domain={[0, 72]} ticks={[0, 6, 12, 24, 36, 48, 60, 72]} tick={{ fontSize: 11, fill: '#5B6B8C' }} unit="h" />
                     <YAxis tick={{ fontSize: 11, fill: '#5B6B8C' }} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
                     <Tooltip formatter={(v) => fmtInt(Number(v))} labelFormatter={(v) => `${v} h`} />
-                    <ReferenceLine x={windowHours} stroke="#0066CC" strokeDasharray="4 4" label={{ value: t('targetWindow'), fontSize: 10, fill: '#0066CC', position: 'insideTopRight' }} />
+                    <ReferenceLine x={windowHours} stroke="var(--color-se-blue)" strokeDasharray="4 4" label={{ value: t('targetWindow'), fontSize: 10, fill: 'var(--color-se-blue)', position: 'insideTopRight' }} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Line type="stepAfter" dataKey="baseline" name={t('baseline')} stroke="#8A94A6" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
                     <Line type="stepAfter" dataKey="plan" name={t('plan')} stroke="#1FBC8E" strokeWidth={3} dot={false} isAnimationActive={false} />
@@ -277,7 +277,7 @@ export function PlanningPage() {
                     <XAxis dataKey="budgetSarM" tick={{ fontSize: 11, fill: '#5B6B8C' }} tickFormatter={(v) => `${v}M`} />
                     <YAxis tick={{ fontSize: 11, fill: '#5B6B8C' }} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
                     <Tooltip formatter={(v) => fmtInt(Number(v))} labelFormatter={(v) => `SAR ${v}M`} />
-                    <ReferenceLine x={Math.round(budget)} stroke="#0066CC" strokeDasharray="4 4" />
+                    <ReferenceLine x={Math.round(budget)} stroke="var(--color-se-blue)" strokeDasharray="4 4" />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Bar dataKey="restoredInWindow" name={t('restored')} fill="#1FBC8E" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     <Line dataKey="exposure" name={t('exposure')} stroke="#E08A00" strokeWidth={2.5} isAnimationActive={false} />

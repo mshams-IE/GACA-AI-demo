@@ -13,6 +13,8 @@ The address to open is the file or URL with the kiosk flag after `#/`, for examp
 file:///C:/exhibition/grid.html#/?kiosk=1&stories=riyadh,khobar&langs=ar,en
 ```
 
+The screen shows Cloudera branding; add `&brand=se` for the original SE branding.
+
 ## 2. Start Chrome in kiosk mode
 
 Kiosk mode opens one full-screen window with no address bar, tabs or exit button. Chrome or Edge both work; the flags are the same.

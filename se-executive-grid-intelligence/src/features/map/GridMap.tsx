@@ -11,6 +11,7 @@ import { activeInterruptions, statusRank } from '../../domain/network'
 import { fmtInt, useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
 import { STATUS_COLOR, healthColor } from '../shared/ui'
+import { currentBrand, toHex, useBrandStore } from '../../app/brand'
 import { prefersReducedMotion } from '../shared/motion'
 import { BackToKingdom, Breadcrumb, FacilityPin, LayerSwitch, Legend, Map3dToggle, SubstationPopover } from './MapOverlays'
 import { SvgMap } from './SvgMap'
@@ -69,7 +70,10 @@ function regionLevel(layer: string, r: MapData['regions'][number]) {
 }
 
 const FILL_OUTAGE: ExpressionSpecification = ['match', ['coalesce', ['feature-state', 'level'], 0], 3, '#FBE1DE', 2, '#FBE7C7', 1, '#FDF3DC', '#FFFFFF']
-const FILL_CUSTOMER: ExpressionSpecification = ['match', ['coalesce', ['feature-state', 'level'], 0], 3, '#7FB5EC', 2, '#BBD9F7', 1, '#E6F2FF', '#FFFFFF']
+const fillCustomer = (): ExpressionSpecification => {
+  const [lo, mid, hi] = currentBrand().ramp
+  return ['match', ['coalesce', ['feature-state', 'level'], 0], 3, hi, 2, mid, 1, lo, '#FFFFFF']
+}
 
 function feederGeo(data: MapData, focusSs?: string): FeatureCollection<LineString> {
   return {
@@ -115,7 +119,7 @@ function columnGeo(data: MapData, layer: string, focusRegion?: string): FeatureC
     type: 'FeatureCollection',
     features: data.substations.map(({ ss, cond, interrupted }) => {
       const height = interrupted > 0 ? 6_000 + interrupted * 1.6 : 1_500 + Math.max(0, cond.maxLoadPct) * 90
-      const color = layer === 'health' ? healthColor(cond.healthIndex) : layer === 'customer' ? (interrupted ? '#0066CC' : '#9FB3D1') : STATUS_COLOR[cond.status]
+      const color = toHex(layer === 'health' ? healthColor(cond.healthIndex) : layer === 'customer' ? (interrupted ? 'var(--color-se-blue)' : '#9FB3D1') : STATUS_COLOR[cond.status])
       return {
         type: 'Feature',
         properties: { id: ss.id, height, color, dim: focusRegion && ss.regionId !== focusRegion ? 1 : 0 },
@@ -139,7 +143,13 @@ function regionFocusBounds(regionId: string): [number, number, number, number] {
   return [Math.min(...lngs) - m, Math.min(...lats) - m, Math.max(...lngs) + m, Math.max(...lats) + m]
 }
 
-export function GridMap({ compact = false }: { compact?: boolean }) {
+/** MapLibre paint cannot read CSS variables: rebuild the map when the brand changes. */
+export function GridMap(props: { compact?: boolean }) {
+  const brand = useBrandStore((s) => s.brand)
+  return <GridMapInner key={brand} {...props} />
+}
+
+function GridMapInner({ compact = false }: { compact?: boolean }) {
   const [webgl] = useState(webglAvailable)
   const [failed, setFailed] = useState(false)
   if (!webgl || failed) return <SvgMap compact={compact} />
@@ -208,11 +218,11 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
                 'circle-opacity': 0.4,
               },
             },
-            { id: 'region-hover', type: 'line', source: 'regions', paint: { 'line-color': '#0066CC', 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, ['boolean', ['feature-state', 'hover'], false], 2, 0] } },
+            { id: 'region-hover', type: 'line', source: 'regions', paint: { 'line-color': currentBrand().hex.primary, 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, ['boolean', ['feature-state', 'hover'], false], 2, 0] } },
             { id: 'feeder-line', type: 'line', source: 'feeders', minzoom: 9, paint: { 'line-color': ['match', ['get', 'status'], 'interrupted', '#D92D20', 'partial', '#E08A00', '#1FBC8E'], 'line-width': ['case', ['==', ['get', 'focus'], 1], 3.5, 2], 'line-opacity': 0.9 } },
             { id: 'feeder-flow', type: 'line', source: 'feeders', minzoom: 9, filter: ['!=', ['get', 'status'], 'interrupted'], paint: { 'line-color': '#FFFFFF', 'line-width': 1.6, 'line-opacity': 0.85, 'line-dasharray': [0, 4, 3] } },
-            { id: 'tie-line', type: 'line', source: 'ties', minzoom: 9, paint: { 'line-color': '#0066CC', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
-            { id: 'tie-glow', type: 'line', source: 'ties', minzoom: 9, paint: { 'line-color': '#0066CC', 'line-width': 8, 'line-blur': 4, 'line-opacity': 0.25 } },
+            { id: 'tie-line', type: 'line', source: 'ties', minzoom: 9, paint: { 'line-color': currentBrand().hex.primary, 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+            { id: 'tie-glow', type: 'line', source: 'ties', minzoom: 9, paint: { 'line-color': currentBrand().hex.primary, 'line-width': 8, 'line-blur': 4, 'line-opacity': 0.25 } },
             { id: 'service-pt', type: 'circle', source: 'service', minzoom: 9, paint: { 'circle-radius': 5, 'circle-color': ['match', ['get', 'status'], 'interrupted', '#D92D20', 'partial', '#E08A00', '#1FBC8E'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } },
             {
               id: 'region-extrude',
@@ -385,7 +395,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
   useEffect(() => {
     const map = mapRef.current
     if (!map || !loaded) return
-    map.setPaintProperty('region-fill', 'fill-color', layer === 'customer' ? FILL_CUSTOMER : FILL_OUTAGE)
+    map.setPaintProperty('region-fill', 'fill-color', layer === 'customer' ? fillCustomer() : FILL_OUTAGE)
     for (const r of data.regions) {
       map.setFeatureState(
         { source: 'regions', id: r.regionId },
@@ -502,7 +512,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
           const r = data.regions.find((x) => x.regionId === id)!
           const subs = data.substations.filter((s) => s.ss.regionId === id)
           const visible = national && !regionId && subs.length > 0 && !intro && !world
-          const color = layer === 'health' ? healthColor(Math.min(...subs.map((s) => s.cond.healthIndex))) : layer === 'customer' ? '#0066CC' : STATUS_COLOR[r.worst]
+          const color = layer === 'health' ? healthColor(Math.min(...subs.map((s) => s.cond.healthIndex))) : layer === 'customer' ? 'var(--color-se-blue)' : STATUS_COLOR[r.worst]
           const size = layer === 'customer' ? 34 + Math.min(40, Math.sqrt(r.interrupted) / 3) : 38
           return createPortal(
             <button
@@ -514,7 +524,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
                 useApp.getState().selectRegion(id)
               }}
               className="relative flex items-center justify-center rounded-full border-[3px] bg-white font-bold shadow-md transition-transform hover:scale-110"
-              style={{ display: visible ? 'flex' : 'none', width: size, height: size, borderColor: color, color: '#001F5E', fontSize: '0.85rem' }}
+              style={{ display: visible ? 'flex' : 'none', width: size, height: size, borderColor: color, color: 'var(--color-se-navy)', fontSize: '0.85rem' }}
             >
               {r.worst === 'outage' && layer === 'outage' && <span className="pulse-ring absolute inset-0 rounded-full" style={{ border: `2px solid ${color}` }} />}
               <span className="num">{layer === 'customer' ? (r.interrupted ? `${Math.round(r.interrupted / 100) / 10}k` : '0') : subs.length}</span>
@@ -530,7 +540,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
         els.subs.map(({ el, id }) => {
           const s = data.substations.find((x) => x.ss.id === id)!
           const visible = !national || !!regionId
-          const color = layer === 'health' ? healthColor(s.cond.healthIndex) : layer === 'customer' ? (s.interrupted ? '#0066CC' : '#9FB3D1') : STATUS_COLOR[s.cond.status]
+          const color = layer === 'health' ? healthColor(s.cond.healthIndex) : layer === 'customer' ? (s.interrupted ? 'var(--color-se-blue)' : '#9FB3D1') : STATUS_COLOR[s.cond.status]
           const selected = substationId === id
           const sz = layer === 'customer' && s.interrupted ? 14 + Math.min(26, Math.sqrt(s.interrupted) / 4) : selected ? 22 : 16
           return createPortal(
@@ -545,12 +555,12 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
                   if (!compact) useApp.getState().openReport(id)
                 }}
                 className="relative rounded-full border-[3px] border-white shadow-md transition-transform hover:scale-125"
-                style={{ width: sz, height: sz, background: color, outline: selected ? '3px solid #001F5E' : 'none' }}
+                style={{ width: sz, height: sz, background: color, outline: selected ? '3px solid var(--color-se-navy)' : 'none' }}
               >
                 {s.cond.status === 'outage' && layer !== 'health' && <span className="pulse-ring absolute -inset-1 rounded-full" style={{ border: `2px solid ${color}` }} />}
               </button>
               {(showSubLabels || selected) && (
-                <div className="map-label absolute top-full mt-1 text-[0.74rem]" style={{ color: '#001F5E' }}>
+                <div className="map-label absolute top-full mt-1 text-[0.74rem]" style={{ color: 'var(--color-se-navy)' }}>
                   {p(s.ss.name)}
                   {s.interrupted > 0 && <span className="num ms-1 text-sev-red">· {fmtInt(s.interrupted)}</span>}
                 </div>

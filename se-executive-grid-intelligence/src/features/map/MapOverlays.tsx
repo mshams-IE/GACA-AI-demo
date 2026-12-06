@@ -53,7 +53,7 @@ export function Legend() {
       {layer === 'customer' ? (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <span className="inline-block h-3 w-16 rounded" style={{ background: 'linear-gradient(90deg,#FFFFFF,#BBD9F7,#0066CC)' }} />
+            <span className="inline-block h-3 w-16 rounded" style={{ background: 'linear-gradient(90deg,#FFFFFF,var(--color-ramp-2),var(--color-se-blue))' }} />
             <span>{locale === 'ar' ? 'التوصيلات المنقطعة في المنطقة' : 'Interrupted connections in region'}</span>
           </div>
           <div className="flex items-center gap-2">
@@ -65,7 +65,7 @@ export function Legend() {
         <div className="space-y-1">
           {[
             ['#1FBC8E', '≥ 92'],
-            ['#0066CC', '80–91'],
+            ['var(--color-se-blue)', '80–91'],
             ['#E08A00', '60–79'],
             ['#D92D20', '< 60'],
           ].map(([c, l]) => (
@@ -88,7 +88,7 @@ export function Legend() {
       )}
       <div className="mt-2 flex items-center gap-2 border-t border-se-line pt-2">
         <svg width="28" height="6">
-          <line x1="0" y1="3" x2="28" y2="3" stroke="#0066CC" strokeWidth="2" strokeDasharray="4 3" />
+          <line x1="0" y1="3" x2="28" y2="3" stroke="var(--color-se-blue)" strokeWidth="2" strokeDasharray="4 3" />
         </svg>
         <span>{t('tieOpen')}</span>
       </div>

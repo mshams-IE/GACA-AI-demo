@@ -3,6 +3,10 @@
 @import '@fontsource/ibm-plex-sans-arabic/500.css';
 @import '@fontsource/ibm-plex-sans-arabic/600.css';
 @import '@fontsource/ibm-plex-sans-arabic/700.css';
+@import '@fontsource/plus-jakarta-sans/400.css';
+@import '@fontsource/plus-jakarta-sans/500.css';
+@import '@fontsource/plus-jakarta-sans/600.css';
+@import '@fontsource/plus-jakarta-sans/700.css';
 @import 'maplibre-gl/dist/maplibre-gl.css';
 @import '@xyflow/react/dist/style.css';
 
@@ -21,6 +25,39 @@
   --color-sev-red-soft: #fde8e6;
   --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --radius-card: 18px;
+}
+
+/* Brand palettes. The SE values above are the defaults; each brand overrides them here and
+   src/app/brand.ts mirrors the main hex values for MapLibre and exported HTML. */
+:root {
+  --color-se-blue-hover: #0057ad;
+  --color-brand-accent: #1fbc8e;
+  --color-wall-accent: #7fc4ff;
+  --color-ramp-2: #bbd9f7;
+  --color-ramp-3: #7fb5ec;
+  --brand-rgb: 0 102 204;
+  --brand-navy-rgb: 0 31 94;
+  --brand-deep: #000f30;
+  --brand-mid: #0a3a8c;
+}
+html[data-brand='cloudera'] {
+  --color-se-blue: #413cc3;
+  --color-se-blue-hover: #342fa6;
+  --color-se-navy: #120046;
+  --color-se-pale: #ecebfa;
+  --color-se-surface: #f5f8fa;
+  --color-se-line: #e3e8ee;
+  --color-ink: #120046;
+  --color-muted: #5e5b78;
+  --color-brand-accent: #ff550d;
+  --color-wall-accent: #b3b0ff;
+  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --color-ramp-2: #cfccf4;
+  --color-ramp-3: #a6a2e6;
+  --brand-rgb: 65 60 195;
+  --brand-navy-rgb: 18 0 70;
+  --brand-deep: #08001f;
+  --brand-mid: #2b2391;
 }
 
 :root {
@@ -61,7 +98,7 @@ body {
     background: #fff;
     border: 1px solid var(--color-se-line);
     border-radius: var(--radius-card);
-    box-shadow: 0 1px 2px rgb(0 31 94 / 0.04), 0 8px 24px -12px rgb(0 31 94 / 0.12);
+    box-shadow: 0 1px 2px rgb(var(--brand-navy-rgb) / 0.04), 0 8px 24px -12px rgb(var(--brand-navy-rgb) / 0.12);
   }
 
   .section-title {
@@ -103,7 +140,7 @@ body {
     color: #fff;
   }
   .btn-primary:hover {
-    background: #0057ad;
+    background: var(--color-se-blue-hover);
   }
   .btn-ghost {
     background: transparent;
@@ -138,6 +175,7 @@ body {
     gap: 2px;
   }
   .seg button {
+    white-space: nowrap;
     border-radius: 999px;
     padding: 0.35rem 0.85rem;
     font-size: 0.85rem;
@@ -148,12 +186,12 @@ body {
   .seg button[aria-pressed='true'] {
     background: #fff;
     color: var(--color-se-blue);
-    box-shadow: 0 1px 3px rgb(0 31 94 / 0.15);
+    box-shadow: 0 1px 3px rgb(var(--brand-navy-rgb) / 0.15);
   }
 }
 
 :focus-visible {
-  outline: 3px solid rgb(0 102 204 / 0.45);
+  outline: 3px solid rgb(var(--brand-rgb) / 0.45);
   outline-offset: 2px;
 }
 
@@ -199,7 +237,7 @@ body {
   }
 }
 .running-bar {
-  background: linear-gradient(90deg, transparent, rgb(0 102 204 / 0.35), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--brand-rgb) / 0.35), transparent);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -280,10 +318,10 @@ html[data-reduced-motion='true'] *::after {
   }
 }
 .arch-node.arch-lit {
-  box-shadow: 0 0 0 6px rgb(0 102 204 / 0.14), 0 14px 32px -12px rgb(0 102 204 / 0.55);
+  box-shadow: 0 0 0 6px rgb(var(--brand-rgb) / 0.14), 0 14px 32px -12px rgb(var(--brand-rgb) / 0.55);
 }
 .arch-node:hover {
-  box-shadow: 0 10px 26px -14px rgb(0 31 94 / 0.45);
+  box-shadow: 0 10px 26px -14px rgb(var(--brand-navy-rgb) / 0.45);
 }
 .react-flow__handle {
   opacity: 0;
@@ -291,12 +329,12 @@ html[data-reduced-motion='true'] *::after {
 }
 
 .agent-live {
-  border-color: #0066cc !important;
-  box-shadow: 0 0 0 4px rgb(0 102 204 / 0.18), 0 0 18px rgb(0 102 204 / 0.35);
+  border-color: var(--color-se-blue) !important;
+  box-shadow: 0 0 0 4px rgb(var(--brand-rgb) / 0.18), 0 0 18px rgb(var(--brand-rgb) / 0.35);
   animation: agent-pulse 1.1s ease-in-out infinite;
 }
 @keyframes agent-pulse {
-  50% { box-shadow: 0 0 0 7px rgb(0 102 204 / 0.08), 0 0 26px rgb(0 102 204 / 0.45); }
+  50% { box-shadow: 0 0 0 7px rgb(var(--brand-rgb) / 0.08), 0 0 26px rgb(var(--brand-rgb) / 0.45); }
 }
 .stream-caret::after {
   content: '';
@@ -305,7 +343,7 @@ html[data-reduced-motion='true'] *::after {
   height: 1em;
   margin-inline-start: 2px;
   vertical-align: -0.12em;
-  background: #0066cc;
+  background: var(--color-se-blue);
   animation: caret 0.9s steps(1) infinite;
 }
 @keyframes caret { 50% { opacity: 0; } }
@@ -337,10 +375,10 @@ html[data-reduced-motion='true'] *::after {
 [data-reduced-motion='true'] .spark-dot { animation: none; }
 
 .wall {
-  background: radial-gradient(120% 90% at 20% 0%, #0a3a8c 0%, #001f5e 45%, #000f30 100%);
+  background: radial-gradient(120% 90% at 20% 0%, var(--brand-mid) 0%, var(--color-se-navy) 45%, var(--brand-deep) 100%);
 }
 .pack {
-  background: radial-gradient(120% 90% at 50% 0%, #0a3a8c 0%, #001f5e 55%, #000f30 100%);
+  background: radial-gradient(120% 90% at 50% 0%, var(--brand-mid) 0%, var(--color-se-navy) 55%, var(--brand-deep) 100%);
 }
 .wall-btn {
   display: inline-flex;
@@ -355,7 +393,7 @@ html[data-reduced-motion='true'] *::after {
   transition: background 0.2s;
 }
 .wall-btn:hover { background: rgb(255 255 255 / 0.18); }
-.wall-btn[aria-pressed='true'] { background: #0066cc; border-color: #0066cc; }
+.wall-btn[aria-pressed='true'] { background: var(--color-se-blue); border-color: var(--color-se-blue); }
 .wall-btn:disabled { opacity: 0.35; }
 .ticker { animation: ticker 60s linear infinite; }
 .ticker-rtl { animation-name: ticker-rtl; }
@@ -372,7 +410,7 @@ html[data-reduced-motion='true'] *::after {
 }
 
 .spotlight {
-  box-shadow: 0 0 0 9999px rgb(0 15 48 / 0.45), 0 0 0 3px #1fbc8e, 0 0 32px 6px rgb(31 188 142 / 0.45);
+  box-shadow: 0 0 0 9999px rgb(var(--brand-navy-rgb) / 0.45), 0 0 0 3px #1fbc8e, 0 0 32px 6px rgb(31 188 142 / 0.45);
   transition: left 0.45s ease, top 0.45s ease, width 0.45s ease, height 0.45s ease;
   animation: spot-in 0.5s ease-out;
 }

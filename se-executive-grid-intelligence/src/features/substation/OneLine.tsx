@@ -28,14 +28,14 @@ export function OneLine({ substationId }: { substationId: string }) {
   return (
     <div className="overflow-x-auto" dir="ltr" data-testid="one-line">
       <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[44rem] w-full" role="img" aria-label="one-line diagram">
-        <line x1={60} y1={30} x2={W - 60} y2={30} stroke="#001F5E" strokeWidth={5} />
-        <text x={60} y={20} fontSize={13} fontWeight={600} fill="#001F5E">
+        <line x1={60} y1={30} x2={W - 60} y2={30} stroke="var(--color-se-navy)" strokeWidth={5} />
+        <text x={60} y={20} fontSize={13} fontWeight={600} fill="var(--color-se-navy)">
           {ss.voltageLevelsKv[0]} kV
         </text>
         {txs.map((tx, i) => {
           const st = transformerState(tx, clockMs)
           const x = 60 + (i + 0.5) * ((W - 120) / txs.length)
-          const color = st === 'tripped' ? '#D92D20' : st === 'planned_outage' ? '#8A94A6' : '#0066CC'
+          const color = st === 'tripped' ? '#D92D20' : st === 'planned_outage' ? '#8A94A6' : 'var(--color-se-blue)'
           const loadPct = (transformerLoadMva(tx, clockMs) / tx.ratingMva) * 100
           const bi = buses.indexOf(tx.busSection)
           const targetX = bi >= 0 ? busX(bi) + busW / 2 : x
@@ -45,7 +45,7 @@ export function OneLine({ substationId }: { substationId: string }) {
               <rect x={x - 9} y={58} width={18} height={12} fill={st === 'in_service' ? color : '#fff'} stroke={color} strokeWidth={2} />
               <circle cx={x} cy={96} r={18} fill="#fff" stroke={color} strokeWidth={3} />
               <circle cx={x} cy={120} r={18} fill="#fff" stroke={color} strokeWidth={3} strokeDasharray={st === 'planned_outage' ? '4 3' : undefined} />
-              <text x={x + 28} y={100} fontSize={13} fontWeight={700} fill="#001F5E">
+              <text x={x + 28} y={100} fontSize={13} fontWeight={700} fill="var(--color-se-navy)">
                 TX-{tx.busSection} · {tx.ratingMva} MVA
               </text>
               <text x={x + 28} y={118} fontSize={12} fill={color} fontWeight={600}>
@@ -74,8 +74,8 @@ export function OneLine({ substationId }: { substationId: string }) {
           const step = (x1 - x0) / Math.max(maxFeeders, fs.length)
           return (
             <g key={b}>
-              <line x1={x0} y1={busY} x2={x1} y2={busY} stroke={live ? '#001F5E' : '#D92D20'} strokeWidth={6} />
-              <text x={x0} y={busY - 10} fontSize={12} fontWeight={600} fill="#001F5E">
+              <line x1={x0} y1={busY} x2={x1} y2={busY} stroke={live ? 'var(--color-se-navy)' : '#D92D20'} strokeWidth={6} />
+              <text x={x0} y={busY - 10} fontSize={12} fontWeight={600} fill="var(--color-se-navy)">
                 {locale === 'ar' ? `القضيب ${b}` : `Bus ${b}`} · {ss.voltageLevelsKv[1]} kV
               </text>
               {fs.map((f, k) => {
@@ -89,7 +89,7 @@ export function OneLine({ substationId }: { substationId: string }) {
                     <line x1={fx} y1={busY} x2={fx} y2={busY + 70} stroke={c} strokeWidth={3} />
                     <rect x={fx - 6} y={busY + 18} width={12} height={12} fill={st === 'energised' ? c : '#fff'} stroke={c} strokeWidth={2} />
                     <path d={`M${fx - 6},${busY + 70} L${fx + 6},${busY + 70} L${fx},${busY + 80} Z`} fill={c} />
-                    <text x={fx} y={busY + 98} fontSize={11} textAnchor="middle" fill="#001F5E" fontWeight={600}>
+                    <text x={fx} y={busY + 98} fontSize={11} textAnchor="middle" fill="var(--color-se-navy)" fontWeight={600}>
                       {f.id.slice(-2)}
                     </text>
                     <text x={fx} y={busY + 112} fontSize={10} textAnchor="middle" fill="#5B6B8C">
@@ -102,9 +102,9 @@ export function OneLine({ substationId }: { substationId: string }) {
                     )}
                     {tie && (
                       <g>
-                        <line x1={fx} y1={busY + 80} x2={fx} y2={busY + 150} stroke="#0066CC" strokeWidth={2} strokeDasharray="5 4" />
-                        <rect x={fx - 34} y={busY + 150} width={68} height={22} rx={6} fill="#E6F2FF" stroke="#0066CC" />
-                        <text x={fx} y={busY + 165} fontSize={10} textAnchor="middle" fill="#0066CC" fontWeight={600}>
+                        <line x1={fx} y1={busY + 80} x2={fx} y2={busY + 150} stroke="var(--color-se-blue)" strokeWidth={2} strokeDasharray="5 4" />
+                        <rect x={fx - 34} y={busY + 150} width={68} height={22} rx={6} fill="var(--color-se-pale)" stroke="var(--color-se-blue)" />
+                        <text x={fx} y={busY + 165} fontSize={10} textAnchor="middle" fill="var(--color-se-blue)" fontWeight={600}>
                           {tie.toFeederId}
                         </text>
                       </g>

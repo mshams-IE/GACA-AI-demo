@@ -151,6 +151,16 @@ The **Al Khobar** story has four steps: the report sliced to Al Khobar, then Nou
 
 Optional drill: in the expanded agent view, choose a *failure drill* (for example *Diagnostics · permanent*) and re-run. The failed step blocks the recommendation. Change the budget or the substation after a run and the result is marked stale.
 
+## Branding (Cloudera or SE)
+
+The app wears **Cloudera** branding by default and keeps the original **SE** branding one tap away:
+
+- **In the app:** the palette button in the top bar switches between the two brands. The choice is remembered on that screen.
+- **By link:** add `brand=cloudera` or `brand=se` after the route, for example `#/overview?brand=se` or `#/?kiosk=1&brand=se`. The link wins over the remembered choice, so an exhibition screen stays on the brand in its URL, reloads included.
+- **Per deployment:** set `VITE_BRAND=se` at build time to make SE the default.
+
+Everything brand-specific lives in two places: `src/app/brand.ts` (name, logo, logo shape and the hex values MapLibre and the exported brief need) and the `html[data-brand=…]` blocks at the top of `src/index.css` (colours, font). Components use the `se-*` colour tokens or `var(--color-se-blue)`, never a brand hex, so a new brand is one entry in each file. The Cloudera logo and colours (violet #413CC3, deep indigo #120046, orange #FF550D, Plus Jakarta Sans) were taken from www.cloudera.com. `e2e/brand.spec.ts` covers the switch and the URL option.
+
 ## Exhibition mode (unattended loop)
 
 For a screen left running at a stand, open the app with `#/?kiosk=1`. It opens straight into the presenter, plays with captions, loops forever and needs no click. Options go after the flag, for example `#/?kiosk=1&stories=riyadh,khobar&langs=ar,en&idle=60`:
@@ -163,6 +173,7 @@ For a screen left running at a stand, open the app with `#/?kiosk=1`. It opens s
 | `idle` | `60` | Seconds without a touch before a paused tour resumes from the step it is on. |
 | `reload` | `10` | Reload the page every N loops to clear slow memory growth over a day; `0` never reloads. |
 | `tour` | `1` | Duration multiplier, mainly for tests (`0.1` runs ten times faster). |
+| `brand` | Cloudera | `brand=se` shows the original SE branding (see *Branding*). |
 
 In this mode the presenter bar keeps its controls (previous, play/pause, next, the step dots, language, captions, narration and a button that folds the bar down to its buttons), while the command-wall button and the microphone are hidden. Drag the bar by its grip (⋮⋮) anywhere on the screen; a double-click on the grip puts it back at the bottom, and the position is remembered. The cursor hides after 3 seconds without movement. A title card names each story before it plays. Each loop starts from a clean session and nothing is saved to the browser: no assigned actions or briefs pile up. A touch on the page, or a press of pause, previous, next or a step dot, hands control to the person at the screen: autoplay stops and a note counts down to the restart. After the idle time without a touch the tour resumes from the step it is on; play resumes it at once. The screen is kept awake with the Screen Wake Lock API where the browser offers it. A step that waits on the investigation is moved on after twice its duration, a page error skips to the next step, and three errors in one loop reload the page. The loop position survives a reload, so the rotation carries on.
 

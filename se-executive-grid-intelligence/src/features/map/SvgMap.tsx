@@ -24,7 +24,7 @@ function projector(bb: BBox) {
 }
 
 const fillFor = (layer: string, level: number) =>
-  layer === 'customer' ? ['#FFFFFF', '#E6F2FF', '#BBD9F7', '#7FB5EC'][level] : ['#FFFFFF', '#FDF3DC', '#FBE7C7', '#FBE1DE'][level]
+  layer === 'customer' ? ['#FFFFFF', 'var(--color-se-pale)', 'var(--color-ramp-2)', 'var(--color-ramp-3)'][level] : ['#FFFFFF', '#FDF3DC', '#FBE7C7', '#FBE1DE'][level]
 
 /** Offline fallback: real ADM1 geometry rendered as SVG without WebGL or tiles. */
 export function SvgMap({ compact = false }: { compact?: boolean }) {
@@ -68,7 +68,7 @@ export function SvgMap({ compact = false }: { compact?: boolean }) {
               d={d}
               fill={fillFor(layer, level)}
               opacity={regionId && regionId !== id ? 0.55 : 1}
-              stroke={regionId === id ? '#0066CC' : '#9FB3D1'}
+              stroke={regionId === id ? 'var(--color-se-blue)' : '#9FB3D1'}
               strokeWidth={regionId === id ? 2.5 : 1}
               className="cursor-pointer"
               onClick={() => useApp.getState().selectRegion(id)}
@@ -95,7 +95,7 @@ export function SvgMap({ compact = false }: { compact?: boolean }) {
             .map(({ t, from, to }) => {
               const a = proj(from.serviceArea)
               const b = proj(to.serviceArea)
-              return <line key={t.id} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#0066CC" strokeWidth={2.5} strokeDasharray="8 6" />
+              return <line key={t.id} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--color-se-blue)" strokeWidth={2.5} strokeDasharray="8 6" />
             })}
         {SNAPSHOT.cities
           .filter((c) => c.rank === 1 || zoomed)
@@ -110,7 +110,7 @@ export function SvgMap({ compact = false }: { compact?: boolean }) {
         {data.substations.map(({ ss, cond, interrupted }) => {
           const [x, y] = proj(ss.coordinates)
           if (x < -20 || y < -20 || x > W + 20 || y > H + 20) return null
-          const color = layer === 'health' ? healthColor(cond.healthIndex) : layer === 'customer' ? (interrupted ? '#0066CC' : '#9FB3D1') : STATUS_COLOR[cond.status]
+          const color = layer === 'health' ? healthColor(cond.healthIndex) : layer === 'customer' ? (interrupted ? 'var(--color-se-blue)' : '#9FB3D1') : STATUS_COLOR[cond.status]
           const r = layer === 'customer' && interrupted ? 7 + Math.min(14, Math.sqrt(interrupted) / 8) : substationId === ss.id ? 11 : 8
           return (
             <g
@@ -124,9 +124,9 @@ export function SvgMap({ compact = false }: { compact?: boolean }) {
               }}
             >
               {cond.status === 'outage' && <circle cx={x} cy={y} r={r + 6} fill="none" stroke={color} strokeWidth={2} opacity={0.5} />}
-              <circle cx={x} cy={y} r={r} fill={color} stroke={substationId === ss.id ? '#001F5E' : '#fff'} strokeWidth={3} />
+              <circle cx={x} cy={y} r={r} fill={color} stroke={substationId === ss.id ? 'var(--color-se-navy)' : '#fff'} strokeWidth={3} />
               {zoomed && (
-                <text x={x} y={y - r - 6} textAnchor="middle" fontSize={13} fontWeight={600} fill="#001F5E" stroke="#fff" strokeWidth={3} paintOrder="stroke">
+                <text x={x} y={y - r - 6} textAnchor="middle" fontSize={13} fontWeight={600} fill="var(--color-se-navy)" stroke="#fff" strokeWidth={3} paintOrder="stroke">
                   {p(ss.name)}
                 </text>
               )}
