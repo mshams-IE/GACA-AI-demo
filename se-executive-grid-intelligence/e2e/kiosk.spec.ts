@@ -47,3 +47,15 @@ test('the periodic reload keeps the kiosk running and carries on the rotation', 
   expect(await page.evaluate(() => sessionStorage.getItem('se-grid-intel:kiosk-loop'))).toBe('1')
   await expect(page).toHaveURL(/kiosk=1/)
 })
+
+test('the normal presenter also loops: after the last step the next story starts on its own', async ({ page }) => {
+  await page.addInitScript(() => localStorage.clear())
+  await page.goto('/#/overview?lang=en&tour=0.1')
+  await page.getByTestId('presenter-toggle').click()
+  await expect(page.getByTestId('presenter-loop')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('story-khobar').click()
+  await page.getByTestId('presenter-play').click()
+  await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report')
+  await expect(page.getByTestId('presenter-title')).toHaveText('National situation', { timeout: 30_000 })
+  await expect(page.getByTestId('presenter-play')).toHaveAttribute('aria-label', /pause/i)
+})

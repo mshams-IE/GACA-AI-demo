@@ -1,4 +1,4 @@
-import { Captions, ChevronLeft, ChevronRight, Hand, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
+import { Captions, ChevronLeft, ChevronRight, Hand, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canSpeak, speak, stopSpeaking } from '../voice/voice'
@@ -103,6 +103,8 @@ export function PresenterBar() {
   const [spot, setSpot] = useState<string[]>([])
   const [interlude, setInterlude] = useState<{ title: Bilingual; summary: Bilingual }>()
   const [visitor, setVisitor] = useState(false)
+  // On by default: the presenter may be left running on a screen with nobody beside it.
+  const [looping, setLooping] = useState(true)
   const speaking = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const interludeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -154,9 +156,30 @@ export function PresenterBar() {
     [enter],
   )
 
-  /** Kiosk: after the last step, a title card, then the next story and language of the rotation. */
+  /** A title card, then the next story starts on its own. */
+  const showNext = useCallback(
+    (next: Story, l = useApp.getState().locale) => {
+      clearStepTimers()
+      setPlaying(false)
+      setStep(-1)
+      useApp.getState().setLocale(l)
+      setInterlude({ title: next.title, summary: next.summary })
+      clearTimeout(interludeTimer.current)
+      interludeTimer.current = setTimeout(() => startStory(next, l), 5000 * getTourScale())
+    },
+    [startStory],
+  )
+
+  /**
+   * After the last step. Kiosk: the next story and language of the rotation. Otherwise, with the
+   * loop on: the next story of the picker, in the current language, round and round.
+   */
   const nextLoop = useCallback(() => {
-    if (!kiosk) return
+    if (!kiosk) {
+      const i = STORIES.findIndex((s) => s.id === story.id)
+      showNext(STORIES[(i + 1) % STORIES.length])
+      return
+    }
     loop.current += 1
     saveLoop(loop.current)
     if (kiosk.reloadEvery && loop.current % kiosk.reloadEvery === 0) {
@@ -164,15 +187,8 @@ export function PresenterBar() {
       return
     }
     const plan = loopPlan(kiosk, loop.current)
-    const next = storyById(plan.storyId)
-    clearStepTimers()
-    setPlaying(false)
-    setStep(-1)
-    useApp.getState().setLocale(plan.locale)
-    setInterlude({ title: next.title, summary: next.summary })
-    clearTimeout(interludeTimer.current)
-    interludeTimer.current = setTimeout(() => startStory(next, plan.locale), 5000 * getTourScale())
-  }, [kiosk, startStory])
+    showNext(storyById(plan.storyId), plan.locale)
+  }, [kiosk, story, showNext])
 
   // Kiosk: open straight into the loop, no click needed.
   useEffect(() => {
@@ -249,7 +265,7 @@ export function PresenterBar() {
       const done = elapsed >= duration && !speaking.current && (!s.ready || s.ready())
       if (done || elapsed >= duration * 2 + 4000) {
         if (step < STORY.length - 1) enter(step + 1)
-        else if (kiosk) nextLoop()
+        else if (kiosk || looping) nextLoop()
         else setPlaying(false)
         return
       }
@@ -257,7 +273,7 @@ export function PresenterBar() {
     }
     timer.current = setTimeout(tick, 400)
     return () => clearTimeout(timer.current)
-  }, [playing, step, enter, STORY, kiosk, nextLoop])
+  }, [playing, step, enter, STORY, kiosk, looping, nextLoop])
 
   // Kiosk: a visitor's touch pauses the tour; after the idle time it restarts from the first step.
   useEffect(() => {
@@ -319,6 +335,8 @@ export function PresenterBar() {
     else if (wasOpen.current) {
       wasOpen.current = false
       clearStepTimers()
+      clearTimeout(interludeTimer.current)
+      setInterlude(undefined)
       stopSpeaking()
       setPlaying(false)
     }
@@ -443,6 +461,9 @@ export function PresenterBar() {
                   {narrate ? <Volume2 size={17} /> : <VolumeX size={17} />}
                 </button>
               )}
+              <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${looping ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setLooping(!looping)} aria-pressed={looping} aria-label={locale === 'ar' ? 'تكرار القصص تلقائياً' : 'Loop the stories'} title={locale === 'ar' ? 'تكرار القصص تلقائياً' : 'Loop the stories'} data-testid="presenter-loop">
+                <Repeat size={17} />
+              </button>
               <button
                 type="button"
                 className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
