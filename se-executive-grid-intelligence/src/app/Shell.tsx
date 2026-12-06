@@ -5,7 +5,6 @@ import { SNAPSHOT } from '../data/snapshot'
 import { toMs } from '../domain/time'
 import { AgentDock, AgentExpanded } from '../features/agents/AgentPanel'
 import { ExpertPanel } from '../features/expert/ExpertPanel'
-import { PresenterBar } from '../features/presenter/PresenterBar'
 import { SubstationReportDialog } from '../features/substation/SubstationReportDialog'
 import { bindNavigate } from './controllers'
 import { useT, type DictKey } from './i18n'
@@ -70,6 +69,8 @@ function useDocumentAttributes() {
   }, [reduced])
 }
 
+const KEEP_PARAMS = ['kiosk', 'stories', 'langs', 'voice', 'idle', 'reload', 'tour', 'pace']
+
 /** Two-way sync of the selection and planning scope with URL search params. */
 function useUrlSync() {
   const [params] = useSearchParams()
@@ -110,6 +111,11 @@ function useUrlSync() {
     if (budget !== 5) next.set('budget', String(budget))
     if (growth) next.set('growth', String(growth))
     if (win !== 12) next.set('window', String(win))
+    // Exhibition and test settings are not app state: keep them, so a kiosk reload stays a kiosk.
+    for (const k of KEEP_PARAMS) {
+      const v = params.get(k)
+      if (v !== null) next.set(k, v)
+    }
     if (next.toString() === params.toString()) return
     const pathname = window.location.hash.replace(/^#/, '').split('?')[0] || '/'
     navigate({ pathname, search: next.toString() }, { replace: true })
@@ -150,6 +156,10 @@ export function Shell() {
   useDocumentAttributes()
   useUrlSync()
   useEffect(() => bindNavigate((path) => navigate({ pathname: path, search: location.search })), [navigate, location.search])
+  // A new page starts at its top, not at the scroll position of the page before it.
+  useEffect(() => {
+    document.getElementById('main')?.scrollTo({ top: 0 })
+  }, [location.pathname])
 
   if (report && (expertPages || REFERENCE_ONLY.includes(location.pathname))) return <Navigate to={{ pathname: '/overview', search: location.search }} replace />
 
@@ -231,7 +241,6 @@ export function Shell() {
       )}
       {expanded && <AgentExpanded />}
       <SubstationReportDialog />
-      <PresenterBar />
       <Toast />
     </div>
   )

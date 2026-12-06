@@ -399,3 +399,12 @@ html[data-reduced-motion='true'] *::after {
 @keyframes robot-card-done { 0% { box-shadow: 0 0 0 0 rgb(14 138 102 / 0.5); } 100% { box-shadow: 0 0 0 14px rgb(14 138 102 / 0); } }
 [data-reduced-motion='true'] .robot *, [data-reduced-motion='true'] .robot-card-done { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .robot *, .robot-card-done { animation: none !important; } }
+
+/* Unattended exhibition mode (?kiosk=1): no cursor at rest, no controls a visitor could get stuck in. */
+html.kiosk-cursor-hidden,
+html.kiosk-cursor-hidden * { cursor: none !important; }
+[data-kiosk='true'] [data-testid='expert-mic'],
+[data-kiosk='true'] [data-testid='presenter-toggle'],
+[data-kiosk='true'] [data-testid='wall-toggle'] { display: none !important; }
+/* The presenter bar sits over the bottom of the page: leave room to scroll the last section above it. */
+[data-presenting='true'] #main { padding-bottom: 13rem; }
