@@ -6,6 +6,7 @@ import { markStale, type FailureInjection } from '../services/orchestrator'
 import type { ExpertAnswer, ExpertTurnMemory } from '../services/expert'
 import type { BriefDraft } from '../services/tools'
 import type { Deployment } from '../features/architecture/archModel'
+import { parseKiosk, type KioskConfig } from '../features/presenter/kiosk'
 
 export type MapLayer = 'outage' | 'health' | 'customer'
 
@@ -101,6 +102,8 @@ interface AppState {
   view: View
   reportFocus: ReportFocus
   reportDay: ReportDay
+  /** Unattended exhibition loop (`?kiosk=1`); undefined in normal use. */
+  kiosk?: KioskConfig
 
   setLocale: (l: Locale) => void
   setClock: (ms: number) => void
@@ -144,7 +147,10 @@ interface AppState {
   setExpertId: (id: string) => void
   showTeam: (runId?: string) => void
   setContextOpen: (open: boolean) => void
-  setView: (v: View) => void
+  /** `keepPresenter` lets a presenter story switch views without closing itself. */
+  setView: (v: View, opts?: { keepPresenter?: boolean }) => void
+  /** Kiosk loops start clean: no assigned actions or saved briefs carried over. */
+  clearHistory: () => void
   setReportFocus: (f: ReportFocus) => void
   setReportDay: (d: ReportDay) => void
 }
@@ -169,6 +175,8 @@ const persisted = typeof localStorage !== 'undefined' ? loadPersisted() : {}
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 
 function staleIfScopeChanged(s: AppState, next: Partial<AppState>, reason: Bilingual): Partial<AppState> {
+  // A presenter story moves the budget and demand on purpose; a Stale banner mid-story reads as a fault.
+  if (s.presenterOpen) return next
   const run = s.activeRunId ? s.runs[s.activeRunId] : undefined
   if (!run || run.state === 'stale' || run.state === 'cancelled') return next
   const merged = { ...s, ...next }
@@ -192,7 +200,10 @@ const bootParams = () => (typeof window === 'undefined' ? new URLSearchParams() 
 
 /** Today's report unless a test runner drives the page; `?view=` overrides either. */
 export const NATURAL_VIEW: View = import.meta.env.MODE === 'test' || (typeof navigator !== 'undefined' && navigator.webdriver) ? 'experts' : 'report'
+export const KIOSK = parseKiosk(bootParams())
+
 function startView(): View {
+  if (KIOSK) return 'report'
   const q = bootParams().get('view')
   return q === 'report' || q === 'experts' ? q : NATURAL_VIEW
 }
@@ -201,7 +212,7 @@ function startView(): View {
 function startsLive() {
   if (typeof window === 'undefined') return false
   const q = bootParams()
-  if (q.get('clock') === 'replay') return false
+  if (q.get('clock') === 'replay' || q.get('kiosk')) return false
   if (q.get('clock') === 'live') return true
   return !navigator.webdriver
 }
@@ -241,8 +252,8 @@ const initial = () => ({
 
 export const useApp = create<AppState>((set) => ({
   locale: persisted.locale ?? 'ar',
-  actions: persisted.actions ?? [],
-  briefs: persisted.briefs ?? [],
+  actions: KIOSK ? [] : persisted.actions ?? [],
+  briefs: KIOSK ? [] : persisted.briefs ?? [],
   scale: persisted.scale ?? 1,
   presenterOpen: false,
   archDeployment: 'private',
@@ -256,6 +267,7 @@ export const useApp = create<AppState>((set) => ({
   view: startView(),
   reportFocus: {},
   reportDay: 'both',
+  kiosk: KIOSK,
   ...initial(),
   clockLive: live,
 
@@ -366,13 +378,17 @@ export const useApp = create<AppState>((set) => ({
       }
     }),
   setContextOpen: (contextOpen) => set({ contextOpen }),
-  setView: (view) => set((s) => (view === s.view ? {} : { view, chat: [], threads: {}, expertMemory: undefined, presenterOpen: false, reportFocus: {}, reportDay: 'both' as const })),
+  setView: (view, opts) =>
+    set((s) => (view === s.view ? {} : { view, chat: [], threads: {}, expertMemory: undefined, presenterOpen: opts?.keepPresenter ? s.presenterOpen : false, reportFocus: {}, reportDay: 'both' as const })),
+  clearHistory: () => set({ actions: [], briefs: [] }),
   setReportFocus: (reportFocus) => set({ reportFocus }),
   setReportDay: (reportDay) => set({ reportDay }),
   setLiveStep: (step, on) => set((s) => ({ liveSteps: on ? [...new Set([...s.liveSteps, step])] : s.liveSteps.filter((x) => x !== step) })),
 }))
 
 useApp.subscribe((s) => {
+  // An exhibition screen runs the same story for days: keep nothing between loops or reloads.
+  if (s.kiosk) return
   try {
     const p: Persisted = { actions: s.actions, briefs: s.briefs, locale: s.locale, scale: s.scale, reducedMotion: s.reducedMotion }
     localStorage.setItem(LS_KEY, JSON.stringify(p))

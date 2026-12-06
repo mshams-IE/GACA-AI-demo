@@ -1,26 +1,45 @@
-import { Captions, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
+import { Captions, ChevronLeft, ChevronRight, Hand, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canSpeak, speak, stopSpeaking } from '../voice/voice'
+import { SNAPSHOT } from '../../data/snapshot'
 import { toMs } from '../../domain/time'
+import type { Bilingual } from '../../domain/types'
 import { useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
-import { STORIES, type Story } from './story'
+import { loopPlan, savedLoop, saveLoop, useKioskScreen } from './kiosk'
+import { clearStepTimers, cuesOf, getTourScale, narrationOf, setTourScale, storyById, STORIES, type Story } from './story'
 
-function Spotlight({ selector }: { selector?: string }) {
-  const [rect, setRect] = useState<DOMRect | null>(null)
+const asList = (s?: string | string[]) => (s === undefined ? [] : Array.isArray(s) ? s : [s])
+
+/** Dims the page around the element(s) a step talks about; several selectors share one frame. */
+function Spotlight({ selectors }: { selectors: string[] }) {
+  const [rect, setRect] = useState<{ left: number; top: number; right: number; bottom: number } | null>(null)
+  const key = selectors.join('|')
   useEffect(() => {
     setRect(null)
-    if (!selector) return
+    if (!key) return
     let raf = 0
     let last = ''
     const poll = () => {
-      const el = document.querySelector(selector)
-      const r = el?.getBoundingClientRect()
-      const key = r ? `${r.x},${r.y},${r.width},${r.height}` : ''
-      if (key !== last) {
-        last = key
-        setRect(r && r.width > 0 ? r : null)
+      const rects = key
+        .split('|')
+        .map((sel) => document.querySelector(sel)?.getBoundingClientRect())
+        .filter((r): r is DOMRect => !!r && r.width > 0 && r.height > 0)
+      // Clamp to the screen: a tall section is framed where it is visible, not off the bottom edge.
+      const vh = window.innerHeight
+      const r = rects.length
+        ? {
+            left: Math.min(...rects.map((x) => x.left)),
+            top: Math.max(0, Math.min(...rects.map((x) => x.top))),
+            right: Math.max(...rects.map((x) => x.right)),
+            bottom: Math.min(vh, Math.max(...rects.map((x) => x.bottom))),
+          }
+        : null
+      const k = r ? `${r.left},${r.top},${r.right},${r.bottom}` : ''
+      if (k !== last) {
+        last = k
+        setRect(r && r.bottom > r.top ? r : null)
       }
       raf = requestAnimationFrame(poll)
     }
@@ -29,33 +48,43 @@ function Spotlight({ selector }: { selector?: string }) {
       clearTimeout(start)
       cancelAnimationFrame(raf)
     }
-  }, [selector])
+  }, [key])
   if (!rect) return null
   const pad = 10
   return createPortal(
     <div
       className="spotlight pointer-events-none fixed z-[70] rounded-[24px]"
-      style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }}
+      style={{ left: rect.left - pad, top: rect.top - pad, width: rect.right - rect.left + pad * 2, height: rect.bottom - rect.top + pad * 2 }}
       data-testid="presenter-spotlight"
     />,
     document.body,
   )
 }
 
-function CaptionLine({ text, spokenTo }: { text: string; spokenTo: number }) {
-  return (
-    <div className="no-print pointer-events-none fixed inset-x-0 bottom-[8.5rem] z-[71] flex justify-center px-6" data-testid="presenter-caption">
-      <p key={text} className="fade-up max-w-[64rem] rounded-2xl bg-black/75 px-6 py-3.5 text-center text-[clamp(1.1rem,1.6vw,1.6rem)] font-medium leading-snug text-white shadow-2xl">
-        {spokenTo > 0 ? (
-          <>
-            <span>{text.slice(0, spokenTo)}</span>
-            <span className="text-white/55">{text.slice(spokenTo)}</span>
-          </>
-        ) : (
-          text
-        )}
-      </p>
-    </div>
+/** Scrolls an element into the middle of its scroller once it has rendered (the page may still be mounting). */
+function scrollWhenReady(selector: string, isCurrent: () => boolean) {
+  let tries = 0
+  const attempt = () => {
+    if (!isCurrent()) return
+    const el = document.querySelector(selector)
+    if (el) {
+      const reduced = useApp.getState().reducedMotion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+    } else if (tries++ < 20) setTimeout(attempt, 150)
+  }
+  setTimeout(attempt, 250)
+}
+
+const scrollMainTop = () => document.getElementById('main')?.scrollTo({ top: 0 })
+
+/** Shown between loops on an exhibition screen. */
+function Interlude({ title, summary }: { title: string; summary: string }) {
+  return createPortal(
+    <div className="fade-up fixed inset-0 z-[90] flex flex-col items-center justify-center bg-se-navy px-8 text-center text-white" data-testid="kiosk-interlude">
+      <div className="text-[clamp(2rem,4vw,3.6rem)] font-semibold leading-tight">{title}</div>
+      <div className="mt-4 max-w-[48rem] text-[clamp(1.1rem,1.8vw,1.6rem)] text-white/75">{summary}</div>
+    </div>,
+    document.body,
   )
 }
 
@@ -63,29 +92,117 @@ export function PresenterBar() {
   const { t, p, locale } = useT()
   const open = useApp((s) => s.presenterOpen)
   const setOpen = useApp((s) => s.setPresenterOpen)
+  const kiosk = useApp((s) => s.kiosk)
   const [story, setStory] = useState<Story>(STORIES[0])
   const STORY = story.steps
   const [step, setStep] = useState(-1)
   const [playing, setPlaying] = useState(false)
-  const [captions, setCaptions] = useState(false)
-  const [narrate, setNarrate] = useState(false)
+  const [captions, setCaptions] = useState(!!kiosk)
+  const [narrate, setNarrate] = useState(!!kiosk?.voice)
   const [spokenTo, setSpokenTo] = useState(0)
+  const [spot, setSpot] = useState<string[]>([])
+  const [interlude, setInterlude] = useState<{ title: Bilingual; summary: Bilingual }>()
+  const [visitor, setVisitor] = useState(false)
   const speaking = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const interludeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const stepToken = useRef(0)
+  const loop = useRef(kiosk ? savedLoop() : 0)
+  const errors = useRef(0)
+  const playUntil = useRef<number | undefined>(undefined)
+
+  useKioskScreen(!!kiosk)
+  useEffect(() => {
+    if (kiosk) setTourScale(kiosk.tourScale)
+    else {
+      const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
+      const tour = Number(q.get('tour'))
+      if (tour > 0) setTourScale(tour)
+    }
+  }, [kiosk])
 
   const enter = useCallback(
-    (i: number) => {
-      const clamped = Math.max(0, Math.min(STORY.length - 1, i))
+    (i: number, steps: Story['steps'] = STORY) => {
+      const clamped = Math.max(0, Math.min(steps.length - 1, i))
+      clearStepTimers()
+      stepToken.current++
+      // Set before the step starts the clock, so the previous step's stop time cannot halt it.
+      playUntil.current = steps[clamped].playUntilUtc ? toMs(steps[clamped].playUntilUtc!) : undefined
       setStep(clamped)
-      STORY[clamped].enter()
+      scrollMainTop()
+      steps[clamped].enter()
     },
     [STORY],
   )
 
+  /** Start a story from its first step, clean: what an exhibition loop or a visitor's idle restart does. */
+  const startStory = useCallback(
+    (s: Story, l = useApp.getState().locale) => {
+      const st = useApp.getState()
+      clearStepTimers()
+      clearTimeout(interludeTimer.current)
+      st.resetSession()
+      st.clearHistory()
+      st.setLocale(l)
+      st.setPresenterOpen(true)
+      setStory(s)
+      setInterlude(undefined)
+      errors.current = 0
+      enter(0, s.steps)
+      setPlaying(true)
+    },
+    [enter],
+  )
+
+  /** Kiosk: after the last step, a title card, then the next story and language of the rotation. */
+  const nextLoop = useCallback(() => {
+    if (!kiosk) return
+    loop.current += 1
+    saveLoop(loop.current)
+    if (kiosk.reloadEvery && loop.current % kiosk.reloadEvery === 0) {
+      window.location.reload()
+      return
+    }
+    const plan = loopPlan(kiosk, loop.current)
+    const next = storyById(plan.storyId)
+    clearStepTimers()
+    setPlaying(false)
+    setStep(-1)
+    useApp.getState().setLocale(plan.locale)
+    setInterlude({ title: next.title, summary: next.summary })
+    clearTimeout(interludeTimer.current)
+    interludeTimer.current = setTimeout(() => startStory(next, plan.locale), 5000 * getTourScale())
+  }, [kiosk, startStory])
+
+  // Kiosk: open straight into the loop, no click needed.
+  useEffect(() => {
+    if (!kiosk) return
+    const plan = loopPlan(kiosk, loop.current)
+    startStory(storyById(plan.storyId), plan.locale)
+    // Run once on load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Spotlight and scroll cues within the current step.
+  useEffect(() => {
+    setSpot([])
+    if (step < 0 || !open) return
+    const token = stepToken.current
+    const isCurrent = () => stepToken.current === token
+    const ids = cuesOf(STORY[step]).map((c) =>
+      setTimeout(() => {
+        if (!isCurrent()) return
+        if (c.spotlight !== undefined || c.atMs === 0) setSpot(asList(c.spotlight))
+        if (c.scrollTo) scrollWhenReady(c.scrollTo, isCurrent)
+      }, c.atMs * getTourScale()),
+    )
+    return () => ids.forEach(clearTimeout)
+  }, [step, STORY, open])
+
   useEffect(() => {
     setSpokenTo(0)
     if (!narrate || step < 0) return
-    const text = STORY[step].narration[locale]
+    const text = narrationOf(STORY[step])[locale]
     speaking.current = true
     void speak(text, locale, (i) => setSpokenTo(i)).then(() => {
       speaking.current = false
@@ -97,38 +214,118 @@ export function PresenterBar() {
     }
   }, [narrate, step, locale, STORY])
 
-  useEffect(() => {
-    const s = step >= 0 ? STORY[step] : undefined
-    if (!s?.playUntilUtc) return
-    const until = toMs(s.playUntilUtc)
-    return useApp.subscribe((st) => {
-      if (st.clockPlaying && st.clockMs >= until) {
-        st.setClockPlaying(false)
-        st.setClock(until)
-      }
-    })
-  }, [step])
+  // A step that replays the clock stops it at its own moment.
+  useEffect(
+    () =>
+      useApp.subscribe((st) => {
+        const until = playUntil.current
+        if (until !== undefined && st.clockPlaying && st.clockMs >= until) {
+          st.setClockPlaying(false)
+          st.setClock(until)
+        }
+      }),
+    [],
+  )
 
+  // While presenting, pages can scroll their last section clear of the bar.
+  useEffect(() => {
+    if (!open) return
+    document.documentElement.dataset.presenting = 'true'
+    return () => {
+      delete document.documentElement.dataset.presenting
+    }
+  }, [open])
+
+  // Autoplay. A step that waits on `ready` or on the narration is still moved on after twice its
+  // duration: an unattended screen must never stall on one step.
   useEffect(() => {
     clearTimeout(timer.current)
     if (!playing || step < 0) return
     const s = STORY[step]
     const started = Date.now()
+    const duration = s.durationMs * getTourScale()
     const tick = () => {
       const elapsed = Date.now() - started
-      if (elapsed >= s.durationMs && !speaking.current && (!s.ready || s.ready())) {
-        if (step >= STORY.length - 1) setPlaying(false)
-        else enter(step + 1)
+      const done = elapsed >= duration && !speaking.current && (!s.ready || s.ready())
+      if (done || elapsed >= duration * 2 + 4000) {
+        if (step < STORY.length - 1) enter(step + 1)
+        else if (kiosk) nextLoop()
+        else setPlaying(false)
         return
       }
       timer.current = setTimeout(tick, 400)
     }
     timer.current = setTimeout(tick, 400)
     return () => clearTimeout(timer.current)
-  }, [playing, step, enter, STORY])
+  }, [playing, step, enter, STORY, kiosk, nextLoop])
+
+  // Kiosk: a visitor's touch pauses the tour; after the idle time it restarts from the first step.
+  useEffect(() => {
+    if (!kiosk) return
+    let lastInput = 0
+    const onInput = () => {
+      lastInput = Date.now()
+      if (!visitor) {
+        clearStepTimers()
+        setPlaying(false)
+        setVisitor(true)
+      }
+    }
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+    events.forEach((e) => window.addEventListener(e, onInput, { capture: true, passive: true }))
+    const idle = setInterval(() => {
+      if (visitor && Date.now() - lastInput >= kiosk.idleMs) {
+        setVisitor(false)
+        const plan = loopPlan(kiosk, loop.current)
+        startStory(storyById(plan.storyId), plan.locale)
+      }
+    }, 1000)
+    if (visitor) lastInput = Date.now()
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, onInput, { capture: true }))
+      clearInterval(idle)
+    }
+  }, [kiosk, visitor, startStory])
+
+  // Kiosk: an error moves on to the next step; repeated errors reload the page.
+  const advance = useRef<() => void>(() => undefined)
+  advance.current = () => {
+    if (step < 0) return
+    if (step < STORY.length - 1) enter(step + 1)
+    else nextLoop()
+  }
+  useEffect(() => {
+    if (!kiosk) return
+    const onError = (e: ErrorEvent | PromiseRejectionEvent) => {
+      // Chrome reports a benign ResizeObserver notice as an error; it is not a fault.
+      const message = 'message' in e ? e.message : String(e.reason)
+      if (/ResizeObserver/i.test(message)) return
+      errors.current += 1
+      if (errors.current >= 3) window.location.reload()
+      else advance.current()
+    }
+    window.addEventListener('error', onError)
+    window.addEventListener('unhandledrejection', onError)
+    return () => {
+      window.removeEventListener('error', onError)
+      window.removeEventListener('unhandledrejection', onError)
+    }
+  }, [kiosk])
+
+  // Closing the presenter stops it (not the first render, when it has not opened yet).
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (open) wasOpen.current = true
+    else if (wasOpen.current) {
+      wasOpen.current = false
+      clearStepTimers()
+      stopSpeaking()
+      setPlaying(false)
+    }
+  }, [open])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || kiosk) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return
       if (e.key === 'ArrowRight' || e.key === 'PageDown') enter(step + (locale === 'ar' && e.key === 'ArrowRight' ? -1 : 1))
@@ -136,109 +333,148 @@ export function PresenterBar() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, step, enter, locale])
+  }, [open, step, enter, locale, kiosk])
 
-  useEffect(() => {
-    if (!open) {
-      stopSpeaking()
-      setPlaying(false)
-    }
-  }, [open])
-
+  if (interlude) return <Interlude title={p(interlude.title)} summary={p(interlude.summary)} />
   if (!open) return null
+  if (kiosk && visitor)
+    return (
+      <div className="no-print fixed bottom-5 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-se-navy px-5 py-2.5 text-[0.95rem] text-white shadow-2xl" data-testid="kiosk-paused">
+        <Hand size={16} className="me-2 inline" />
+        {locale === 'ar' ? `الجولة متوقفة. تبدأ من جديد بعد ${Math.round(kiosk.idleMs / 1000)} ثانية دون لمس.` : `Tour paused. It restarts after ${Math.round(kiosk.idleMs / 1000)} s without a touch.`}
+      </div>
+    )
+
   const cur = step >= 0 ? STORY[step] : undefined
+  const narration = cur ? p(narrationOf(cur)) : p(story.summary)
   const Prev = locale === 'ar' ? ChevronRight : ChevronLeft
   const Next = locale === 'ar' ? ChevronLeft : ChevronRight
+  const big = captions && !!cur
   return (
     <>
-    {cur && <Spotlight selector={cur.spotlight} />}
-    {cur && captions && <CaptionLine text={p(cur.narration)} spokenTo={narrate ? spokenTo : 0} />}
-    <div className="no-print fixed bottom-5 left-1/2 z-[72] w-[min(64rem,calc(100vw-2rem))] -translate-x-1/2" data-testid="presenter-bar">
-      {step < 0 && (
-        <div className="mb-2 grid grid-cols-3 gap-2" data-testid="story-picker">
-          {STORIES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setStory(s)}
-              aria-pressed={story.id === s.id}
-              className={`rounded-2xl border px-4 py-3 text-start shadow-xl transition-colors ${story.id === s.id ? 'border-se-green bg-se-navy text-white' : 'border-white/20 bg-se-navy/85 text-white/80 hover:bg-se-navy'}`}
-              data-testid={`story-${s.id}`}
-            >
-              <div className="text-[0.95rem] font-semibold">{p(s.title)}</div>
-              <div className="mt-0.5 line-clamp-2 text-[0.76rem] text-white/65">{p(s.summary)}</div>
-              <div className="num mt-1 text-[0.7rem] text-se-green">
-                {s.steps.length} {locale === 'ar' ? 'خطوات' : 'steps'}
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="flex items-center gap-4 rounded-3xl bg-se-navy px-5 py-3.5 text-white shadow-2xl">
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40" onClick={() => enter(step - 1)} disabled={step <= 0} aria-label={t('previous')} data-testid="presenter-prev">
-            <Prev size={20} />
-          </button>
-          <button
-            type="button"
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-se-green text-se-navy hover:brightness-105"
-            onClick={() => {
-              if (step < 0) enter(0)
-              setPlaying((pl) => !pl)
-            }}
-            aria-label={playing ? t('pause') : t('start')}
-            data-testid="presenter-play"
-          >
-            {playing ? <Pause size={20} /> : <Play size={20} />}
-          </button>
-          <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40" onClick={() => enter(step + 1)} disabled={step >= STORY.length - 1} aria-label={t('next')} data-testid="presenter-next">
-            <Next size={20} />
-          </button>
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-[0.72rem] text-white/60">
-            <span className="num">{step >= 0 ? `${step + 1} / ${STORY.length}` : `0 / ${STORY.length}`}</span>
-            <div className="flex gap-1" dir="ltr">
-              {STORY.map((_, i) => (
-                <button key={i} type="button" onClick={() => enter(i)} className="h-1.5 rounded-full transition-all" style={{ width: i === step ? 22 : 10, background: i <= step ? '#1FBC8E' : 'rgba(255,255,255,0.25)' }} aria-label={`step ${i + 1}`} />
-              ))}
+      {cur && <Spotlight selectors={spot} />}
+      <div className={`no-print fixed bottom-5 left-1/2 z-[72] -translate-x-1/2 ${big ? 'w-[min(78rem,calc(100vw-2rem))]' : 'w-[min(64rem,calc(100vw-2rem))]'}`} data-testid="presenter-bar">
+        {step < 0 && !kiosk && (
+          <div className="mb-2 grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="story-picker">
+            {STORIES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStory(s)}
+                aria-pressed={story.id === s.id}
+                className={`rounded-2xl border px-4 py-3 text-start shadow-xl transition-colors ${story.id === s.id ? 'border-se-green bg-se-navy text-white' : 'border-white/20 bg-se-navy/85 text-white/80 hover:bg-se-navy'}`}
+                data-testid={`story-${s.id}`}
+              >
+                <div className="text-[0.95rem] font-semibold">{p(s.title)}</div>
+                <div className="mt-0.5 line-clamp-2 text-[0.76rem] text-white/65">{p(s.summary)}</div>
+                <div className="num mt-1 text-[0.7rem] text-se-green">
+                  {s.steps.length} {locale === 'ar' ? 'خطوات' : 'steps'}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center gap-4 rounded-3xl bg-se-navy px-5 py-3.5 text-white shadow-2xl">
+          {!kiosk && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40" onClick={() => enter(step - 1)} disabled={step <= 0} aria-label={t('previous')} data-testid="presenter-prev">
+                <Prev size={20} />
+              </button>
+              <button
+                type="button"
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-se-green text-se-navy hover:brightness-105"
+                onClick={() => {
+                  if (step < 0) enter(0)
+                  setPlaying((pl) => !pl)
+                }}
+                aria-label={playing ? t('pause') : t('start')}
+                data-testid="presenter-play"
+              >
+                {playing ? <Pause size={20} /> : <Play size={20} />}
+              </button>
+              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40" onClick={() => enter(step + 1)} disabled={step >= STORY.length - 1} aria-label={t('next')} data-testid="presenter-next">
+                <Next size={20} />
+              </button>
             </div>
-          </div>
-          <div className="mt-0.5 truncate text-[1.05rem] font-semibold" data-testid="presenter-title">
-            {cur ? p(cur.title) : t('presenter')}
-          </div>
-          <div className="line-clamp-2 text-[0.82rem] leading-snug text-white/80">{cur ? p(cur.narration) : p(story.summary)}</div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${captions ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setCaptions(!captions)} aria-pressed={captions} aria-label={locale === 'ar' ? 'الترجمة النصية' : 'Captions'} title={locale === 'ar' ? 'الترجمة النصية' : 'Captions'} data-testid="presenter-captions">
-            <Captions size={17} />
-          </button>
-          {canSpeak() && (
-            <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${narrate ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setNarrate(!narrate)} aria-pressed={narrate} aria-label={locale === 'ar' ? 'السرد الصوتي' : 'Narration'} title={locale === 'ar' ? 'السرد الصوتي' : 'Narration'} data-testid="presenter-narrate">
-              {narrate ? <Volume2 size={17} /> : <VolumeX size={17} />}
-            </button>
           )}
-          <button
-            type="button"
-            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
-            onClick={() => {
-              setPlaying(false)
-              setStep(-1)
-              useApp.getState().resetSession()
-              useApp.getState().setClock(toMs('2026-08-12T11:30:00Z'))
-            }}
-            aria-label={t('reset')}
-            title={t('reset')}
-            data-testid="presenter-reset"
-          >
-            <RotateCcw size={17} />
-          </button>
-          <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10" onClick={() => { setPlaying(false); setOpen(false) }} aria-label={t('collapse')}>
-            <X size={17} />
-          </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-[0.72rem] text-white/60">
+              <span className="num">{step >= 0 ? `${step + 1} / ${STORY.length}` : `0 / ${STORY.length}`}</span>
+              <div className="flex gap-1" dir="ltr">
+                {STORY.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    tabIndex={kiosk ? -1 : 0}
+                    onClick={() => !kiosk && enter(i)}
+                    className="h-1.5 rounded-full transition-all"
+                    style={{ width: i === step ? 22 : 10, background: i <= step ? '#1FBC8E' : 'rgba(255,255,255,0.25)' }}
+                    aria-label={`step ${i + 1}`}
+                  />
+                ))}
+              </div>
+              {kiosk && <span className="ms-auto truncate">{p(story.title)}</span>}
+            </div>
+            <div className={`mt-0.5 truncate font-semibold ${big ? 'text-[clamp(1.05rem,1.3vw,1.3rem)]' : 'text-[1.05rem]'}`} data-testid="presenter-title">
+              {cur ? p(cur.title) : t('presenter')}
+            </div>
+            {big ? (
+              <p key={narration} className="fade-up mt-1 text-[clamp(1.05rem,1.45vw,1.45rem)] font-medium leading-snug" data-testid="presenter-caption">
+                {narrate && spokenTo > 0 ? (
+                  <>
+                    <span>{narration.slice(0, spokenTo)}</span>
+                    <span className="text-white/55">{narration.slice(spokenTo)}</span>
+                  </>
+                ) : (
+                  narration
+                )}
+              </p>
+            ) : (
+              <div className="line-clamp-2 text-[0.82rem] leading-snug text-white/80">{narration}</div>
+            )}
+          </div>
+          {!kiosk && (
+            <div className="flex shrink-0 items-center gap-1">
+              <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${captions ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setCaptions(!captions)} aria-pressed={captions} aria-label={locale === 'ar' ? 'الترجمة النصية' : 'Captions'} title={locale === 'ar' ? 'الترجمة النصية' : 'Captions'} data-testid="presenter-captions">
+                <Captions size={17} />
+              </button>
+              {canSpeak() && (
+                <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${narrate ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setNarrate(!narrate)} aria-pressed={narrate} aria-label={locale === 'ar' ? 'السرد الصوتي' : 'Narration'} title={locale === 'ar' ? 'السرد الصوتي' : 'Narration'} data-testid="presenter-narrate">
+                  {narrate ? <Volume2 size={17} /> : <VolumeX size={17} />}
+                </button>
+              )}
+              <button
+                type="button"
+                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
+                onClick={() => {
+                  clearStepTimers()
+                  setPlaying(false)
+                  setStep(-1)
+                  const s = useApp.getState()
+                  s.resetSession()
+                  s.setClock(toMs(SNAPSHOT.defaultClockUtc))
+                }}
+                aria-label={t('reset')}
+                title={t('reset')}
+                data-testid="presenter-reset"
+              >
+                <RotateCcw size={17} />
+              </button>
+              <button
+                type="button"
+                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
+                onClick={() => {
+                  setPlaying(false)
+                  setOpen(false)
+                }}
+                aria-label={t('collapse')}
+              >
+                <X size={17} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
-    </div>
-  </>
+    </>
   )
 }

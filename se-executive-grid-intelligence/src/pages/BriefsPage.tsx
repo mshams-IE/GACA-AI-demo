@@ -143,7 +143,7 @@ export function BriefsPage() {
         <div className="rounded-xl bg-sev-amber-soft px-4 py-2 text-[0.85rem] text-[#7a4d00]">{t('staleNotice')}</div>
       )}
       <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="card p-8">
+        <div className="card p-8" data-testid="brief-card">
           {brief ? (
             <div className={mode === 'both' ? 'grid gap-10 lg:grid-cols-2' : ''}>
               {(mode === 'both' ? (['ar', 'en'] as Locale[]) : [mode]).map((l) => (

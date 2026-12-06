@@ -38,10 +38,10 @@ function ClockControl() {
         {playing ? <Pause size={16} /> : <Play size={16} />}
       </button>
       <div className="leading-tight">
-        <div className="num text-[1.35rem] font-semibold tracking-tight" data-testid="clock-time">
+        <div className="num whitespace-nowrap text-[1.35rem] font-semibold tracking-tight" data-testid="clock-time">
           {formatTime(clockMs, locale, false)} <span className="text-[0.8rem] font-medium text-muted">{locale === 'ar' ? 'بتوقيت الرياض' : 'AST'}</span>
         </div>
-        <div className="hidden text-[0.72rem] text-muted sm:block">
+        <div className="hidden max-w-[13rem] truncate whitespace-nowrap text-[0.72rem] text-muted sm:block">
           {formatDate(clockMs, locale)} · {live ? t('realTime') : playing ? t('replay') : t('snapshot')}
         </div>
       </div>
@@ -108,7 +108,7 @@ export function TopBar() {
         <div className="truncate text-[0.85rem] text-muted">{t('expertName')}</div>
       </div>
       <ViewSwitch />
-      <div className={report ? 'hidden' : 'hidden lg:block'}>
+      <div className={report ? 'hidden' : 'hidden whitespace-nowrap min-[1700px]:block'}>
         <Segmented<TimeWindow>
           ariaLabel="time window"
           value={window}
@@ -167,7 +167,7 @@ export function TopBar() {
         </button>
         <button
           type="button"
-          className={`btn !px-3 ${presenterOpen ? 'btn-primary' : 'btn-ghost'} ${report ? 'hidden' : ''}`}
+          className={`btn !px-3 ${presenterOpen ? 'btn-primary' : 'btn-ghost'}`}
           title={t('presenter')}
           aria-label={t('presenter')}
           aria-pressed={presenterOpen}

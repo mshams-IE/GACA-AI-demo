@@ -131,30 +131,42 @@ The offline single file (`file://`) has no server, so it always uses the local e
 
 ## Presenter walkthrough
 
-Open the presenter bar with the clapperboard button in the top bar and pick a story: **Riyadh transformer trip** (the full journey below), **Jeddah cable fault** or **Abha dust storm**. Use ▶ to autoplay, or step with ‹ › (or the arrow and PageUp/PageDown keys). ↺ resets the session and clock. The captions button shows the narration in large text, and the speaker button reads it aloud; autoplay waits for the narration to finish. Each step highlights the part of the screen it talks about.
+Open the presenter bar with the clapperboard button in the top bar (in either view) and pick a story: **Riyadh transformer trip** (the full journey below), **Al Khobar salt flashovers**, **Jeddah cable fault** or **Abha dust storm**. Use ▶ to autoplay, or step with ‹ › (or the arrow and PageUp/PageDown keys). ↺ resets the session and clock. The captions button shows the narration in large text inside the bar, and the speaker button reads it aloud; autoplay waits for the narration to finish. Each step highlights the part of the screen it talks about and scrolls it into view.
 
-1. **National situation** (12:55 AST). Show the four KPIs; each ⓘ explains its definition. Point out the Riyadh stress notice: demand is 220 MW above forecast and regional capacity is 380 MW lower.
-2. **A transformer trips.** The clock replays through 13:05 AST, when TX-RYD-247-A at North Riyadh 247 trips. Six feeders and 13,032 connections lose supply, including a hospital on one of its two feeders.
-3. **Drill into Riyadh.** The map flies Kingdom → Riyadh → North Riyadh 247. A popover shows loading, interruptions and health. Clicking the marker opens the substation investigation window.
-4. **Substation investigation.** Walk through:
-   - load against the 90% policy limit;
-   - top-oil temperature crossing the alarm and trip thresholds;
-   - the one-line diagram with tripped and planned-outage units;
-   - the staged timeline (observation → detection → investigation → recommendation → response);
-   - the hospital on dual feeders.
+Each step sets everything it needs (view, page, clock, budget, what-if, open panels), so any step can be entered from any other, backwards included, and a step's delayed actions are cancelled when you move on. Figures quoted in the narration are read from the snapshot and the planner (`storyFacts()` in `src/features/presenter/story.ts`), and `story.test.ts` checks them against the same functions the screens use. While the presenter is open, changing the budget or demand does not mark the team's run as stale.
 
-   The cause is presented as a *suspected driver* until inspection confirms it.
-5. **Ask the expert.** "What should I be concerned about right now?" Then try follow-ups such as "why?", "what about the other option?" or "this substation". Every answer shows the scope it used.
-6. **The operations team investigates.** The run takes about 19 seconds. The expanded graph shows the orchestrator, then topology, diagnostics and customer impact in parallel, then planning, validation and briefing. Click any node to see its tool inputs, findings and evidence.
-7. **Compare options.**
-   - At SAR 5M, two load transfers plus the mobile substation restore all 13,032 connections within 12 h. 9,567 connections stay exposed to a second trip.
-   - At SAR 7M, the plan also removes that exposure.
-   - At SAR 10M, the screen explains that the extra budget buys nothing more.
-   - Try +8% demand: the transfers lose headroom.
-8. **What if the second transformer trips?** The what-if opens, then heat and demand rise and TX-RYD-247-B approaches its trip setting.
-9. **Brief and action.** The bilingual brief can be printed or downloaded. "Assign for operational review" records a local action (`ACT-###`).
+1. **The report that circulates today.** Today's report, sliced to today. By count, Al Khobar leads with 17 outages; the expert, asked which office has the most outages, says the same.
+2. **What the digital experts see.** With Digital Experts, Office watch: Riyadh North had 6 outages but 13,032 customers are still off and a hospital is on backup, so it leads on customer-minutes. Al Khobar is a recurring problem, not today's emergency.
+3. **A transformer trips.** The clock replays 12:58–13:12 AST. At 13:05, with Riyadh demand 220 MW above forecast and 380 MW less capacity, TX-RYD-247-A trips and six feeders lose supply, a hospital feeder among them.
+4. **Drill into Riyadh.** The clock runs on to 14:30 while the map flies Kingdom → Riyadh → North Riyadh 247.
+5. **Substation investigation.** The Outages page steps through load against the 90% policy limit, the temperature trends, the one-line diagram and the incident timeline. The cause is a *suspected driver* until inspection confirms it.
+6. **Ask the expert.** Faisal's chat workspace: "What should I be concerned about right now?"
+7. **The operations team investigates.** The seven-specialist run (about 19 seconds) in the expanded graph.
+8. **Compare options: SAR 5M, then 7M.** At SAR 5M, transfers plus the mobile substation restore all 13,032 connections within 12 h for SAR 4.8M. Halfway through, the budget moves to SAR 7M, which restores no more but removes the second-trip exposure for 9,567 connections.
+9. **What if the second transformer trips?** The what-if opens, then heat and demand rise and TX-RYD-247-B approaches its trip setting.
+10. **Executive brief and action.** The bilingual brief, then "Assign for operational review" records an `ACT-###` that appears in Executive actions.
+11. **How it works, on Cloudera.** The architecture trace of the same trip.
+
+The **Al Khobar** story has four steps: the report sliced to Al Khobar, then Noura on causes and insulator condition, Sarah on washing, coating and replacement costs, and Faisal comparing Al Khobar with Riyadh North.
 
 Optional drill: in the expanded agent view, choose a *failure drill* (for example *Diagnostics · permanent*) and re-run. The failed step blocks the recommendation. Change the budget or the substation after a run and the result is marked stale.
+
+## Exhibition mode (unattended loop)
+
+For a screen left running at a stand, open the app with `#/?kiosk=1`. It opens straight into the presenter, plays with captions, loops forever and needs no click. Options go after the flag, for example `#/?kiosk=1&stories=riyadh,khobar&langs=ar,en&idle=60`:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `stories` | `riyadh,khobar` | Stories to rotate, in order (`riyadh`, `khobar`, `jeddah`, `abha`). |
+| `langs` | `ar,en` | Languages to alternate: every story plays once in the first language, then once in the next. |
+| `voice` | off | `voice=1` reads the narration aloud. The browser must allow audio without a click (see the setup note). |
+| `idle` | `60` | Seconds without a touch before a paused tour restarts from its first step. |
+| `reload` | `10` | Reload the page every N loops to clear slow memory growth over a day; `0` never reloads. |
+| `tour` | `1` | Duration multiplier, mainly for tests (`0.1` runs ten times faster). |
+
+In this mode the presenter controls, the language button, the command-wall button and the microphone are hidden, and the cursor hides after 3 seconds without movement. A title card names each story before it plays. Each loop starts from a clean session and nothing is saved to the browser: no assigned actions or briefs pile up. A visitor's touch, click or key pauses the tour so they can explore; after the idle time it restarts. The screen is kept awake with the Screen Wake Lock API where the browser offers it. A step that waits on the investigation is moved on after twice its duration, a page error skips to the next step, and three errors in one loop reload the page. The loop position survives a reload, so the rotation carries on.
+
+The setup of the machine itself (browser in kiosk mode, start on boot, no sleep) is in [`docs/exhibition-setup.md`](docs/exhibition-setup.md). `e2e/kiosk.spec.ts` covers the loop, the language rotation and the visitor pause.
 
 ## What the app does and does not do
 

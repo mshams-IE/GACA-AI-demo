@@ -372,7 +372,7 @@ export function ArchitecturePage() {
       </div>
 
       <div className={`grid min-h-0 gap-4 transition-[grid-template-columns] duration-500 ${selectedComp || trace ? 'xl:grid-cols-[minmax(0,1fr)_24rem]' : 'xl:grid-cols-[minmax(0,1fr)_0rem]'}`}>
-      <div ref={box} className="card relative h-[max(34rem,calc(100vh-22rem))] overflow-hidden !rounded-[22px] bg-[radial-gradient(circle_at_30%_20%,#F2F7FD,transparent_60%)]" dir="ltr">
+      <div ref={box} data-testid="arch-diagram" className="card relative h-[max(34rem,calc(100vh-22rem))] overflow-hidden !rounded-[22px] bg-[radial-gradient(circle_at_30%_20%,#F2F7FD,transparent_60%)]" dir="ltr">
         <ReactFlow
           key={`${rtl}`}
           nodes={nodes}

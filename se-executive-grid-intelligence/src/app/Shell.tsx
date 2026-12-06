@@ -150,6 +150,10 @@ export function Shell() {
   useDocumentAttributes()
   useUrlSync()
   useEffect(() => bindNavigate((path) => navigate({ pathname: path, search: location.search })), [navigate, location.search])
+  // A new page starts at its top, not at the scroll position of the page before it.
+  useEffect(() => {
+    document.getElementById('main')?.scrollTo({ top: 0 })
+  }, [location.pathname])
 
   if (report && (expertPages || REFERENCE_ONLY.includes(location.pathname))) return <Navigate to={{ pathname: '/overview', search: location.search }} replace />
 
