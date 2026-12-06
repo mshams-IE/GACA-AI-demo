@@ -1,8 +1,7 @@
 import { Pause, Play, Radio, Route, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import logoAr from '../assets/brand/se-logo-ar.svg?url'
-import logoEn from '../assets/brand/se-logo-en.svg?url'
+import { BrandLogo } from '../app/TopBar'
 import { SNAPSHOT } from '../data/snapshot'
 import { isIncidentActive } from '../domain/analytics'
 import { formatDate, formatTime, toMs } from '../domain/time'
@@ -61,7 +60,7 @@ function Ticker() {
   const row = (copy: number) =>
     items.map(({ o, inc }, k) => (
       <span key={`${copy}-${inc.id}-${k}`} className="inline-flex items-center gap-2 pe-12" aria-hidden={copy > 0 || undefined}>
-        <span className="num font-semibold text-[#7FC4FF]">{formatTime(o.atUtc, locale)}</span>
+        <span className="num font-semibold text-[var(--color-wall-accent)]">{formatTime(o.atUtc, locale)}</span>
         <span className="font-medium text-white/90">{p(SNAPSHOT.substations.find((s) => s.id === inc.substationId)!.name)}</span>
         <span className="text-white/65">{p(o.text)}</span>
       </span>
@@ -106,10 +105,10 @@ export function CommandWall() {
     <div className="wall flex h-full flex-col overflow-hidden text-white" data-testid="command-wall">
       <header className="flex items-center gap-5 px-8 pb-4 pt-5">
         <div className="rounded-2xl bg-white px-3 py-2">
-          <img src={ar ? logoAr : logoEn} alt={ar ? 'الشركة السعودية للكهرباء' : 'Saudi Electricity'} className="h-10 w-auto" />
+          <BrandLogo className="h-10 w-auto" wordmarkClassName="my-2.5 h-5 w-auto" />
         </div>
         <div className="me-auto min-w-0">
-          <div className="text-[0.85rem] font-medium uppercase tracking-[0.18em] text-[#7FC4FF]">{ar ? 'مركز القيادة الوطني' : 'National command view'}</div>
+          <div className="text-[0.85rem] font-medium uppercase tracking-[0.18em] text-[var(--color-wall-accent)]">{ar ? 'مركز القيادة الوطني' : 'National command view'}</div>
           <h1 className="truncate text-[1.9rem] font-semibold leading-tight">{t('appTitle')}</h1>
         </div>
         {focus && (

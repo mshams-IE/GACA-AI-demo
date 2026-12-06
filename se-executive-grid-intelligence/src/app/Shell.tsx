@@ -10,6 +10,7 @@ import { bindNavigate } from './controllers'
 import { useT, type DictKey } from './i18n'
 import { NATURAL_VIEW, useApp } from './store'
 import { TopBar } from './TopBar'
+import { BRANDS, DEFAULT_BRAND, useBrandStore, type BrandId } from './brand'
 
 const NAV: { to: string; key: DictKey; icon: typeof LayoutDashboard; reference?: boolean }[] = [
   { to: '/', key: 'navExperts', icon: Sparkles, reference: true },
@@ -80,6 +81,8 @@ function useUrlSync() {
     const s = useApp.getState()
     const lang = params.get('lang')
     if (lang === 'en' || lang === 'ar') s.setLocale(lang)
+    const brand = params.get('brand')
+    if (brand && brand in BRANDS) useBrandStore.getState().setBrand(brand as BrandId)
     const budget = Number(params.get('budget'))
     const growth = Number(params.get('growth'))
     const win = Number(params.get('window'))
@@ -101,6 +104,7 @@ function useUrlSync() {
   const growth = useApp((s) => s.demandGrowthPct)
   const win = useApp((s) => s.windowHours)
   const view = useApp((s) => s.view)
+  const brand = useBrandStore((s) => s.brand)
   useEffect(() => {
     if (!hydrated) return
     const next = new URLSearchParams()
@@ -108,6 +112,8 @@ function useUrlSync() {
     if (regionId) next.set('region', regionId)
     if (substationId) next.set('ss', substationId)
     if (locale !== 'ar') next.set('lang', locale)
+    // Shown only when it differs from the build default, so a copied link (or a kiosk reload) keeps the brand.
+    if (brand !== DEFAULT_BRAND) next.set('brand', brand)
     if (budget !== 5) next.set('budget', String(budget))
     if (growth) next.set('growth', String(growth))
     if (win !== 12) next.set('window', String(win))
@@ -119,7 +125,7 @@ function useUrlSync() {
     if (next.toString() === params.toString()) return
     const pathname = window.location.hash.replace(/^#/, '').split('?')[0] || '/'
     navigate({ pathname, search: next.toString() }, { replace: true })
-  }, [hydrated, regionId, substationId, locale, budget, growth, win, view, params, navigate])
+  }, [hydrated, regionId, substationId, locale, budget, growth, win, view, brand, params, navigate])
 }
 
 function Toast() {

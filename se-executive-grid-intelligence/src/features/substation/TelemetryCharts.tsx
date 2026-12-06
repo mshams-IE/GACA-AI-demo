@@ -5,7 +5,7 @@ import { formatTime } from '../../domain/time'
 import { useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
 
-const COLORS = ['#0066CC', '#1FBC8E', '#8A94A6']
+const COLORS = ['var(--color-se-blue)', '#1FBC8E', '#8A94A6']
 
 export function TelemetryCharts({ substationId }: { substationId: string }) {
   const { t, locale } = useT()

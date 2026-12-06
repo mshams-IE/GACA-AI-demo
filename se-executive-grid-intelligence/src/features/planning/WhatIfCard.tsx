@@ -103,7 +103,7 @@ export function WhatIfCard({ incidentId, clockMs }: { incidentId: string; clockM
                 <Flame size={15} className="text-sev-amber" />
                 {ar ? 'حرارة إضافية فوق التوقع' : 'Ambient above forecast'}
               </label>
-              <span className="num whitespace-nowrap text-[1.2rem] font-semibold" style={{ color: whatIf.ambientDeltaC ? '#9A6200' : '#001F5E' }} data-testid="heat-value">
+              <span className="num whitespace-nowrap text-[1.2rem] font-semibold" style={{ color: whatIf.ambientDeltaC ? '#9A6200' : 'var(--color-se-navy)' }} data-testid="heat-value">
                 +{whatIf.ambientDeltaC} °C
               </span>
             </div>
@@ -148,7 +148,7 @@ export function WhatIfCard({ incidentId, clockMs }: { incidentId: string; clockM
 
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <ExposurePanel title={ar ? 'الوضع الحالي' : 'Current'} e={w.before} active={!on} accent="#0066CC" />
+            <ExposurePanel title={ar ? 'الوضع الحالي' : 'Current'} e={w.before} active={!on} accent="var(--color-se-blue)" />
             <ExposurePanel title={ar ? `إذا فصل ${w.transformerId}` : `If ${w.transformerId} trips`} e={on ? w.after : w.before} from={w.before} active={on} accent="#D92D20" />
           </div>
           {on && (

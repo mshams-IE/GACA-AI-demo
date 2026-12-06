@@ -33,7 +33,7 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
   const span = max - min || 1
   const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 3 - ((v - min) / span) * (h - 6)])
   const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-  const id = `spark-${color.slice(1)}`
+  const id = `spark-${color.replace(/[^a-z0-9]/gi, '')}`
   return (
     <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="spark h-full w-full overflow-visible" aria-hidden>
       <defs>
@@ -81,7 +81,7 @@ export function KpiRow() {
       worseUp: true,
       sub: ar ? `${k.criticalIncidents} حرج` : `${k.criticalIncidents} critical`,
       scoped: scoped && `${p(region!.name)}: ${scoped.activeIncidents}`,
-      tone: k.criticalIncidents ? '#D92D20' : '#001F5E',
+      tone: k.criticalIncidents ? '#D92D20' : 'var(--color-se-navy)',
       def: ar
         ? 'الحوادث المسجلة حتى وقت الساعة الحالي وغير المحلولة بعد. الحادث مرئي عند وقت اكتشافه، ويُحتسب نشطاً حتى وقت حله.'
         : 'Incidents detected at or before the application clock and not yet resolved. An incident becomes visible at its detection time and counts until its resolution time.',
@@ -127,7 +127,7 @@ export function KpiRow() {
       worseUp: false,
       sub: ar ? `${fmtInt(k.progress.restored)} من ${fmtInt(k.progress.affected)} · ${t(WIN_KEY[window])}` : `${fmtInt(k.progress.restored)} of ${fmtInt(k.progress.affected)} · ${t(WIN_KEY[window])}`,
       scoped: scoped && `${p(region!.name)}: ${Math.round(scoped.progress.pct)}%`,
-      tone: '#0066CC',
+      tone: 'var(--color-se-blue)',
       progress: k.progress.pct,
       def: ar
         ? `من بين العملاء الذين قطع عنهم أي انقطاع مغذٍ خلال النافذة (${t(WIN_KEY[window])}، بتوقيت الرياض)، وهي الانقطاعات نفسها التي يحصيها التقرير الحالي، نسبة من عادت إليهم الخدمة الآن. دقائق انقطاع العملاء في النافذة: ${fmtInt(k.progress.customerMinutes)}.`

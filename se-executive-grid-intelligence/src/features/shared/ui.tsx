@@ -21,7 +21,7 @@ export const SEVERITY_COLOR: Record<IncidentSeverity, string> = { critical: '#D9
 export function healthColor(hi: number) {
   if (hi < 60) return '#D92D20'
   if (hi < 80) return '#E08A00'
-  if (hi < 92) return '#0066CC'
+  if (hi < 92) return 'var(--color-se-blue)'
   return '#1FBC8E'
 }
 
@@ -29,7 +29,7 @@ export function StatusChip({ status }: { status: SubstationStatus }) {
   const { t } = useT()
   const c = STATUS_COLOR[status]
   return (
-    <span className="chip" style={{ background: `${c}1A`, color: status === 'elevated' ? '#9A6200' : c }}>
+    <span className="chip" style={{ background: `color-mix(in srgb, ${c} 10%, transparent)`, color: status === 'elevated' ? '#9A6200' : c }}>
       <span className="h-2 w-2 rounded-full" style={{ background: c }} />
       {t(STATUS_KEY[status])}
     </span>
@@ -41,7 +41,7 @@ export function SeverityChip({ severity }: { severity: IncidentSeverity }) {
   const label = { critical: { en: 'Critical', ar: 'حرج' }, major: { en: 'Major', ar: 'كبير' }, minor: { en: 'Minor', ar: 'محدود' } }[severity][locale]
   const c = SEVERITY_COLOR[severity]
   return (
-    <span className="chip" style={{ background: `${c}18`, color: c }}>
+    <span className="chip" style={{ background: `color-mix(in srgb, ${c} 9%, transparent)`, color: c }}>
       {label}
     </span>
   )
@@ -49,7 +49,7 @@ export function SeverityChip({ severity }: { severity: IncidentSeverity }) {
 
 export const STEP_STATE_STYLE: Record<StepState, { bg: string; fg: string; en: string; ar: string }> = {
   queued: { bg: '#EEF1F6', fg: '#5B6B8C', en: 'Queued', ar: 'في الانتظار' },
-  running: { bg: '#E6F2FF', fg: '#0066CC', en: 'Running', ar: 'قيد التنفيذ' },
+  running: { bg: 'var(--color-se-pale)', fg: 'var(--color-se-blue)', en: 'Running', ar: 'قيد التنفيذ' },
   completed: { bg: '#E3F7F0', fg: '#0E8A66', en: 'Completed', ar: 'مكتمل' },
   failed: { bg: '#FDE8E6', fg: '#D92D20', en: 'Failed', ar: 'فشل' },
   cancelled: { bg: '#F1F2F5', fg: '#7A869E', en: 'Not run', ar: 'لم يُنفذ' },
@@ -68,7 +68,7 @@ export function StepStateChip({ state }: { state: StepState }) {
 }
 
 const TONE: Record<NonNullable<KeyValue['tone']>, string> = {
-  neutral: '#001F5E',
+  neutral: 'var(--color-se-navy)',
   warning: '#9A6200',
   critical: '#D92D20',
   positive: '#0E8A66',

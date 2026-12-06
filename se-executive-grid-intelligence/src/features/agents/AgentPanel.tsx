@@ -33,7 +33,7 @@ const StepNode = memo(function StepNode({ data }: NodeProps<Node<StepNodeData>>)
     <div
       className={`relative overflow-hidden rounded-2xl border-2 bg-white text-start shadow-sm transition-colors ${live ? 'agent-live' : ''} ${step.state === 'completed' ? 'robot-card-done' : ''}`}
       data-live={live || undefined}
-      style={{ borderColor: selected ? '#001F5E' : step.state === 'queued' ? '#E6E9EF' : st.fg, width: compact ? 172 : 240, padding: compact ? '8px 10px' : '10px 12px' }}
+      style={{ borderColor: selected ? 'var(--color-se-navy)' : step.state === 'queued' ? '#E6E9EF' : st.fg, width: compact ? 172 : 240, padding: compact ? '8px 10px' : '10px 12px' }}
       data-testid={`agent-node-${step.id}`}
       data-state={step.state}
     >
@@ -136,7 +136,7 @@ function AgentGraph({ run, compact }: { run?: AgentRun; compact: boolean }) {
         animated: active,
         type: compact ? 'smoothstep' : 'default',
         ...(compact && SIDE_EDGES.has(`${d}-${s.id}`) ? { sourceHandle: 'out', targetHandle: 'in' } : { sourceHandle: 'bottom', targetHandle: 'top' }),
-        style: { stroke: s.state === 'failed' || src.state === 'failed' ? '#D92D20' : done ? '#0066CC' : '#C9D3E3', strokeWidth: done ? 2 : 1.5 },
+        style: { stroke: s.state === 'failed' || src.state === 'failed' ? '#D92D20' : done ? 'var(--color-se-blue)' : '#C9D3E3', strokeWidth: done ? 2 : 1.5 },
       }
     }),
   )
@@ -251,7 +251,7 @@ export function RunProgress({ run }: { run?: AgentRun }) {
     : run.state === 'completed'
       ? locale === 'ar' ? 'اكتمل التحقيق' : 'Investigation complete'
       : STEP_STATE_STYLE[run.state][locale]
-  const color = run.state === 'failed' ? '#D92D20' : run.state === 'completed' ? '#0E8A66' : run.state === 'running' ? '#0066CC' : '#9A6200'
+  const color = run.state === 'failed' ? '#D92D20' : run.state === 'completed' ? '#0E8A66' : run.state === 'running' ? 'var(--color-se-blue)' : '#9A6200'
   return (
     <div className="rounded-xl bg-se-surface px-3 py-2" data-testid="run-progress" data-state={run.state}>
       <div className="flex items-center justify-between gap-2 text-[0.78rem]">

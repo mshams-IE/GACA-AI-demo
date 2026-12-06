@@ -49,7 +49,7 @@ function ActionsTracker() {
   const update = useApp((s) => s.updateAction)
   const clockMs = useApp((s) => s.clockMs)
   const STATUS: Record<ExecutiveAction['status'], { en: string; ar: string; c: string }> = {
-    open: { en: 'Open', ar: 'مفتوح', c: '#0066CC' },
+    open: { en: 'Open', ar: 'مفتوح', c: 'var(--color-se-blue)' },
     in_review: { en: 'In review', ar: 'قيد المراجعة', c: '#9A6200' },
     closed: { en: 'Closed', ar: 'مغلق', c: '#0E8A66' },
   }

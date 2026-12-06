@@ -330,7 +330,7 @@ function Points({ points, large }: { points: Bilingual[]; large?: boolean }) {
   )
 }
 
-const CHART_COLORS = ['#0066CC', '#E08A00', '#1FBC8E', '#8A94A6']
+const CHART_COLORS = ['var(--color-se-blue)', '#E08A00', '#1FBC8E', '#8A94A6']
 
 function chartValue(v: unknown, unit: string) {
   const n = Number(v)

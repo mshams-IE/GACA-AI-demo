@@ -428,7 +428,7 @@ export function ReportMap() {
             d={sh.d}
             fill={fill(counts[sh.id] ?? 0)}
             opacity={lit.length && !lit.includes(sh.id) ? 0.45 : 1}
-            stroke={lit.includes(sh.id) ? '#0066CC' : '#9FB3D1'}
+            stroke={lit.includes(sh.id) ? 'var(--color-se-blue)' : '#9FB3D1'}
             strokeWidth={lit.includes(sh.id) ? 2.5 : 1}
             className="cursor-pointer hover:brightness-95"
             onClick={() => click(sh.id)}

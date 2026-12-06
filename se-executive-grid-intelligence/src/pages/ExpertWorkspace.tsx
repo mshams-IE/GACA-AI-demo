@@ -102,9 +102,9 @@ function ReferenceContextPanel({ expert }: { expert: ExpertDef }) {
   const region = SNAPSHOT.regions.find((r) => r.id === regionId)
   const ar = locale === 'ar'
   const tiles = [
-    { label: t('kpiIncidents'), value: fmtInt(k.activeIncidents), tone: k.criticalIncidents ? '#D92D20' : '#001F5E' },
+    { label: t('kpiIncidents'), value: fmtInt(k.activeIncidents), tone: k.criticalIncidents ? '#D92D20' : 'var(--color-se-navy)' },
     { label: t('kpiCustomers'), value: fmtInt(k.interrupted.connections), tone: k.interrupted.connections ? '#D92D20' : '#0E8A66' },
-    { label: t('kpiAttention'), value: fmtInt(k.attention), tone: '#001F5E' },
+    { label: t('kpiAttention'), value: fmtInt(k.attention), tone: 'var(--color-se-navy)' },
   ]
   return (
     <aside className="scroll-thin hidden w-[26rem] shrink-0 flex-col gap-4 overflow-y-auto border-s border-se-line bg-white p-5 lg:flex" data-testid="context-panel" aria-label={ar ? 'السياق' : 'Context'}>

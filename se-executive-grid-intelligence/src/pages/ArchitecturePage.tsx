@@ -29,7 +29,7 @@ type CompData = { c: ArchComponent; rtl: boolean; locale: 'en' | 'ar'; lit: bool
 type LaneData = { title: string; family: string; place: 'private' | 'public' | 'site'; locale: 'en' | 'ar'; index: number }
 
 const PLACE: Record<'private' | 'public' | 'site', { icon: typeof Server; label: Bilingual; color: string; bg: string }> = {
-  private: { icon: Server, label: { en: 'Private cloud · in-Kingdom', ar: 'سحابة خاصة · داخل المملكة' }, color: '#001F5E', bg: '#E6F2FF' },
+  private: { icon: Server, label: { en: 'Private cloud · in-Kingdom', ar: 'سحابة خاصة · داخل المملكة' }, color: 'var(--color-se-navy)', bg: 'var(--color-se-pale)' },
   public: { icon: Cloud, label: { en: 'Public cloud region · in-Kingdom', ar: 'منطقة سحابة عامة · داخل المملكة' }, color: '#0B5E47', bg: '#E3F7F0' },
   site: { icon: Building2, label: { en: 'Operational systems', ar: 'الأنظمة التشغيلية' }, color: '#5B6B8C', bg: '#F5F6F9' },
 }
@@ -44,7 +44,7 @@ const CompNode = memo(function CompNode({ data }: NodeProps<Node<CompData>>) {
       className={`arch-node relative flex items-center gap-3 rounded-2xl bg-white px-3.5 py-2.5 text-start shadow-sm ${lit ? 'arch-lit' : ''}`}
       style={{
         width: isSdx ? TOTAL_W - 40 : NODE_W,
-        border: `2px ${target ? 'dashed' : 'solid'} ${selected || lit ? '#0066CC' : '#E6E9EF'}`,
+        border: `2px ${target ? 'dashed' : 'solid'} ${selected || lit ? 'var(--color-se-blue)' : '#E6E9EF'}`,
         opacity: dim ? 0.32 : 1,
         transform: lit ? 'scale(1.06)' : 'scale(1)',
         transition: 'opacity 400ms, transform 400ms, border-color 300ms, box-shadow 300ms',
@@ -59,7 +59,7 @@ const CompNode = memo(function CompNode({ data }: NodeProps<Node<CompData>>) {
       <Handle id="top" type="target" position={Position.Bottom} style={{ opacity: 0 }} />
       <span
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-        style={{ background: lit ? '#0066CC' : c.status === 'inBuild' ? '#E3F7F0' : isSdx ? '#001F5E' : '#E6F2FF', color: lit ? '#fff' : c.status === 'inBuild' ? '#0E8A66' : isSdx ? '#fff' : '#0066CC', transition: 'background 300ms' }}
+        style={{ background: lit ? 'var(--color-se-blue)' : c.status === 'inBuild' ? '#E3F7F0' : isSdx ? 'var(--color-se-navy)' : 'var(--color-se-pale)', color: lit ? '#fff' : c.status === 'inBuild' ? '#0E8A66' : isSdx ? '#fff' : 'var(--color-se-blue)', transition: 'background 300ms' }}
       >
         {done && !lit ? <CheckCircle2 size={20} /> : <Icon size={20} />}
       </span>
