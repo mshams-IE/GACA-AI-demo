@@ -443,7 +443,7 @@ function trend(D: OpDay, ref: PlaceRef | undefined): Built {
       `${p.name.en} had ${outagesWord(p.tally.outages).en} over the last 12 months, peaking in ${chart.x[peak].en} (${vals[peak]}) and lowest in ${chart.x[low].en} (${vals[low]}).`,
       `سجل ${p.name.ar} ${outagesWord(p.tally.outages).ar} خلال آخر 12 شهراً، بذروة في ${chart.x[peak].ar} (${vals[peak]}) وأدنى مستوى في ${chart.x[low].ar} (${vals[low]}).`,
     ),
-    points: [L(`${n0(p.tally.customers)} customers interrupted and ${cmin(p.tally.customerMinutes)} customer-minutes over the year.`, `${n0(p.tally.customers)} عميل منقطع و${cmin(p.tally.customerMinutes)} دقيقة انقطاع للعملاء خلال العام.`), L('History, not a forecast. Mei, our Demand Forecasting Expert, is available on request for forward views.', 'هذا سجل تاريخي وليس توقعاً. مي، خبيرة توقع الطلب، متاحة عند الطلب للنظرة المستقبلية.')],
+    points: [L(`${n0(p.tally.interruptions)} customer interruptions and ${cmin(p.tally.customerMinutes)} customer-minutes over the year.`, `${n0(p.tally.interruptions)} انقطاعاً للعملاء و${cmin(p.tally.customerMinutes)} دقيقة انقطاع للعملاء خلال العام.`), L('History, not a forecast. Mei, our Demand Forecasting Expert, is available on request for forward views.', 'هذا سجل تاريخي وليس توقعاً. مي، خبيرة توقع الطلب، متاحة عند الطلب للنظرة المستقبلية.')],
     metrics: [{ label: L('Outages, 12 months', 'الانقطاعات، 12 شهراً'), value: n0(p.tally.outages) }],
     chart,
     followUps: [F.cluster, F.cost],

@@ -1,4 +1,6 @@
 import { SNAPSHOT } from '../data/snapshot'
+import { TODAY, inWin, opDay, outageRestoration } from '../data/synthetic/day'
+import { DEPARTMENT_ADM1, OFFICE_BY_ID } from '../data/synthetic/org'
 import type { Incident } from './types'
 import { IDX, activeInterruptions, feederStatus, statusRank, substationCondition, type SubstationStatus } from './network'
 import { HOUR, MINUTE, toMs, windowStartMs, type TimeWindow } from './time'
@@ -114,6 +116,15 @@ export function unservedLoad(clockMs: number, scope: Scope = {}, incidentId?: st
   return { mw: Math.round(mw * 10) / 10, mwh: Math.round(mwh) }
 }
 
+/**
+ * Restoration over every feeder outage in the window, the same records Today's report counts,
+ * so the tile covers Al Khobar's restored trips as well as the reference incidents still off.
+ */
+export function allOutageProgress(clockMs: number, window: TimeWindow, regionId?: string) {
+  const r = outageRestoration(opDay(clockMs), windowStartMs(clockMs, window), regionId ? (o) => DEPARTMENT_ADM1[o.department] === regionId : undefined, window === 'today')
+  return { affected: r.affected, restored: r.restored, pct: r.pct, customerMinutes: r.customerMinutes }
+}
+
 export interface Kpis {
   activeIncidents: number
   criticalIncidents: number
@@ -136,7 +147,7 @@ export function computeKpis(clockMs: number, window: TimeWindow, scope: Scope = 
     interrupted: interruptedCustomers(clockMs, scope),
     attention: attentionIds.length,
     attentionIds,
-    progress: restorationProgress(clockMs, window, scope),
+    progress: scope.substationId ? restorationProgress(clockMs, window, scope) : allOutageProgress(clockMs, window, scope.regionId),
     unserved: unservedLoad(clockMs, scope),
   }
 }
@@ -152,9 +163,17 @@ export interface RegionSummary {
   reserveMw: number
   reservePct: number
   stressed: boolean
+  /** Feeder outages today in the region, as Today's report counts them. */
+  outagesToday: number
 }
 
 export function regionSummaries(clockMs: number): RegionSummary[] {
+  const outages = new Map<string, number>()
+  for (const e of opDay(clockMs).events) {
+    if (!inWin(e, TODAY)) continue
+    const adm1 = DEPARTMENT_ADM1[OFFICE_BY_ID.get(e.officeId)?.department ?? '']
+    if (adm1) outages.set(adm1, (outages.get(adm1) ?? 0) + 1)
+  }
   return SNAPSHOT.regions.map((r) => {
     const scope = { regionId: r.id }
     const subs = SNAPSHOT.substations.filter((s) => s.regionId === r.id)
@@ -179,6 +198,7 @@ export function regionSummaries(clockMs: number): RegionSummary[] {
       reserveMw: capacityMw - demandMw,
       reservePct: ((capacityMw - demandMw) / capacityMw) * 100,
       stressed: stress.length > 0,
+      outagesToday: outages.get(r.id) ?? 0,
     }
   })
 }

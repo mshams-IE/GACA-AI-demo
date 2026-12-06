@@ -7,9 +7,13 @@ async function open(page: Page, hash: string) {
   await page.goto(`/#${hash}${hash.includes('?') ? '&' : '?'}pace=0.25&lang=en`)
 }
 
+/** Asks and waits for the answer, so the next question is not typed while the expert is still busy. */
 async function ask(page: Page, q: string) {
+  const answers = page.getByTestId('answer-conclusion')
+  const before = await answers.count()
   await page.getByTestId('expert-input').fill(q)
   await page.getByTestId('expert-input').press('Enter')
+  await expect(answers).toHaveCount(before + 1, { timeout: 15_000 })
 }
 
 const lastConclusion = (page: Page) => page.getByTestId('answer-conclusion').last()

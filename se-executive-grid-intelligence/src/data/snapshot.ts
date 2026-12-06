@@ -14,6 +14,7 @@ import type {
   Substation,
   Transformer,
 } from '../domain/types'
+import { formatTime } from '../domain/time'
 
 /**
  * Reference operating snapshot for the executive workspace.
@@ -23,6 +24,18 @@ import type {
 
 const DAY = '2026-08-12'
 const t = (hhmm: string, day = DAY) => `${day}T${hhmm}:00Z`
+
+/** Text that names clock times, read when shown so the times follow the displayed clock in real-time mode like the timeline beside it. */
+function timed(times: string[], en: (at: string[]) => string, ar: (at: string[]) => string): { en: string; ar: string } {
+  return {
+    get en() {
+      return en(times.map((x) => formatTime(x, 'en')))
+    },
+    get ar() {
+      return ar(times.map((x) => formatTime(x, 'ar', false)))
+    },
+  }
+}
 
 const regions: Region[] = [
   { id: 'riyadh', iso: 'SA-01', name: { en: 'Riyadh', ar: 'الرياض' }, peakDemandMw: 21180, availableCapacityMw: 22400 },
@@ -346,8 +359,12 @@ const incidents: Incident[] = [
     },
     driverConfirmed: false,
     evidence: [
-      { en: 'Cooling fan group 2 failure alarm at 12:20 AST', ar: 'إنذار عطل مجموعة مراوح التبريد 2 الساعة 12:20' },
-      { en: 'Top-oil temperature exceeded 90 °C alarm at 12:30 AST and reached the 105 °C trip setting at 13:00 AST', ar: 'تجاوزت حرارة الزيت العلوي حد الإنذار 90 °م الساعة 12:30 ووصلت لحد الفصل 105 °م الساعة 13:00' },
+      timed([t('09:20')], ([a]) => `Cooling fan group 2 failure alarm at ${a}`, ([a]) => `إنذار عطل مجموعة مراوح التبريد 2 الساعة ${a}`),
+      timed(
+        [t('09:30'), t('10:00')],
+        ([a, b]) => `Top-oil temperature exceeded 90 °C alarm at ${a} and reached the 105 °C trip setting at ${b}`,
+        ([a, b]) => `تجاوزت حرارة الزيت العلوي حد الإنذار 90 °م الساعة ${a} ووصلت لحد الفصل 105 °م الساعة ${b}`,
+      ),
       { en: 'Loading at 98% of nameplate before trip with N-1 margin unavailable', ar: 'التحميل 98% من القدرة الاسمية قبل الفصل مع عدم توفر هامش N-1' },
       { en: 'DGA sample 28 Jul shows rising acetylene trend (caution)', ar: 'عينة تحليل الغازات 28 يوليو تظهر اتجاه ارتفاع الأسيتيلين (تحذير)' },
     ],
@@ -408,7 +425,13 @@ const incidents: Incident[] = [
       ar: 'تفريغ كهربائي على العوازل الملوثة خلال العاصفة الترابية على مغذيين هوائيين.',
     },
     driverConfirmed: false,
-    evidence: [{ en: 'Regional weather advisory for dust storm 13:30–15:00 AST', ar: 'تنبيه طقس إقليمي لعاصفة ترابية 13:30–15:00' }],
+    evidence: [
+      timed(
+        [t('10:30'), t('12:00')],
+        ([a, b]) => `Regional weather advisory for dust storm ${a.replace(/ \S+$/, '')}–${b}`,
+        ([a, b]) => `تنبيه طقس إقليمي لعاصفة ترابية ${a}–${b}`,
+      ),
+    ],
     uncertainty: { en: 'Line patrol has not yet confirmed fault locations.', ar: 'لم يؤكد فريق التفتيش مواقع الأعطال بعد.' },
     estimatedRestoration: { fromHours: 12, toHours: 20, basis: { en: 'Normal storm patrol queue', ar: 'قائمة التفتيش الاعتيادية بعد العواصف' } },
     timeline: [
