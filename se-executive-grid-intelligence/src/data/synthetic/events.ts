@@ -38,6 +38,8 @@ export interface OpEvent {
   customers: number
   /** Customers on the feeder still off at the clock, when that is fewer than went off. */
   offNow?: number
+  /** Customers restored in stages: each part with its own restoration time (undefined while still off). */
+  stages?: { customers: number; endMs?: number }[]
   cause: OpCause
   /** One of the reference incidents, read from the live interruption records. */
   reference?: boolean
@@ -175,6 +177,12 @@ function snapshotEvents(clockMs: number): OpEvent[] {
       for (const g of groups) seen.add(g)
       const active = mine.filter(live)
       const start = Math.min(...mine.map((x) => toMs(x.startUtc)))
+      // Each customer group comes back on its own record's restoration, so a partly restored feeder is not counted off in full.
+      const stages = [...groups].map((g) => {
+        const own = mine.filter((x) => x.customerGroupId === g)
+        const off = own.some(live)
+        return { customers: connections([g]), endMs: off ? undefined : Math.max(...own.map((x) => toMs(x.endUtc!))) }
+      })
       out.push({
         id: `${inc.id}-${fid}`,
         day: Math.round((dayStartMs(clockMs, 0) - dayStartMs(start, 0)) / DAY),
@@ -185,6 +193,7 @@ function snapshotEvents(clockMs: number): OpEvent[] {
         endMs: active.length ? undefined : Math.max(...mine.map((x) => toMs(x.endUtc!))),
         customers: connections(groups),
         offNow: active.length ? connections(new Set(active.map((x) => x.customerGroupId).filter((g) => groups.has(g)))) : undefined,
+        stages,
         cause: SNAPSHOT_CAUSE[inc.id] ?? 'equipment',
         reference: true,
       })
@@ -240,3 +249,9 @@ export function opEvents(clockMs: number): OpEvent[] {
 
 /** Minutes the feeder has been or was off, up to the clock. */
 export const minutesOff = (e: OpEvent, clockMs: number) => Math.max(0, Math.round(((e.endMs ?? clockMs) - e.startMs) / 60_000))
+
+/** Customer-minutes of one outage up to the clock, honouring customers restored before the rest of the feeder. */
+export function customerMinutesOf(e: OpEvent, clockMs: number): number {
+  if (!e.stages?.length) return e.customers * minutesOff(e, clockMs)
+  return e.stages.reduce((s, x) => s + x.customers * Math.max(0, Math.round((Math.min(x.endMs ?? clockMs, clockMs) - e.startMs) / 60_000)), 0)
+}

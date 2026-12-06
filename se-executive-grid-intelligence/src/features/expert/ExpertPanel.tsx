@@ -7,7 +7,7 @@ import { go } from '../../app/controllers'
 import { useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
 import { expertById } from '../experts/catalog'
-import { ChatThread, Composer, ExpertAvatar, useLastFollowUps } from './chat'
+import { ChatThread, Composer, ExpertAvatar, REPORT_BOT, ReportBotAvatar, useLastFollowUps } from './chat'
 import { REPORT_PROMPTS } from '../../services/reportAnswers'
 import { useSlicePrompts } from '../report/ReportViews'
 import { OFFICE_STARTERS } from '../../services/officeAnswers'
@@ -57,6 +57,7 @@ export function ExpertPanel() {
   const region = SNAPSHOT.regions.find((r) => r.id === regionId)
   const prompts = useContextPrompts(chatCount > 0)
   const report = useApp((s) => s.view === 'report')
+  if (report) return <ReportChatPanel prompts={prompts} />
   return (
     <section className="flex min-h-0 flex-1 flex-col" data-testid="expert-panel" data-expert={expert.id}>
       <header className="flex items-center gap-3 px-4 pb-2 pt-3">
@@ -87,6 +88,35 @@ export function ExpertPanel() {
         }
       />
       <Composer prompts={prompts} />
+    </section>
+  )
+}
+
+/** Today's report: a standard chatbot that answers only from the report's own counts and declines the rest. */
+function ReportChatPanel({ prompts }: { prompts: { en: string; ar: string }[] }) {
+  const { p, locale } = useT()
+  return (
+    <section className="flex min-h-0 flex-1 flex-col" data-testid="expert-panel" data-expert="report">
+      <header className="flex items-center gap-3 px-4 pb-2 pt-3">
+        <ReportBotAvatar size={40} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[1.02rem] font-semibold" data-testid="panel-expert-name">
+            {p(REPORT_BOT)}
+          </h2>
+          <div className="truncate text-[0.72rem] text-muted">{locale === 'ar' ? 'يجيب من هذا التقرير فقط' : 'Answers from this report only'}</div>
+        </div>
+      </header>
+      <ChatThread
+        welcome={
+          <div className="rounded-2xl bg-se-surface p-4 text-[0.88rem] leading-relaxed text-[#33476E]" data-testid="report-bot-intro">
+            {p({
+              en: 'Ask about the outages, substations and feeders in this report, by region, department and office, for yesterday and today. Customers, causes, durations, history and costs are not in this report; switch to With Digital Experts for those.',
+              ar: 'اسأل عن الانقطاعات والمحطات والمغذيات في هذا التقرير، حسب المنطقة والإدارة والمكتب، لأمس واليوم. العملاء والأسباب والمدد والسجل والتكاليف ليست في هذا التقرير؛ انتقل إلى الخبراء الرقميين لذلك.',
+            })}
+          </div>
+        }
+      />
+      <Composer prompts={prompts} placeholder={locale === 'ar' ? 'اسأل عن هذا التقرير…' : 'Ask about this report…'} />
     </section>
   )
 }

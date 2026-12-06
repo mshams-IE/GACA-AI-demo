@@ -3,6 +3,7 @@ import { SNAPSHOT } from '../data/snapshot'
 import { REPORT, TODAY, YESTERDAY, departmentPlace, kingdomPlace, officePlace, opDay, regionPlace, slicePlace } from '../data/synthetic/day'
 import { officeByName } from '../data/synthetic/org'
 import { toMs } from '../domain/time'
+import { computeKpis, regionSummaries } from '../domain/analytics'
 import { answerLocally, type ExpertRequest } from './expert'
 import { answerOffice, classifyOffice, isOfficeQuestion } from './officeAnswers'
 import { runOfficeTool } from './officeTools'
@@ -144,5 +145,32 @@ describe('With Digital Experts: offices', () => {
     const rank = runOfficeTool('rank_offices', { by: 'minutes' }, req('x')) as { rows: { name: string }[] }
     expect(rank.rows[0].name).toBe('Riyadh North')
     expect(runOfficeTool('get_office', { name: 'Atlantis' }, req('x'))).toHaveProperty('error')
+  })
+})
+
+describe("Today's report and With Digital Experts agree on the same records", () => {
+  it('counts a partly restored feeder only for the customers still off', () => {
+    // FD-133-04: 2,191 customers back at 12:35 AST, 1,461 still off at 14:30 AST.
+    expect(officePlace(D, TODAY, officeByName('Jeddah North')!.id).tally.customerMinutes).toBe(2191 * 55 + 1461 * 170)
+  })
+
+  it('counts each customer once, and repeat trips as customer interruptions', () => {
+    const kh = officePlace(D, TODAY, officeByName('Al Khobar')!.id).tally
+    expect(kh.feeders).toBe(15)
+    expect(kh.customers).toBeLessThan(kh.interruptions)
+  })
+
+  it('restoration covers every outage the report counts today', () => {
+    const k = computeKpis(clockMs, 'today')
+    const t = kingdomPlace(D, TODAY).tally
+    expect(k.progress.affected).toBe(t.customers)
+    expect(k.progress.affected - k.progress.restored).toBe(t.customersOff)
+    expect(k.interrupted.connections).toBe(t.customersOff)
+  })
+
+  it("the map's region outages add up to the report's outages today", () => {
+    const sum = regionSummaries(clockMs).reduce((s, r) => s + r.outagesToday, 0)
+    expect(sum).toBe(kingdomPlace(D, TODAY).tally.outages)
+    expect(regionSummaries(clockMs).find((r) => r.regionId === 'eastern')!.outagesToday).toBeGreaterThanOrEqual(17)
   })
 })

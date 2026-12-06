@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, FileText, Lightbulb, Loader2, MessageCircleQuestion, Mic, ShieldCheck, Sparkles, Square, Volume2, Wrench } from 'lucide-react'
+import { ArrowUp, Bot, ChevronDown, FileText, Lightbulb, Loader2, MessageCircleQuestion, Mic, ShieldCheck, Sparkles, Square, Volume2, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SNAPSHOT } from '../../data/snapshot'
 import { formatTime } from '../../domain/time'
@@ -25,6 +25,17 @@ export function ExpertAvatar({ expertId, size = 32, online }: { expertId?: strin
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
       <img src={e.portrait} alt="" className="h-full w-full rounded-full object-cover ring-2 ring-white" />
       {online && <span className="absolute bottom-0 end-0 h-[28%] w-[28%] rounded-full bg-se-green ring-2 ring-white" data-testid="expert-online" />}
+    </span>
+  )
+}
+
+/** Today's report has a plain chatbot, not a digital expert: no portrait, no persona. */
+export const REPORT_BOT = L('Report assistant', 'مساعد التقرير')
+
+export function ReportBotAvatar({ size = 32 }: { size?: number }) {
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center rounded-full bg-se-surface text-se-navy ring-2 ring-white" style={{ width: size, height: size }} data-testid="report-bot-avatar">
+      <Bot size={Math.round(size * 0.55)} aria-hidden />
     </span>
   )
 }
@@ -464,12 +475,13 @@ function ExpertTurn({ turn, large, latest }: { turn: ChatTurn; large?: boolean; 
   const { p, locale } = useT()
   const a = turn.answer
   const s = turn.stream
+  const bot = a?.layer === 'report'
   const text = large ? 'text-[1.02rem]' : 'text-[0.9rem]'
   return (
-    <div className="fade-up flex gap-3" data-testid={a ? 'expert-answer' : s ? 'expert-stream' : 'expert-pending'} data-intent={a?.intent} data-expert={turn.expertId}>
-      <ExpertAvatar expertId={turn.expertId} size={large ? 40 : 32} />
+    <div className="fade-up flex gap-3" data-testid={a ? 'expert-answer' : s ? 'expert-stream' : 'expert-pending'} data-intent={a?.intent} data-expert={bot ? 'report' : turn.expertId}>
+      {bot ? <ReportBotAvatar size={large ? 40 : 32} /> : <ExpertAvatar expertId={turn.expertId} size={large ? 40 : 32} />}
       <div className={`min-w-0 flex-1 ${large ? '' : 'rounded-2xl rounded-ss-sm border border-se-line bg-white p-3.5 shadow-sm'} ${text} leading-relaxed`}>
-        {large && <div className="mb-1 text-[0.82rem] font-semibold text-muted">{p(expertById(turn.expertId).persona)}</div>}
+        {large && <div className="mb-1 text-[0.82rem] font-semibold text-muted">{p(bot ? REPORT_BOT : expertById(turn.expertId).persona)}</div>}
         {turn.team && turn.team.steps.length > 0 && <TeamStrip turn={turn} large={large} />}
         {!a && s && (
           <>

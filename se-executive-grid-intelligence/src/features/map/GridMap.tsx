@@ -519,6 +519,8 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
               type="button"
               data-testid={`region-bubble-${id}`}
               aria-label={`${p(SNAPSHOT.regions.find((x) => x.id === id)!.name)}`}
+              title={layer === 'customer' ? undefined : p({ en: `${r.outagesToday} feeder outages today · ${r.activeIncidents} active incidents`, ar: `${r.outagesToday} انقطاع مغذيات اليوم · ${r.activeIncidents} حوادث نشطة` })}
+              data-outages={r.outagesToday}
               onClick={(e) => {
                 e.stopPropagation()
                 useApp.getState().selectRegion(id)
@@ -527,7 +529,7 @@ function MapLibreView({ compact, onFail }: { compact: boolean; onFail: () => voi
               style={{ display: visible ? 'flex' : 'none', width: size, height: size, borderColor: color, color: 'var(--color-se-navy)', fontSize: '0.85rem' }}
             >
               {r.worst === 'outage' && layer === 'outage' && <span className="pulse-ring absolute inset-0 rounded-full" style={{ border: `2px solid ${color}` }} />}
-              <span className="num">{layer === 'customer' ? (r.interrupted ? `${Math.round(r.interrupted / 100) / 10}k` : '0') : subs.length}</span>
+              <span className="num">{layer === 'customer' ? (r.interrupted ? `${Math.round(r.interrupted / 100) / 10}k` : '0') : layer === 'outage' ? r.outagesToday : subs.length}</span>
               {r.activeIncidents > 0 && layer !== 'customer' && (
                 <span className="num absolute -end-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-sev-red px-1 text-[0.68rem] text-white">{r.activeIncidents}</span>
               )}

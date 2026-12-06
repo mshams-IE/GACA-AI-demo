@@ -130,8 +130,8 @@ export function KpiRow() {
       tone: 'var(--color-se-blue)',
       progress: k.progress.pct,
       def: ar
-        ? `من بين التوصيلات التي انقطعت عنها الخدمة في أي وقت خلال النافذة (${t(WIN_KEY[window])}، بتوقيت الرياض)، نسبة التوصيلات المستعادة الآن. دقائق انقطاع العملاء في النافذة: ${fmtInt(k.progress.customerMinutes)}.`
-        : `Of the connections interrupted at any point in the window (${t(WIN_KEY[window])}, Riyadh time), the share now restored. Customer-minutes in window: ${fmtInt(k.progress.customerMinutes)}.`,
+        ? `من بين العملاء الذين قطع عنهم أي انقطاع مغذٍ خلال النافذة (${t(WIN_KEY[window])}، بتوقيت الرياض)، وهي الانقطاعات نفسها التي يحصيها التقرير الحالي، نسبة من عادت إليهم الخدمة الآن. دقائق انقطاع العملاء في النافذة: ${fmtInt(k.progress.customerMinutes)}.`
+        : `Of the customers interrupted by any feeder outage in the window (${t(WIN_KEY[window])}, Riyadh time), the same outages Today's report counts, the share now back on supply. Customer-minutes in window: ${fmtInt(k.progress.customerMinutes)}.`,
     },
   ]
 

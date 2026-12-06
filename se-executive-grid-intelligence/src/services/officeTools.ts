@@ -30,6 +30,7 @@ const summary = (p: Place, l: 'en' | 'ar') => ({
   feeders: p.tally.feeders,
   substations: p.tally.substations,
   customersInterrupted: p.tally.customers,
+  customerInterruptions: p.tally.interruptions,
   customerMinutes: Math.round(p.tally.customerMinutes),
   customersStillOff: p.tally.customersOff,
   feedersStillOff: p.tally.ongoing,
