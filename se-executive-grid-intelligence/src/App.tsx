@@ -10,6 +10,7 @@ import { ExecutivePack } from './pages/ExecutivePack'
 import { ExpertsHome } from './pages/ExpertsHome'
 import { ExpertIntro } from './pages/ExpertIntro'
 import { ExpertWorkspace } from './pages/ExpertWorkspace'
+import { PresenterBar } from './features/presenter/PresenterBar'
 
 export default function App() {
   return (
@@ -29,6 +30,9 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      {/* Outside the routed shell: a story that switches view or page must never unmount the presenter
+          (the shell redirects, and so unmounts, when an expert page is shown in the report view). */}
+      <PresenterBar />
     </HashRouter>
   )
 }

@@ -90,3 +90,15 @@ test('the normal presenter also loops: after the last step the next story starts
   await expect(page.getByTestId('presenter-title')).toHaveText('National situation', { timeout: 30_000 })
   await expect(page.getByTestId('presenter-play')).toHaveAttribute('aria-label', /pause/i)
 })
+
+test('the loop carries on from the last Riyadh step (architecture) into the next story', async ({ page }) => {
+  await page.addInitScript(() => localStorage.clear())
+  await page.goto('/#/overview?lang=en&tour=0.1')
+  await page.getByTestId('presenter-toggle').click()
+  await page.getByTestId('presenter-play').click()
+  await page.locator('[data-testid=presenter-bar] [aria-label="step 11"]').click()
+  await expect(page.getByTestId('presenter-title')).toHaveText('How it works, on Cloudera')
+  // The next story switches to the report view, which redirects away from the architecture page.
+  await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report', { timeout: 30_000 })
+  await expect(page.getByTestId('presenter-play')).toHaveAttribute('aria-label', /pause/i)
+})

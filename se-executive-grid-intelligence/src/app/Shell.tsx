@@ -5,7 +5,6 @@ import { SNAPSHOT } from '../data/snapshot'
 import { toMs } from '../domain/time'
 import { AgentDock, AgentExpanded } from '../features/agents/AgentPanel'
 import { ExpertPanel } from '../features/expert/ExpertPanel'
-import { PresenterBar } from '../features/presenter/PresenterBar'
 import { SubstationReportDialog } from '../features/substation/SubstationReportDialog'
 import { bindNavigate } from './controllers'
 import { useT, type DictKey } from './i18n'
@@ -242,7 +241,6 @@ export function Shell() {
       )}
       {expanded && <AgentExpanded />}
       <SubstationReportDialog />
-      <PresenterBar />
       <Toast />
     </div>
   )

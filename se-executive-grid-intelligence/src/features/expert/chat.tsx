@@ -555,7 +555,15 @@ export function ChatThread({ large, welcome, className = '' }: { large?: boolean
   const busy = useApp((s) => s.expertBusy && s.busyExpertId === s.expertId)
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
+    const sc = scroller.current
+    if (!sc) return
+    // Follow the conversation, but when the newest answer is taller than the thread, show it from the
+    // question that asked it: its conclusion comes first, and nobody should have to scroll back up.
+    const asked = sc.querySelectorAll('[data-testid=user-turn]')
+    const q = asked[asked.length - 1]
+    const qTop = q ? q.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 12 : 0
+    const top = q && sc.scrollHeight - qTop > sc.clientHeight ? qTop : sc.scrollHeight
+    sc.scrollTo({ top, behavior: 'smooth' })
   }, [chat, busy])
   const lastExpert = [...chat].reverse().find((t) => t.role === 'expert')?.id
   const waiting = busy && !chat.some((c) => c.role === 'expert' && !c.answer)

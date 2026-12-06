@@ -82,18 +82,49 @@ function Spotlight({ selectors }: { selectors: string[] }) {
   )
 }
 
-/** Scrolls an element into the middle of its scroller once it has rendered (the page may still be mounting). */
+/** The nearest ancestor that actually scrolls. */
+function scrollerOf(el: Element): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p
+  }
+  return null
+}
+
+/**
+ * Frames an element in the part of its scroller that the presenter bar leaves free: centred when it
+ * fits, its top edge at the top when it is taller. Nobody at an exhibition screen should have to scroll.
+ */
+export function frameInView(el: Element, smooth = true) {
+  const sc = scrollerOf(el)
+  if (!sc) return
+  const sr = sc.getBoundingClientRect()
+  let top = Math.max(0, sr.top) + 12
+  let bottom = Math.min(window.innerHeight, sr.bottom) - 12
+  const bar = document.querySelector('[data-testid=presenter-bar]')?.getBoundingClientRect()
+  if (bar && bar.height > 0 && bar.right > sr.left && bar.left < sr.right) {
+    if (bar.top + bar.height / 2 > window.innerHeight / 2) bottom = Math.min(bottom, bar.top - 16)
+    else top = Math.max(top, bar.bottom + 16)
+  }
+  const r = el.getBoundingClientRect()
+  const band = bottom - top
+  if (band < 80) return
+  const delta = r.height > band ? r.top - top : r.top + r.height / 2 - (top + band / 2)
+  if (Math.abs(delta) < 4) return
+  sc.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' })
+}
+
+/** Frames an element once it has rendered (the page may still be mounting). */
 function scrollWhenReady(selector: string, isCurrent: () => boolean) {
   let tries = 0
   const attempt = () => {
     if (!isCurrent()) return
     const el = document.querySelector(selector)
-    if (el) {
+    if (el && el.getBoundingClientRect().height > 0) {
       const reduced = useApp.getState().reducedMotion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      el.scrollIntoView({
-        block: 'center',
-        behavior: reduced ? 'auto' : 'smooth',
-      })
+      frameInView(el, !reduced)
+      // Pages settle (charts, maps, late sections): frame again once they have.
+      setTimeout(() => isCurrent() && frameInView(el, !reduced), 1200)
     } else if (tries++ < 20) setTimeout(attempt, 150)
   }
   setTimeout(attempt, 250)
@@ -244,7 +275,9 @@ export function PresenterBar() {
       setTimeout(() => {
         if (!isCurrent()) return
         if (c.spotlight !== undefined || c.atMs === 0) setSpot(asList(c.spotlight))
-        if (c.scrollTo) scrollWhenReady(c.scrollTo, isCurrent)
+        // A spotlight with no scroll of its own is framed too: what the narration talks about must be on screen.
+        const target = c.scrollTo ?? asList(c.spotlight)[0]
+        if (target) scrollWhenReady(target, isCurrent)
       }, c.atMs * getTourScale()),
     )
     return () => ids.forEach(clearTimeout)
