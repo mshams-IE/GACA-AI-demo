@@ -46,6 +46,6 @@ chrome --kiosk --noerrdialogs --disable-session-crashed-bubble --disable-infobar
 ## 4. Before the doors open
 
 - Let it run one full rotation (about 8 minutes for Riyadh and Al Khobar in two languages) and watch each story once.
-- Touch the screen: the tour should pause with a "Tour paused" note and restart after the idle time.
+- Touch the screen: the tour should pause with a "Manual control" note, the bar should stay usable, and the tour should resume after the idle time.
 - Check the sound level if `voice=1` is on, and that captions are readable from the visitor's distance.
 - Leave a keyboard out of reach. To leave kiosk mode, press Alt+F4 (Windows, Linux) or Cmd+Q (macOS).

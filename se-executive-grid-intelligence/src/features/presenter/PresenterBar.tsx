@@ -1,4 +1,4 @@
-import { Captions, ChevronLeft, ChevronRight, Hand, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
+import { Captions, ChevronLeft, ChevronRight, GripVertical, Hand, Languages, Maximize2, Minimize2, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canSpeak, speak, stopSpeaking } from '../voice/voice'
@@ -10,11 +10,27 @@ import { useApp } from '../../app/store'
 import { loopPlan, savedLoop, saveLoop, useKioskScreen } from './kiosk'
 import { clearStepTimers, cuesOf, getTourScale, narrationOf, setTourScale, storyById, STORIES, type Story } from './story'
 
+const POS_KEY = 'se-grid-intel:presenter-pos'
+type Pos = { x: number; y: number }
+function savedPos(): Pos | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null')
+    return v && typeof v.x === 'number' && typeof v.y === 'number' ? v : null
+  } catch {
+    return null
+  }
+}
+
 const asList = (s?: string | string[]) => (s === undefined ? [] : Array.isArray(s) ? s : [s])
 
 /** Dims the page around the element(s) a step talks about; several selectors share one frame. */
 function Spotlight({ selectors }: { selectors: string[] }) {
-  const [rect, setRect] = useState<{ left: number; top: number; right: number; bottom: number } | null>(null)
+  const [rect, setRect] = useState<{
+    left: number
+    top: number
+    right: number
+    bottom: number
+  } | null>(null)
   const key = selectors.join('|')
   useEffect(() => {
     setRect(null)
@@ -54,7 +70,12 @@ function Spotlight({ selectors }: { selectors: string[] }) {
   return createPortal(
     <div
       className="spotlight pointer-events-none fixed z-[70] rounded-[24px]"
-      style={{ left: rect.left - pad, top: rect.top - pad, width: rect.right - rect.left + pad * 2, height: rect.bottom - rect.top + pad * 2 }}
+      style={{
+        left: rect.left - pad,
+        top: rect.top - pad,
+        width: rect.right - rect.left + pad * 2,
+        height: rect.bottom - rect.top + pad * 2,
+      }}
       data-testid="presenter-spotlight"
     />,
     document.body,
@@ -69,7 +90,10 @@ function scrollWhenReady(selector: string, isCurrent: () => boolean) {
     const el = document.querySelector(selector)
     if (el) {
       const reduced = useApp.getState().reducedMotion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+      el.scrollIntoView({
+        block: 'center',
+        behavior: reduced ? 'auto' : 'smooth',
+      })
     } else if (tries++ < 20) setTimeout(attempt, 150)
   }
   setTimeout(attempt, 250)
@@ -101,8 +125,18 @@ export function PresenterBar() {
   const [narrate, setNarrate] = useState(!!kiosk?.voice)
   const [spokenTo, setSpokenTo] = useState(0)
   const [spot, setSpot] = useState<string[]>([])
-  const [interlude, setInterlude] = useState<{ title: Bilingual; summary: Bilingual }>()
+  const [interlude, setInterlude] = useState<{
+    title: Bilingual
+    summary: Bilingual
+  }>()
+  // Kiosk: someone has taken over by hand; the tour resumes after the idle time.
   const [visitor, setVisitor] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const lastInput = useRef(0)
+  // Where the bar was dragged to (null: bottom centre), and whether it is folded down to its buttons.
+  const [pos, setPos] = useState<Pos | null>(savedPos)
+  const [mini, setMini] = useState(false)
+  const barRef = useRef<HTMLDivElement>(null)
   // On by default: the presenter may be left running on a screen with nobody beside it.
   const [looping, setLooping] = useState(true)
   const speaking = useRef(false)
@@ -149,6 +183,7 @@ export function PresenterBar() {
       st.setPresenterOpen(true)
       setStory(s)
       setInterlude(undefined)
+      setVisitor(false)
       errors.current = 0
       enter(0, s.steps)
       setPlaying(true)
@@ -275,33 +310,100 @@ export function PresenterBar() {
     return () => clearTimeout(timer.current)
   }, [playing, step, enter, STORY, kiosk, looping, nextLoop])
 
-  // Kiosk: a visitor's touch pauses the tour; after the idle time it restarts from the first step.
+  /** Kiosk: a person steers by hand. Autoplay stops until they press play or leave it alone for the idle time. */
+  const takeOver = useCallback(() => {
+    if (!kiosk) return
+    lastInput.current = Date.now()
+    setNow(Date.now())
+    clearStepTimers()
+    setPlaying(false)
+    setVisitor(true)
+  }, [kiosk])
+
+  const resume = useRef<() => void>(() => undefined)
+  resume.current = () => {
+    setVisitor(false)
+    if (step >= 0) {
+      enter(step)
+      setPlaying(true)
+    } else if (kiosk && !interlude) {
+      const plan = loopPlan(kiosk, loop.current)
+      startStory(storyById(plan.storyId), plan.locale)
+    }
+  }
+
+  // Kiosk: a touch on the page (not on the bar's own buttons) takes over; idle time hands back to the tour.
   useEffect(() => {
     if (!kiosk) return
-    let lastInput = 0
-    const onInput = () => {
-      lastInput = Date.now()
-      if (!visitor) {
-        clearStepTimers()
-        setPlaying(false)
-        setVisitor(true)
-      }
+    const onInput = (e: Event) => {
+      lastInput.current = Date.now()
+      const inBar = (e.target as Element | null)?.closest?.('[data-presenter-ui]')
+      if (!inBar) takeOver()
     }
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
     events.forEach((e) => window.addEventListener(e, onInput, { capture: true, passive: true }))
+    return () => events.forEach((e) => window.removeEventListener(e, onInput, { capture: true }))
+  }, [kiosk, takeOver])
+  useEffect(() => {
+    if (!kiosk || !visitor) return
     const idle = setInterval(() => {
-      if (visitor && Date.now() - lastInput >= kiosk.idleMs) {
-        setVisitor(false)
-        const plan = loopPlan(kiosk, loop.current)
-        startStory(storyById(plan.storyId), plan.locale)
-      }
+      setNow(Date.now())
+      if (Date.now() - lastInput.current >= kiosk.idleMs) resume.current()
     }, 1000)
-    if (visitor) lastInput = Date.now()
-    return () => {
-      events.forEach((e) => window.removeEventListener(e, onInput, { capture: true }))
-      clearInterval(idle)
+    return () => clearInterval(idle)
+  }, [kiosk, visitor])
+
+  /** Step by hand: in kiosk mode this also pauses the tour until it is idle again. */
+  const goTo = (i: number) => {
+    takeOver()
+    enter(i)
+  }
+
+  // Keep a dragged bar on screen when the window or the bar changes size.
+  const clampPos = useCallback((p: Pos): Pos => {
+    const el = barRef.current
+    const w = el?.offsetWidth ?? 320
+    const h = el?.offsetHeight ?? 90
+    return {
+      x: Math.min(Math.max(8, p.x), Math.max(8, window.innerWidth - w - 8)),
+      y: Math.min(Math.max(8, p.y), Math.max(8, window.innerHeight - h - 8)),
     }
-  }, [kiosk, visitor, startStory])
+  }, [])
+  useEffect(() => {
+    if (!pos) return
+    const fit = () =>
+      setPos((p) => {
+        if (!p) return p
+        const c = clampPos(p)
+        return c.x === p.x && c.y === p.y ? p : c
+      })
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [pos, clampPos, mini, step, open])
+  useEffect(() => {
+    try {
+      if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos))
+      else localStorage.removeItem(POS_KEY)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [pos])
+  const startDrag = (e: React.PointerEvent) => {
+    const el = barRef.current
+    if (!el) return
+    e.preventDefault()
+    const r = el.getBoundingClientRect()
+    const dx = e.clientX - r.left
+    const dy = e.clientY - r.top
+    const move = (ev: PointerEvent) => setPos(clampPos({ x: ev.clientX - dx, y: ev.clientY - dy }))
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   // Kiosk: an error moves on to the next step; repeated errors reload the page.
   const advance = useRef<() => void>(() => undefined)
@@ -343,7 +445,7 @@ export function PresenterBar() {
   }, [open])
 
   useEffect(() => {
-    if (!open || kiosk) return
+    if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return
       if (e.key === 'ArrowRight' || e.key === 'PageDown') enter(step + (locale === 'ar' && e.key === 'ArrowRight' ? -1 : 1))
@@ -355,23 +457,32 @@ export function PresenterBar() {
 
   if (interlude) return <Interlude title={p(interlude.title)} summary={p(interlude.summary)} />
   if (!open) return null
-  if (kiosk && visitor)
-    return (
-      <div className="no-print fixed bottom-5 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-se-navy px-5 py-2.5 text-[0.95rem] text-white shadow-2xl" data-testid="kiosk-paused">
-        <Hand size={16} className="me-2 inline" />
-        {locale === 'ar' ? `الجولة متوقفة. تبدأ من جديد بعد ${Math.round(kiosk.idleMs / 1000)} ثانية دون لمس.` : `Tour paused. It restarts after ${Math.round(kiosk.idleMs / 1000)} s without a touch.`}
-      </div>
-    )
+  const resumeIn = kiosk && visitor ? Math.min(Math.round(kiosk.idleMs / 1000), Math.max(0, Math.ceil((kiosk.idleMs - (now - lastInput.current)) / 1000))) : 0
 
   const cur = step >= 0 ? STORY[step] : undefined
   const narration = cur ? p(narrationOf(cur)) : p(story.summary)
   const Prev = locale === 'ar' ? ChevronRight : ChevronLeft
   const Next = locale === 'ar' ? ChevronLeft : ChevronRight
-  const big = captions && !!cur
+  const big = captions && !!cur && !mini
+  const iconBtn = 'flex h-9 w-9 items-center justify-center rounded-full'
   return (
     <>
       {cur && <Spotlight selectors={spot} />}
-      <div className={`no-print fixed bottom-5 left-1/2 z-[72] -translate-x-1/2 ${big ? 'w-[min(78rem,calc(100vw-2rem))]' : 'w-[min(64rem,calc(100vw-2rem))]'}`} data-testid="presenter-bar">
+      <div
+        ref={barRef}
+        className={`no-print fixed z-[72] ${pos ? '' : 'bottom-5 left-1/2 -translate-x-1/2'} ${mini ? 'w-auto' : big ? 'w-[min(78rem,calc(100vw-2rem))]' : 'w-[min(64rem,calc(100vw-2rem))]'}`}
+        style={pos ? { left: pos.x, top: pos.y } : undefined}
+        data-presenter-ui
+        data-testid="presenter-bar"
+      >
+        {kiosk && visitor && (
+          <div className="mb-2 flex justify-center">
+            <div className="rounded-full bg-se-navy px-4 py-1.5 text-[0.85rem] text-white shadow-xl" data-testid="kiosk-paused">
+              <Hand size={14} className="me-2 inline" />
+              {locale === 'ar' ? `تحكم يدوي. تستأنف الجولة بعد ${resumeIn} ثانية دون لمس.` : `Manual control. The tour resumes after ${resumeIn} s without a touch.`}
+            </div>
+          </div>
+        )}
         {step < 0 && !kiosk && (
           <div className="mb-2 grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="story-picker">
             {STORIES.map((s) => (
@@ -392,16 +503,39 @@ export function PresenterBar() {
             ))}
           </div>
         )}
-        <div className="flex items-center gap-4 rounded-3xl bg-se-navy px-5 py-3.5 text-white shadow-2xl">
-          {!kiosk && (
+        <div className={`flex items-center rounded-3xl bg-se-navy text-white shadow-2xl ${mini ? 'gap-2 px-2 py-2' : 'gap-4 py-3.5 pe-5 ps-2'}`}>
+          <button
+            type="button"
+            className="flex h-10 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-white/50 hover:text-white active:cursor-grabbing"
+            onPointerDown={startDrag}
+            onDoubleClick={() => setPos(null)}
+            aria-label={locale === 'ar' ? 'اسحب لتحريك الشريط' : 'Drag to move the bar'}
+            title={locale === 'ar' ? 'اسحب لتحريك الشريط، انقر مرتين لإعادته' : 'Drag to move the bar; double-click to put it back'}
+            data-testid="presenter-drag"
+          >
+            <GripVertical size={18} />
+          </button>
+          {
             <div className="flex shrink-0 items-center gap-1.5">
-              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40" onClick={() => enter(step - 1)} disabled={step <= 0} aria-label={t('previous')} data-testid="presenter-prev">
+              <button
+                type="button"
+                className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40"
+                onClick={() => goTo(step - 1)}
+                disabled={step <= 0}
+                aria-label={t('previous')}
+                data-testid="presenter-prev"
+              >
                 <Prev size={20} />
               </button>
               <button
                 type="button"
                 className="flex h-12 w-12 items-center justify-center rounded-full bg-se-green text-se-navy hover:brightness-105"
                 onClick={() => {
+                  if (kiosk) {
+                    if (playing) takeOver()
+                    else resume.current()
+                    return
+                  }
                   if (step < 0) enter(0)
                   setPlaying((pl) => !pl)
                 }}
@@ -410,90 +544,152 @@ export function PresenterBar() {
               >
                 {playing ? <Pause size={20} /> : <Play size={20} />}
               </button>
-              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40" onClick={() => enter(step + 1)} disabled={step >= STORY.length - 1} aria-label={t('next')} data-testid="presenter-next">
+              <button
+                type="button"
+                className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40"
+                onClick={() => goTo(step + 1)}
+                disabled={step >= STORY.length - 1}
+                aria-label={t('next')}
+                data-testid="presenter-next"
+              >
                 <Next size={20} />
               </button>
             </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[0.72rem] text-white/60">
-              <span className="num">{step >= 0 ? `${step + 1} / ${STORY.length}` : `0 / ${STORY.length}`}</span>
-              <div className="flex gap-1" dir="ltr">
-                {STORY.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    tabIndex={kiosk ? -1 : 0}
-                    onClick={() => !kiosk && enter(i)}
-                    className="h-1.5 rounded-full transition-all"
-                    style={{ width: i === step ? 22 : 10, background: i <= step ? '#1FBC8E' : 'rgba(255,255,255,0.25)' }}
-                    aria-label={`step ${i + 1}`}
-                  />
-                ))}
+          }
+          {!mini && (
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-[0.72rem] text-white/60">
+                <span className="num">{step >= 0 ? `${step + 1} / ${STORY.length}` : `0 / ${STORY.length}`}</span>
+                <div className="flex gap-1" dir="ltr">
+                  {STORY.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => goTo(i)}
+                      className="h-1.5 rounded-full transition-all"
+                      style={{
+                        width: i === step ? 22 : 10,
+                        background: i <= step ? '#1FBC8E' : 'rgba(255,255,255,0.25)',
+                      }}
+                      aria-label={`step ${i + 1}`}
+                    />
+                  ))}
+                </div>
+                {kiosk && <span className="ms-auto truncate">{p(story.title)}</span>}
               </div>
-              {kiosk && <span className="ms-auto truncate">{p(story.title)}</span>}
+              <div className={`mt-0.5 truncate font-semibold ${big ? 'text-[clamp(1.05rem,1.3vw,1.3rem)]' : 'text-[1.05rem]'}`} data-testid="presenter-title">
+                {cur ? p(cur.title) : t('presenter')}
+              </div>
+              {big ? (
+                <p key={narration} className="fade-up mt-1 text-[clamp(1.05rem,1.45vw,1.45rem)] font-medium leading-snug" data-testid="presenter-caption">
+                  {narrate && spokenTo > 0 ? (
+                    <>
+                      <span>{narration.slice(0, spokenTo)}</span>
+                      <span className="text-white/55">{narration.slice(spokenTo)}</span>
+                    </>
+                  ) : (
+                    narration
+                  )}
+                </p>
+              ) : (
+                <div className="line-clamp-2 text-[0.82rem] leading-snug text-white/80">{narration}</div>
+              )}
             </div>
-            <div className={`mt-0.5 truncate font-semibold ${big ? 'text-[clamp(1.05rem,1.3vw,1.3rem)]' : 'text-[1.05rem]'}`} data-testid="presenter-title">
-              {cur ? p(cur.title) : t('presenter')}
-            </div>
-            {big ? (
-              <p key={narration} className="fade-up mt-1 text-[clamp(1.05rem,1.45vw,1.45rem)] font-medium leading-snug" data-testid="presenter-caption">
-                {narrate && spokenTo > 0 ? (
-                  <>
-                    <span>{narration.slice(0, spokenTo)}</span>
-                    <span className="text-white/55">{narration.slice(spokenTo)}</span>
-                  </>
-                ) : (
-                  narration
-                )}
-              </p>
-            ) : (
-              <div className="line-clamp-2 text-[0.82rem] leading-snug text-white/80">{narration}</div>
-            )}
-          </div>
-          {!kiosk && (
+          )}
+          {
             <div className="flex shrink-0 items-center gap-1">
-              <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${captions ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setCaptions(!captions)} aria-pressed={captions} aria-label={locale === 'ar' ? 'الترجمة النصية' : 'Captions'} title={locale === 'ar' ? 'الترجمة النصية' : 'Captions'} data-testid="presenter-captions">
+              <button
+                type="button"
+                className={`${iconBtn} text-[0.8rem] font-semibold hover:bg-white/10`}
+                onClick={() => useApp.getState().setLocale(locale === 'ar' ? 'en' : 'ar')}
+                aria-label={locale === 'ar' ? 'English' : 'العربية'}
+                title={locale === 'ar' ? 'English' : 'العربية'}
+                data-testid="presenter-lang"
+              >
+                {locale === 'ar' ? 'EN' : <Languages size={17} />}
+              </button>
+              <button
+                type="button"
+                className={`flex h-9 w-9 items-center justify-center rounded-full ${captions ? 'bg-white/20' : 'hover:bg-white/10'}`}
+                onClick={() => setCaptions(!captions)}
+                aria-pressed={captions}
+                aria-label={locale === 'ar' ? 'الترجمة النصية' : 'Captions'}
+                title={locale === 'ar' ? 'الترجمة النصية' : 'Captions'}
+                data-testid="presenter-captions"
+              >
                 <Captions size={17} />
               </button>
               {canSpeak() && (
-                <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${narrate ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setNarrate(!narrate)} aria-pressed={narrate} aria-label={locale === 'ar' ? 'السرد الصوتي' : 'Narration'} title={locale === 'ar' ? 'السرد الصوتي' : 'Narration'} data-testid="presenter-narrate">
+                <button
+                  type="button"
+                  className={`flex h-9 w-9 items-center justify-center rounded-full ${narrate ? 'bg-white/20' : 'hover:bg-white/10'}`}
+                  onClick={() => setNarrate(!narrate)}
+                  aria-pressed={narrate}
+                  aria-label={locale === 'ar' ? 'السرد الصوتي' : 'Narration'}
+                  title={locale === 'ar' ? 'السرد الصوتي' : 'Narration'}
+                  data-testid="presenter-narrate"
+                >
                   {narrate ? <Volume2 size={17} /> : <VolumeX size={17} />}
                 </button>
               )}
-              <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full ${looping ? 'bg-white/20' : 'hover:bg-white/10'}`} onClick={() => setLooping(!looping)} aria-pressed={looping} aria-label={locale === 'ar' ? 'تكرار القصص تلقائياً' : 'Loop the stories'} title={locale === 'ar' ? 'تكرار القصص تلقائياً' : 'Loop the stories'} data-testid="presenter-loop">
-                <Repeat size={17} />
-              </button>
+              {!kiosk && (
+                <button
+                  type="button"
+                  className={`flex h-9 w-9 items-center justify-center rounded-full ${looping ? 'bg-white/20' : 'hover:bg-white/10'}`}
+                  onClick={() => setLooping(!looping)}
+                  aria-pressed={looping}
+                  aria-label={locale === 'ar' ? 'تكرار القصص تلقائياً' : 'Loop the stories'}
+                  title={locale === 'ar' ? 'تكرار القصص تلقائياً' : 'Loop the stories'}
+                  data-testid="presenter-loop"
+                >
+                  <Repeat size={17} />
+                </button>
+              )}
               <button
                 type="button"
-                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
-                onClick={() => {
-                  clearStepTimers()
-                  setPlaying(false)
-                  setStep(-1)
-                  const s = useApp.getState()
-                  s.resetSession()
-                  s.setClock(toMs(SNAPSHOT.defaultClockUtc))
-                }}
-                aria-label={t('reset')}
-                title={t('reset')}
-                data-testid="presenter-reset"
+                className={`${iconBtn} hover:bg-white/10`}
+                onClick={() => setMini(!mini)}
+                aria-pressed={mini}
+                aria-label={mini ? (locale === 'ar' ? 'توسيع الشريط' : 'Expand the bar') : locale === 'ar' ? 'تصغير الشريط' : 'Shrink the bar'}
+                title={mini ? (locale === 'ar' ? 'توسيع الشريط' : 'Expand the bar') : locale === 'ar' ? 'تصغير الشريط' : 'Shrink the bar'}
+                data-testid="presenter-mini"
               >
-                <RotateCcw size={17} />
+                {mini ? <Maximize2 size={17} /> : <Minimize2 size={17} />}
               </button>
-              <button
-                type="button"
-                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
-                onClick={() => {
-                  setPlaying(false)
-                  setOpen(false)
-                }}
-                aria-label={t('collapse')}
-              >
-                <X size={17} />
-              </button>
+              {!kiosk && (
+                <button
+                  type="button"
+                  className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
+                  onClick={() => {
+                    clearStepTimers()
+                    setPlaying(false)
+                    setStep(-1)
+                    const s = useApp.getState()
+                    s.resetSession()
+                    s.setClock(toMs(SNAPSHOT.defaultClockUtc))
+                  }}
+                  aria-label={t('reset')}
+                  title={t('reset')}
+                  data-testid="presenter-reset"
+                >
+                  <RotateCcw size={17} />
+                </button>
+              )}
+              {!kiosk && (
+                <button
+                  type="button"
+                  className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
+                  onClick={() => {
+                    setPlaying(false)
+                    setOpen(false)
+                  }}
+                  aria-label={t('collapse')}
+                >
+                  <X size={17} />
+                </button>
+              )}
             </div>
-          )}
+          }
         </div>
       </div>
     </>

@@ -405,7 +405,6 @@ html.kiosk-cursor-hidden,
 html.kiosk-cursor-hidden * { cursor: none !important; }
 [data-kiosk='true'] [data-testid='expert-mic'],
 [data-kiosk='true'] [data-testid='presenter-toggle'],
-[data-kiosk='true'] [data-testid='wall-toggle'],
-[data-kiosk='true'] [data-testid='lang-toggle'] { display: none !important; }
+[data-kiosk='true'] [data-testid='wall-toggle'] { display: none !important; }
 /* The presenter bar sits over the bottom of the page: leave room to scroll the last section above it. */
 [data-presenting='true'] #main { padding-bottom: 13rem; }

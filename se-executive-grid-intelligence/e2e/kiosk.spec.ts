@@ -5,13 +5,14 @@ test.use({ viewport: { width: 1920, height: 1080 } })
 // tour=0.1 plays the stories ten times faster; the Al Khobar story has four steps.
 const KIOSK = '/#/?kiosk=1&tour=0.1&stories=khobar,jeddah&langs=en,ar&idle=5&reload=0'
 
-test('kiosk opens straight into the tour, with captions and no controls', async ({ page }) => {
+test('kiosk opens straight into the tour, with captions and the bar controls', async ({ page }) => {
   await page.addInitScript(() => localStorage.clear())
   await page.goto(KIOSK)
   await expect(page.getByTestId('presenter-bar')).toBeVisible()
   await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report')
   await expect(page.getByTestId('presenter-caption')).toContainText('Al Khobar')
-  await expect(page.getByTestId('presenter-prev')).toHaveCount(0)
+  await expect(page.getByTestId('presenter-prev')).toBeVisible()
+  await expect(page.getByTestId('presenter-captions')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('presenter-toggle')).toBeHidden()
   await expect(page.locator('html')).toHaveAttribute('data-kiosk', 'true')
 })
@@ -29,14 +30,44 @@ test('kiosk loops through the stories, then the next language, and keeps nothing
   expect(await page.evaluate(() => localStorage.getItem('se-grid-intel:v2'))).toBeNull()
 })
 
-test('a visitor touch pauses the tour, which restarts after the idle time', async ({ page }) => {
+test('a touch hands control to the visitor, who can steer; the tour resumes after the idle time', async ({ page }) => {
   await page.goto(KIOSK)
-  await expect(page.getByTestId('presenter-bar')).toBeVisible()
+  await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report')
   await page.mouse.click(400, 400)
   await expect(page.getByTestId('kiosk-paused')).toBeVisible()
-  await expect(page.getByTestId('presenter-bar')).toHaveCount(0)
-  await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report', { timeout: 12_000 })
-  await expect(page.getByTestId('kiosk-paused')).toHaveCount(0)
+  await expect(page.getByTestId('presenter-bar')).toBeVisible()
+  await expect(page.getByTestId('presenter-play')).toHaveAttribute('aria-label', /start|play/i)
+  // Stepping by hand stays manual.
+  const before = await page.getByTestId('presenter-title').textContent()
+  await page.getByTestId('presenter-next').click()
+  await expect(page.getByTestId('presenter-title')).not.toHaveText(before ?? '')
+  const manual = await page.getByTestId('presenter-title').textContent()
+  await page.waitForTimeout(2000)
+  await expect(page.getByTestId('presenter-title')).toHaveText(manual ?? '')
+  // Left alone for the idle time (5 s here), the tour carries on by itself.
+  await expect(page.getByTestId('kiosk-paused')).toHaveCount(0, { timeout: 10_000 })
+  await expect(page.getByTestId('presenter-play')).toHaveAttribute('aria-label', /pause/i)
+})
+
+test('the kiosk bar switches language and can be dragged out of the way', async ({ page }) => {
+  await page.addInitScript(() => localStorage.clear())
+  await page.goto(KIOSK)
+  await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report')
+  await page.getByTestId('presenter-lang').click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByTestId('presenter-title')).toHaveText('الخبر يتصدر التقرير')
+  await page.getByTestId('presenter-lang').click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+  const grip = await page.getByTestId('presenter-drag').boundingBox()
+  await page.mouse.move(grip!.x + 5, grip!.y + 5)
+  await page.mouse.down()
+  await page.mouse.move(60, 140, { steps: 5 })
+  await page.mouse.up()
+  const bar = await page.getByTestId('presenter-bar').boundingBox()
+  expect(bar!.y).toBeLessThan(200)
+  await page.getByTestId('presenter-mini').click()
+  await expect(page.getByTestId('presenter-title')).toHaveCount(0)
+  await expect(page.getByTestId('presenter-play')).toBeVisible()
 })
 
 test('the periodic reload keeps the kiosk running and carries on the rotation', async ({ page }) => {
