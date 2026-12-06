@@ -70,6 +70,8 @@ function useDocumentAttributes() {
   }, [reduced])
 }
 
+const KEEP_PARAMS = ['kiosk', 'stories', 'langs', 'voice', 'idle', 'reload', 'tour', 'pace']
+
 /** Two-way sync of the selection and planning scope with URL search params. */
 function useUrlSync() {
   const [params] = useSearchParams()
@@ -110,6 +112,11 @@ function useUrlSync() {
     if (budget !== 5) next.set('budget', String(budget))
     if (growth) next.set('growth', String(growth))
     if (win !== 12) next.set('window', String(win))
+    // Exhibition and test settings are not app state: keep them, so a kiosk reload stays a kiosk.
+    for (const k of KEEP_PARAMS) {
+      const v = params.get(k)
+      if (v !== null) next.set(k, v)
+    }
     if (next.toString() === params.toString()) return
     const pathname = window.location.hash.replace(/^#/, '').split('?')[0] || '/'
     navigate({ pathname, search: next.toString() }, { replace: true })

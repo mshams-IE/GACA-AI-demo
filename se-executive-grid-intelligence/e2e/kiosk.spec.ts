@@ -38,3 +38,12 @@ test('a visitor touch pauses the tour, which restarts after the idle time', asyn
   await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report', { timeout: 12_000 })
   await expect(page.getByTestId('kiosk-paused')).toHaveCount(0)
 })
+
+test('the periodic reload keeps the kiosk running and carries on the rotation', async ({ page }) => {
+  await page.goto('/#/?kiosk=1&tour=0.1&stories=khobar&langs=en,ar&reload=1')
+  await expect(page.getByTestId('presenter-title')).toHaveText('Al Khobar leads the report')
+  // Loop 1 starts after a reload, in the second language.
+  await expect(page.getByTestId('presenter-title')).toHaveText('الخبر يتصدر التقرير', { timeout: 30_000 })
+  expect(await page.evaluate(() => sessionStorage.getItem('se-grid-intel:kiosk-loop'))).toBe('1')
+  await expect(page).toHaveURL(/kiosk=1/)
+})
