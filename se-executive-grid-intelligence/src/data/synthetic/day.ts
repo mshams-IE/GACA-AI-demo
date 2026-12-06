@@ -1,5 +1,5 @@
 import type { Bilingual } from '../../domain/types'
-import { minutesOff, opEvents, substationIdOf, type OpCause, type OpEvent } from './events'
+import { customerMinutesOf, minutesOff, opEvents, substationIdOf, type OpCause, type OpEvent } from './events'
 import { DEPARTMENTS, OFFICES, OFFICE_BY_ID, REGIONS, TOTAL_CUSTOMERS, placeName, type OpOffice } from './org'
 
 /** Inclusive range of days before the clock's day: today is { from: 0, to: 0 }. */
@@ -38,8 +38,10 @@ export interface Tally {
   outages: number
   substations: number
   feeders: number
-  /** Customers on the feeders that went off, summed over outages. */
+  /** Customers interrupted, each counted once: a feeder that tripped twice counts its customers once. */
   customers: number
+  /** Customer interruptions: customers summed over outages, so a repeat trip counts again. */
+  interruptions: number
   customerMinutes: number
   ongoing: number
   /** Customers still off at the clock. */
@@ -48,15 +50,17 @@ export interface Tally {
 }
 
 export function tally(events: OpEvent[], clockMs: number): Tally {
-  let customers = 0
+  let interruptions = 0
   let customerMinutes = 0
+  const perFeeder = new Map<string, number>()
   let ongoing = 0
   let customersOff = 0
   let longestMin = 0
   for (const e of events) {
     const m = minutesOff(e, clockMs)
-    customers += e.customers
-    customerMinutes += e.customers * m
+    interruptions += e.customers
+    perFeeder.set(e.feederId, Math.max(perFeeder.get(e.feederId) ?? 0, e.customers))
+    customerMinutes += customerMinutesOf(e, clockMs)
     longestMin = Math.max(longestMin, m)
     if (e.endMs === undefined) {
       ongoing++
@@ -66,8 +70,9 @@ export function tally(events: OpEvent[], clockMs: number): Tally {
   return {
     outages: events.length,
     substations: new Set(events.map((e) => e.substationId)).size,
-    feeders: new Set(events.map((e) => e.feederId)).size,
-    customers,
+    feeders: perFeeder.size,
+    customers: [...perFeeder.values()].reduce((a, b) => a + b, 0),
+    interruptions,
     customerMinutes,
     ongoing,
     customersOff,
@@ -148,7 +153,7 @@ export const rankedRegions = (D: OpDay, w: Win, by: RankBy = 'outages') => REGIO
 export const officeOf = (p: Place) => (p.level === 'office' ? p.offices[0] : undefined)
 
 /** Customers interrupted per 1,000 customers served, in the window. */
-export const perThousand = (p: Place) => (p.customers ? (p.tally.customers / p.customers) * 1000 : 0)
+export const perThousand = (p: Place) => (p.customers ? (p.tally.interruptions / p.customers) * 1000 : 0)
 
 export function causeMix(events: OpEvent[]): { cause: OpCause; outages: number }[] {
   const m = new Map<OpCause, number>()
@@ -246,7 +251,7 @@ export function officeOptions(D: OpDay, officeId: string) {
     { id: 'coating', short: { en: 'Coating', ar: 'الطلاء' }, name: { en: 'Silicone coating on the worst feeders', ar: 'طلاء السيليكون لأسوأ المغذيات' }, costSarM: r1(0.11 * worst.length), scope: { en: `${worst.length} feeders`, ar: `${worst.length} مغذياً` }, avoidedShare: 0.7 * worstShare },
     { id: 'polymer', short: { en: 'Polymer', ar: 'البوليمر' }, name: { en: 'Polymer insulators on the worst feeders', ar: 'عوازل بوليمرية لأسوأ المغذيات' }, costSarM: r1(0.24 * worst.length), scope: { en: `${worst.length} feeders`, ar: `${worst.length} مغذياً` }, avoidedShare: 0.9 * worstShare },
   ]
-  const avgMinutes = year.length ? year.reduce((s, e) => s + e.customers * minutesOff(e, D.clockMs), 0) / year.length : 0
+  const avgMinutes = year.length ? year.reduce((s, e) => s + customerMinutesOf(e, D.clockMs), 0) / year.length : 0
   const plan = (ids: OfficeOption['id'][]): OptionPlan => {
     const chosen = options.filter((o) => ids.includes(o.id))
     const kept = chosen.reduce((k, o) => k * (1 - o.avoidedShare), 1)
@@ -257,4 +262,30 @@ export function officeOptions(D: OpDay, officeId: string) {
   const bestWithin = (budgetSarM: number) =>
     plans.filter((p) => p.costSarM <= budgetSarM).sort((a, b) => b.avoidedOutages - a.avoidedOutages || a.costSarM - b.costSarM)[0]
   return { options, plans, bestWithin, saltOutages12m: year.length }
+}
+
+/* ---------- restoration across all outages ---------- */
+
+/**
+ * Restoration over every feeder outage in the window, not only the reference incidents:
+ * of the customers interrupted at any point since `fromMs`, the share back on supply at the clock.
+ */
+export function outageRestoration(D: OpDay, fromMs: number, offices?: (o: OpOffice) => boolean, startedInWindow = false) {
+  const ids = offices ? new Set(OFFICES.filter(offices).map((o) => o.id)) : undefined
+  // Today counts the outages that started today, as the report does; rolling windows take any outage that overlaps them.
+  const inWindow = (e: OpEvent) => (startedInWindow ? e.startMs >= fromMs || e.endMs === undefined : e.endMs === undefined || e.endMs >= fromMs)
+  const events = D.events.filter((e) => (!ids || ids.has(e.officeId)) && e.startMs <= D.clockMs && inWindow(e))
+  const perFeeder = new Map<string, { customers: number; off: number }>()
+  let customerMinutes = 0
+  const clipped = (start: number, end: number | undefined, customers: number) => (customers * Math.max(0, Math.min(end ?? D.clockMs, D.clockMs) - Math.max(start, fromMs))) / 60_000
+  for (const e of events) {
+    const f = perFeeder.get(e.feederId) ?? { customers: 0, off: 0 }
+    f.customers = Math.max(f.customers, e.customers)
+    if (e.endMs === undefined) f.off = Math.max(f.off, e.offNow ?? e.customers)
+    perFeeder.set(e.feederId, f)
+    customerMinutes += e.stages?.length ? e.stages.reduce((s, x) => s + clipped(e.startMs, x.endMs, x.customers), 0) : clipped(e.startMs, e.endMs, e.customers)
+  }
+  const affected = [...perFeeder.values()].reduce((s, f) => s + f.customers, 0)
+  const off = [...perFeeder.values()].reduce((s, f) => s + f.off, 0)
+  return { affected, restored: affected - off, pct: affected ? ((affected - off) / affected) * 100 : 100, customerMinutes: Math.round(customerMinutes), outages: events.length }
 }

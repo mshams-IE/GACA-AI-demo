@@ -116,7 +116,8 @@ export async function askExpert(question: string) {
   const local = report ? answerReport : office ? answerOffice : undefined
   const intent = report ? classifyReport(q, st.clockMs, st.expertMemory, focusRef) : office ? classifyOffice(q, expert.id, st.expertMemory) : classify(q, st.expertMemory, st.clockMs)
   const planned = planTeam(intent, expert, st.expertMemory, q)
-  const plan = local ? { ...planned, steps: [], full: false } : planned
+  // The report's chatbot answers or declines on its own; it never hands a question to a digital expert.
+  const plan = local ? { ...planned, steps: [], full: false, inScope: report || planned.inScope } : planned
 
   if (!plan.inScope) {
     const lead = bestExpertFor(plan.intent, q, expert.id, st.expertMemory, st.clockMs)

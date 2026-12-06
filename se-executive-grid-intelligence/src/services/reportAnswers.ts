@@ -195,7 +195,7 @@ const LIMIT_TEXT: Record<ReportLimit, { why: Bilingual; nearest: Bilingual[] }> 
     nearest: [Q.yesterday, Q.today],
   },
   forecast: {
-    why: L('I do not forecast. This report only counts outages for yesterday and today. Mei, our Demand Forecasting Expert, is available on request.', 'لا أقدم توقعات. يحصي هذا التقرير انقطاعات أمس واليوم فقط. مي، خبيرة توقع الطلب، متاحة عند الطلب.'),
+    why: L('I do not forecast. This report only counts outages for yesterday and today. Forecasts are in With Digital Experts.', 'لا أقدم توقعات. يحصي هذا التقرير انقطاعات أمس واليوم فقط. التوقعات متاحة مع الخبراء الرقميين.'),
     nearest: [Q.concern, Q.today],
   },
   cause: {
@@ -203,7 +203,7 @@ const LIMIT_TEXT: Record<ReportLimit, { why: Bilingual; nearest: Bilingual[] }> 
     nearest: [Q.rank, Q.compare],
   },
   crews: {
-    why: L('I have no crew, dispatch or work-order data, and I cannot send anyone. Field coordination needs Khalid, our Field Operations Expert, available on request.', 'لا تتوفر لدي بيانات الفرق أو الإرسال أو أوامر العمل، ولا يمكنني إرسال أحد. يحتاج التنسيق الميداني إلى خالد، خبير العمليات الميدانية، المتاح عند الطلب.'),
+    why: L('I have no crew, dispatch or work-order data, and I cannot send anyone. Field coordination is in With Digital Experts.', 'لا تتوفر لدي بيانات الفرق أو الإرسال أو أوامر العمل، ولا يمكنني إرسال أحد. التنسيق الميداني متاح مع الخبراء الرقميين.'),
     nearest: [Q.concern, Q.rank],
   },
   asset: {

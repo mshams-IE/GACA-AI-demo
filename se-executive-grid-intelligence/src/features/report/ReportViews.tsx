@@ -10,7 +10,6 @@ import type { Bilingual } from '../../domain/types'
 import { askExpert } from '../../app/controllers'
 import { fmtInt, useT } from '../../app/i18n'
 import { useApp, type ReportDay, type ReportFocus, type View } from '../../app/store'
-import { expertById } from '../experts/catalog'
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 
@@ -265,7 +264,6 @@ export function ReportSliceBar() {
   const day = useApp((s) => s.reportDay)
   const setDay = useApp((s) => s.setReportDay)
   const busy = useApp((s) => s.expertBusy)
-  const expert = expertById(useApp((s) => s.expertId))
   const place = slicePlace(D, TODAY, focus)
   const crumbs = crumbsOf(focus)
   const days: { value: ReportDay; label: Bilingual }[] = [
@@ -300,7 +298,7 @@ export function ReportSliceBar() {
       {place.level !== 'kingdom' && (
         <button type="button" className="btn btn-ghost !py-1.5 !text-[0.82rem]" disabled={busy} onClick={() => void askExpert(locale === 'ar' ? question.ar : question.en)} data-testid="report-ask">
           <MessageCircleQuestion size={15} aria-hidden />
-          {p(L(`Ask ${expert.persona.en} about ${place.name.en}`, `اسأل ${expert.persona.ar} عن ${place.name.ar}`))}
+          {p(L(`Ask about ${place.name.en}`, `اسأل عن ${place.name.ar}`))}
         </button>
       )}
     </div>

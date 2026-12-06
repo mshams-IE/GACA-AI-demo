@@ -33,7 +33,8 @@ export function startOfRiyadhDay(clockMs: number): number {
 }
 
 export function windowStartMs(clockMs: number, window: TimeWindow): number {
-  if (window === 'today') return startOfRiyadhDay(clockMs)
+  // The displayed day, as Today's report counts it, so both views put each outage on the same day in real-time mode.
+  if (window === 'today') return displayDayStart(clockMs)
   if (window === '6h') return clockMs - 6 * HOUR
   return clockMs - 24 * HOUR
 }

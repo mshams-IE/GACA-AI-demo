@@ -84,6 +84,11 @@ export function Legend() {
               <span>{t(STATUS_KEY[s])}</span>
             </div>
           ))}
+          {layer === 'outage' && (
+            <div className="max-w-[14rem] pt-1 text-muted" data-testid="legend-outages">
+              {locale === 'ar' ? 'الرقم: انقطاعات المغذيات اليوم كما في التقرير الحالي؛ الشارة الحمراء: الحوادث النشطة' : "Number: feeder outages today, as in Today's report; red badge: active incidents"}
+            </div>
+          )}
         </div>
       )}
       <div className="mt-2 flex items-center gap-2 border-t border-se-line pt-2">
