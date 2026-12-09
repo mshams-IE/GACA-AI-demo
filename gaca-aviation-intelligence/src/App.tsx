@@ -1,8 +1,10 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Shell } from './app/Shell'
 import { OverviewPage } from './pages/OverviewPage'
-import { OutagesPage } from './pages/OutagesPage'
-import { PlanningPage } from './pages/PlanningPage'
+import { PredictPage } from './pages/PredictPage'
+import { EcosystemPage } from './pages/EcosystemPage'
+import { SimulatorPage } from './pages/SimulatorPage'
+import { StrategyPage } from './pages/StrategyPage'
 import { BriefsPage } from './pages/BriefsPage'
 import { ArchitecturePage } from './pages/ArchitecturePage'
 import { CommandWall } from './pages/CommandWall'
@@ -21,8 +23,10 @@ export default function App() {
           <Route path="overview" element={<OverviewPage />} />
           <Route path="experts/:expertId" element={<ExpertIntro />} />
           <Route path="experts/:expertId/chat" element={<ExpertWorkspace />} />
-          <Route path="outages" element={<OutagesPage />} />
-          <Route path="planning" element={<PlanningPage />} />
+          <Route path="predict" element={<PredictPage />} />
+          <Route path="ecosystem" element={<EcosystemPage />} />
+          <Route path="simulator" element={<SimulatorPage />} />
+          <Route path="strategy" element={<StrategyPage />} />
           <Route path="briefs" element={<BriefsPage />} />
           <Route path="architecture" element={<ArchitecturePage />} />
           <Route path="wall" element={<CommandWall />} />

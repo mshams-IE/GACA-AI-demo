@@ -1,13 +1,12 @@
-import { SNAPSHOT } from '../../data/snapshot'
-import { officeByName } from '../../data/synthetic/org'
-import { opDay, rankedOffices, TODAY, type Place } from '../../data/synthetic/day'
-import { evaluatePlan, type PlanEvaluation } from '../../domain/planning'
-import { formatTime, toMs } from '../../domain/time'
+import { cityOf, storyFacts } from '../../domain/facts'
+import { scenarioLevers, type ScenarioId } from '../../domain/models/hajjModel'
+import { formatShortDate, toMs } from '../../domain/time'
 import type { Bilingual } from '../../domain/types'
-import { secondTrip, type SecondTrip } from '../../domain/whatif'
-import { askExpert, assignForReview, go, performExpertAction, startInvestigation } from '../../app/controllers'
-import { useApp, type View } from '../../app/store'
-import { OWNERS } from '../planning/AssignDialog'
+import { askExpert, assignForReview, go, startInvestigation } from '../../app/controllers'
+import { DEFAULT_CLOCK, useApp, type StrategyTab, type View } from '../../app/store'
+import { buildActionPlan } from '../../services/tools'
+
+export type StoryId = 'hajj' | 'vision' | 'cargo' | 'experience'
 
 /** A moment inside a step: what to spotlight and where to scroll, `atMs` after the step starts. */
 export interface Cue {
@@ -18,7 +17,7 @@ export interface Cue {
 
 export interface StoryStep {
   title: Bilingual
-  /** A function when the narration quotes figures: they are read from the snapshot, never typed in. */
+  /** A function when the narration quotes figures: they are read from storyFacts(), never typed in. */
   narration: Bilingual | (() => Bilingual)
   durationMs: number
   enter: () => void
@@ -33,7 +32,7 @@ export interface StoryStep {
 }
 
 export interface Story {
-  id: 'riyadh' | 'khobar' | 'jeddah' | 'abha'
+  id: StoryId
   title: Bilingual
   summary: Bilingual
   steps: StoryStep[]
@@ -69,10 +68,15 @@ export function clearStepTimers() {
   timers.clear()
 }
 
-const t = (hhmm: string) => `2026-08-12T${hhmm}:00Z`
 const lang = () => useApp.getState().locale
 const ask = (q: Bilingual) => void askExpert(q[lang()])
 const n = (v: number) => Math.round(v).toLocaleString('en-US')
+const pct = (v: number) => `${Math.round(v * 100)}%`
+const city = (id: string) => cityOf(id)
+const day = (iso: string): Bilingual => {
+  const ms = toMs(`${iso}T09:00:00Z`)
+  return { en: formatShortDate(ms, 'en'), ar: formatShortDate(ms, 'ar') }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Staging. Each step sets the whole state it needs, so it can be entered from any other step,
@@ -81,30 +85,27 @@ const n = (v: number) => Math.round(v).toLocaleString('en-US')
 interface Stage {
   view?: View
   route?: string
-  /** UTC time, or 'default' for the snapshot's 14:30 AST moment. */
-  clock?: string
-  region?: string
-  substation?: string
-  budget?: number
-  growth?: number
+  /** Hours after the simulated now (2 May 2027, 10:00 AST). */
+  clockHours?: number
+  airport?: string
+  scenario?: ScenarioId
+  tab?: StrategyTab
 }
-
-const RYD_SS = 'SS-RYD-247'
-const RYD_INC = 'INC-RYD-0812-01'
 
 export function stage(o: Stage) {
   const s = useApp.getState()
   s.setClockPlaying(false)
   s.setAgentExpanded(false)
-  s.openReport(undefined)
-  s.setWhatIf({ secondTrip: false, ambientDeltaC: 0 })
-  s.setPlanning({ budgetSarM: o.budget ?? 5, demandGrowthPct: o.growth ?? 0, windowHours: 12 })
+  s.openAirport(undefined)
+  const scenario = o.scenario ?? 'none'
+  s.setScenario(scenario, scenarioLevers(scenario))
+  s.setStrategyTab(o.tab ?? 'vision')
   const view = o.view ?? 'experts'
   if (s.view !== view) s.setView(view, { keepPresenter: true })
-  if (o.clock) s.setClock(toMs(o.clock === 'default' ? SNAPSHOT.defaultClockUtc : o.clock))
-  if (o.substation) {
-    if (useApp.getState().substationId !== o.substation) useApp.getState().selectSubstation(o.substation, { fly: false })
-  } else if (o.region) useApp.getState().selectRegion(o.region)
+  s.setClock(DEFAULT_CLOCK + (o.clockHours ?? 0) * 3600_000)
+  if (o.airport) {
+    if (useApp.getState().airportId !== o.airport) useApp.getState().selectAirport(o.airport, { fly: true })
+  } else useApp.getState().backToKingdom()
   if (o.route) go(o.route)
 }
 
@@ -113,167 +114,123 @@ function openExpert(id: string) {
   go(`/experts/${id}/chat`)
 }
 
-/** The brief step needs a brief; when it is entered without the investigation, run one quickly. */
-function ensureBrief() {
+/** The plan step needs a plan; when it is entered without the investigation, build one directly. */
+function ensurePlan() {
   const s = useApp.getState()
-  if (s.briefs.length) return
-  const pace = s.paceMs
-  s.setPace(60)
-  startInvestigation()
-  useApp.getState().setPace(pace)
+  if (!s.briefs.length) s.saveBrief(buildActionPlan().data)
 }
+
+const switchScenario = (id: ScenarioId) => useApp.getState().setScenario(id, scenarioLevers(id))
 
 // ---------------------------------------------------------------------------------------------
-// Figures quoted in the narration, from the same functions the screens use.
+// Operation Seamless Hajj: the full journey, opening with what today's report shows against
+// what the AI sees 72 hours ahead.
 
-export interface StoryFacts {
-  countLeader: Place
-  minutesLeader: Place
-  khobar: Place
-  stress: (typeof SNAPSHOT.stressEvents)[number]
-  tripTime: string
-  feedersOff: number
-  interrupted: number
-  plan5: PlanEvaluation
-  plan7: PlanEvaluation
-  second: SecondTrip
-}
-
-let factsMemo: StoryFacts | undefined
-export function storyFacts(): StoryFacts {
-  if (factsMemo) return factsMemo
-  const clockMs = toMs(SNAPSHOT.defaultClockUtc)
-  const D = opDay(clockMs)
-  const byCount = rankedOffices(D, TODAY)
-  const byMinutes = rankedOffices(D, TODAY, 'minutes')
-  const inc = SNAPSHOT.incidents.find((i) => i.id === RYD_INC)!
-  const plan = (budgetSarM: number) => evaluatePlan({ incidentId: RYD_INC, budgetSarM, windowHours: 12, demandGrowthPct: 0, clockMs })
-  const plan5 = plan(5)
-  factsMemo = {
-    countLeader: byCount[0],
-    minutesLeader: byMinutes[0],
-    khobar: byCount.find((p) => p.key === officeByName('Al Khobar')?.office) ?? byCount[0],
-    stress: SNAPSHOT.stressEvents.find((e) => e.regionId === 'riyadh')!,
-    tripTime: formatTime(inc.eventAtUtc, 'en', false),
-    feedersOff: plan5.interruptedFeeders.length,
-    interrupted: plan5.totalInterrupted,
-    plan5,
-    plan7: plan(7),
-    second: secondTrip({ incidentId: RYD_INC, clockMs, demandGrowthPct: 0, ambientDeltaC: 0 })!,
-  }
-  return factsMemo
-}
-
-// ---------------------------------------------------------------------------------------------
-// Riyadh: the full journey, opening with what the daily report shows against what the experts show.
-
-export const STORY: StoryStep[] = [
+export const HAJJ_STORY: StoryStep[] = [
   {
     title: { en: 'The report that circulates today', ar: 'التقرير المتداول اليوم' },
     narration: () => {
       const f = storyFacts()
+      const c = city(f.reportTop.airportId)
       return {
-        en: `This is the daily outage report as it circulates today. By count, ${f.countLeader.name.en} leads with ${n(f.countLeader.tally.outages)} outages today, so that is where attention goes.`,
-        ar: `هذا تقرير الانقطاعات اليومي كما يُتداول اليوم. حسب العدد يتصدر ${f.countLeader.name.ar} بـ ${n(f.countLeader.tally.outages)} انقطاعاً اليوم، فيتجه إليه الاهتمام.`,
-      }
-    },
-    durationMs: 14000,
-    spotlight: '[data-testid=report-kpis]',
-    cues: [{ atMs: 5000, spotlight: '[data-testid=overview-row]', scrollTo: '[data-testid=overview-row]' }],
-    enter: () => {
-      stage({ view: 'report', route: '/overview', clock: 'default' })
-      useApp.getState().setReportDay('today')
-      later(5000, () => ask({ en: 'Which office has the most outages today?', ar: 'أي مكتب لديه أكثر الانقطاعات اليوم؟' }))
-    },
-  },
-  {
-    title: { en: 'What the digital experts see', ar: 'ما يراه الخبراء الرقميون' },
-    narration: () => {
-      const f = storyFacts()
-      const m = f.minutesLeader
-      return {
-        en: `The digital experts read the same records with customers and duration. ${m.name.en} had only ${n(m.tally.outages)} outages, but ${n(m.tally.customersOff)} customers are still off and a hospital is on backup: it leads on customer-minutes. ${f.countLeader.name.en} is a recurring problem, not today's emergency.`,
-        ar: `يقرأ الخبراء الرقميون السجلات نفسها مع العملاء والمدة. لدى ${m.name.ar} ${n(m.tally.outages)} انقطاعات فقط، لكن ${n(m.tally.customersOff)} عميل ما زالوا دون كهرباء ومستشفى يعمل على الاحتياطي: إنه الأعلى في دقائق انقطاع العملاء. أما ${f.countLeader.name.ar} فمشكلة متكررة، وليست طارئ اليوم.`,
+        en: `This is the daily aviation report as it circulates today. ${c.en} has the most delayed departures, ${n(f.reportTop.delayed)}, with on-time performance at ${pct(f.reportTop.otp)}. So that is where attention goes. Jeddah looks normal: ${n(f.jedToday.delayed)} delays and ${pct(f.jedToday.otp)} on time.`,
+        ar: `هذا تقرير الطيران اليومي كما يُتداول اليوم. لدى ${c.ar} أكثر رحلات المغادرة المتأخرة، ${n(f.reportTop.delayed)} رحلة، والالتزام بالمواعيد ${pct(f.reportTop.otp)}. فيتجه إليه الاهتمام. أما جدة فتبدو طبيعية: ${n(f.jedToday.delayed)} تأخير و${pct(f.jedToday.otp)} في الموعد.`,
       }
     },
     durationMs: 15000,
-    spotlight: '[data-testid=office-watch]',
-    scrollTo: '[data-testid=office-watch]',
-    enter: () => stage({ view: 'experts', route: '/overview', clock: 'default' }),
+    spotlight: '[data-testid=report-kpis]',
+    cues: [{ atMs: 6000, spotlight: '[data-testid=report-table]', scrollTo: '[data-testid=report-table]' }],
+    enter: () => {
+      stage({ view: 'report', route: '/overview' })
+      later(6000, () => ask({ en: 'Which airport has the most delays today?', ar: 'أي مطار لديه أكثر التأخيرات اليوم؟' }))
+    },
   },
   {
-    title: { en: 'A transformer trips', ar: 'فصل محول' },
+    title: { en: 'What the AI sees ahead', ar: 'ما يراه الذكاء الاصطناعي قادماً' },
+    narration: () => {
+      const f = storyFacts()
+      const c = city(f.reportTop.airportId)
+      const d = day(f.peakDate)
+      return {
+        en: `The Command Center reads the same airports forward. ${c.en}'s delays are today's noise. Jeddah breaches its passenger processing capacity in about ${n(f.breachInHours)} hours, peaking at ${pct(f.peakUtil)} of capacity on ${d.en}, as pilgrim arrivals build towards Hajj.`,
+        ar: `يقرأ مركز القيادة المطارات نفسها إلى الأمام. تأخيرات ${c.ar} ضجيج اليوم. أما جدة فتتجاوز طاقة معالجة المسافرين بعد نحو ${n(f.breachInHours)} ساعة، وتبلغ الذروة ${pct(f.peakUtil)} من الطاقة في ${d.ar}، مع تزايد وصول الحجاج قبل الحج.`,
+      }
+    },
+    durationMs: 16000,
+    spotlight: '[data-testid=headline-insight]',
+    cues: [
+      { atMs: 6000, spotlight: '[data-testid=kpi-row]' },
+      { atMs: 11000, spotlight: '[data-testid=priority-airports]', scrollTo: '[data-testid=priority-airports]' },
+    ],
+    enter: () => stage({ route: '/overview' }),
+  },
+  {
+    title: { en: 'The Kingdom, live', ar: 'المملكة مباشرة' },
     narration: () => {
       const f = storyFacts()
       return {
-        en: `Here is how Riyadh's day unfolded. At ${f.tripTime}, with demand ${n(f.stress.demandIncreaseMw)} MW above forecast and ${n(f.stress.capacityReductionMw)} MW less capacity, the overtemperature protection on North Riyadh 247 transformer A operates. ${n(f.feedersOff)} feeders lose supply, including a hospital feeder.`,
-        ar: `هكذا جرى يوم الرياض. الساعة ${f.tripTime}، والطلب أعلى من التوقع بـ ${n(f.stress.demandIncreaseMw)} ميجاواط والسعة أقل بـ ${n(f.stress.capacityReductionMw)} ميجاواط، تعمل حماية الحرارة على المحول A في شمال الرياض 247. تنقطع التغذية عن ${n(f.feedersOff)} مغذيات من بينها مغذي مستشفى.`,
+        en: `The digital twin shows all airports, the Haramain rail line and the Jeddah to Makkah corridor. ${n(f.elevatedAirports)} airports carry elevated risk; Jeddah leads. We play the clock forward and watch the pressure build.`,
+        ar: `يعرض التوأم الرقمي جميع المطارات وخط قطار الحرمين وممر جدة إلى مكة. ${n(f.elevatedAirports)} مطارات بمخاطر مرتفعة، وتتصدرها جدة. نشغّل الساعة إلى الأمام ونراقب تزايد الضغط.`,
       }
     },
-    durationMs: 13000,
-    playUntilUtc: t('10:12'),
-    spotlight: '#main [data-testid=grid-map]',
+    durationMs: 14000,
+    playUntilUtc: '2027-05-04T07:00:00Z',
+    spotlight: '#main [data-testid=aviation-map]',
     enter: () => {
-      stage({ route: '/overview', clock: t('09:58') })
+      stage({ route: '/overview' })
       const s = useApp.getState()
-      s.setLayer('outage')
-      s.backToKingdom()
-      s.setClockSpeed(60 / tourScale)
+      s.setLayer('risk')
+      s.setClockSpeed(7200 / tourScale)
       s.setClockPlaying(true)
+      later(6000, () => useApp.getState().selectAirport('JED', { fly: true }))
     },
   },
   {
-    title: { en: 'Drill into Riyadh', ar: 'التعمق في الرياض' },
-    narration: {
-      en: 'By 14:30 the remaining transformer is above its alarm temperature. We move from the Kingdom to Riyadh and to the substation.',
-      ar: 'بحلول الساعة 14:30 تجاوز المحول المتبقي حرارة الإنذار. ننتقل من المملكة إلى الرياض ثم إلى المحطة.',
+    title: { en: 'Predictive intelligence', ar: 'الذكاء التنبؤي' },
+    narration: () => {
+      const f = storyFacts()
+      const d = day(f.breachDate)
+      return {
+        en: `Demand against declared capacity, hour by hour, with its uncertainty band. The first breach lands on ${d.en} around ${f.breachHourLocal}:00. At the peak, about ${n(f.peakGap)} passengers a day exceed what Jeddah can process. The risk score explains which factors drive it.`,
+        ar: `الطلب مقابل الطاقة المعلنة ساعة بساعة مع نطاق عدم اليقين. يقع أول تجاوز في ${d.ar} نحو الساعة ${f.breachHourLocal}:00. وفي الذروة يتجاوز نحو ${n(f.peakGap)} مسافر يومياً ما تستطيع جدة معالجته. ويشرح مؤشر المخاطر العوامل المؤثرة.`,
+      }
     },
-    durationMs: 10000,
-    playUntilUtc: SNAPSHOT.defaultClockUtc,
-    spotlight: '#main [data-testid=grid-map]',
-    enter: () => {
-      stage({ route: '/overview', clock: t('10:12'), region: 'riyadh' })
-      const s = useApp.getState()
-      s.setClockSpeed(900 / tourScale)
-      s.setClockPlaying(true)
-      later(2200, () => useApp.getState().selectSubstation(RYD_SS))
-    },
+    durationMs: 16000,
+    spotlight: '[data-testid=jed-forecast]',
+    scrollTo: '[data-testid=jed-forecast]',
+    cues: [{ atMs: 8000, spotlight: '[data-testid=risk-table]', scrollTo: '[data-testid=risk-table]' }],
+    enter: () => stage({ route: '/predict', airport: 'JED' }),
   },
   {
-    title: { en: 'Substation investigation', ar: 'التحقيق في المحطة' },
+    title: { en: 'Five entities, one picture', ar: 'خمس جهات، صورة واحدة' },
     narration: {
-      en: 'Loading against limits, temperature trends, the one-line diagram and the timeline. The cause is a suspected driver until inspection confirms it.',
-      ar: 'التحميل مقابل الحدود واتجاهات الحرارة والمخطط الأحادي والجدول الزمني. السبب مشتبه به حتى يؤكده الفحص.',
+      en: 'SAR, SAL, the airport, Matarat and the Ministry each see a situation that looks manageable on its own. Only the combined view shows that rail seats, buses, shared ground equipment and planned maintenance squeeze Jeddah in the same hours.',
+      ar: 'ترى كل من سار وسال والمطار ومطارات والوزارة وضعاً يبدو قابلاً للإدارة بمفرده. ولا تُظهر إلا الصورة المجمعة أن مقاعد القطار والحافلات ومعدات المناولة المشتركة والصيانة المخططة تضغط على جدة في الساعات نفسها.',
     },
-    durationMs: 18000,
-    spotlight: '[data-testid=load-bars]',
-    scrollTo: '[data-testid=load-bars]',
-    cues: [
-      { atMs: 4500, spotlight: '[data-testid=telemetry]', scrollTo: '[data-testid=telemetry]' },
-      { atMs: 9000, spotlight: '[data-testid=one-line]', scrollTo: '[data-testid=one-line]' },
-      { atMs: 13500, spotlight: '[data-testid=incident-timeline]', scrollTo: '[data-testid=incident-timeline]' },
-    ],
-    enter: () => stage({ route: '/outages', clock: 'default', substation: RYD_SS }),
+    durationMs: 15000,
+    spotlight: '[data-testid=entity-views]',
+    cues: [{ atMs: 8000, spotlight: '[data-testid=combined-view]', scrollTo: '[data-testid=combined-view]' }],
+    enter: () => stage({ route: '/ecosystem', airport: 'JED' }),
   },
   {
-    title: { en: 'Ask the expert', ar: 'اسأل الخبير' },
+    title: { en: 'Ask Faisal', ar: 'اسأل فيصل' },
     narration: {
-      en: 'The executive asks one question in their own language. The expert answers from the current scope and keeps the context for follow-ups.',
-      ar: 'يطرح المسؤول سؤالاً واحداً بلغته. يجيب الخبير من النطاق الحالي ويحتفظ بالسياق لأسئلة المتابعة.',
+      en: 'The President asks one question in their own language. Faisal answers from the current scope, shows how he knows, and keeps the context for follow-ups.',
+      ar: 'يطرح الرئيس سؤالاً واحداً بلغته. يجيب فيصل من النطاق الحالي ويبيّن مصدر معرفته ويحتفظ بالسياق لأسئلة المتابعة.',
     },
-    durationMs: 12000,
+    durationMs: 14000,
     spotlight: '[data-testid=chat-thread]',
     enter: () => {
-      stage({ clock: 'default', substation: RYD_SS })
-      openExpert('grid')
-      later(800, () => ask({ en: 'What should I be concerned about right now?', ar: 'بماذا يجب أن أقلق الآن؟' }))
+      stage({ airport: 'JED' })
+      openExpert('faisal')
+      later(800, () => ask({ en: 'Why should we prioritise Jeddah over Riyadh?', ar: 'لماذا يجب إعطاء الأولوية لمطار جدة مقارنة بمطار الرياض؟' }))
     },
   },
   {
-    title: { en: 'The operations team investigates', ar: 'فريق العمليات يحقق' },
+    title: { en: 'The agent team investigates', ar: 'فريق الوكلاء يحقق' },
     narration: {
-      en: 'Topology, diagnostics and customer specialists work in parallel, then planning, validation and briefing. Every result carries its tool inputs and evidence.',
-      ar: 'يعمل متخصصو الطوبولوجيا والتشخيص وأثر العملاء بالتوازي، ثم التخطيط والتحقق والإحاطة. كل نتيجة تحمل مدخلات أداتها وأدلتها.',
+      en: 'Airport, mobility, cargo and readiness agents work in parallel, then forecasting, simulation, validation and the briefing. Every result carries its tool inputs and evidence.',
+      ar: 'يعمل وكلاء المطار والتنقل والشحن والجاهزية بالتوازي، ثم التنبؤ والمحاكاة والتحقق والإحاطة. كل نتيجة تحمل مدخلات أداتها وأدلتها.',
     },
     durationMs: 20000,
     ready: () => {
@@ -282,254 +239,271 @@ export const STORY: StoryStep[] = [
       return !!run && run.state !== 'running'
     },
     enter: () => {
-      stage({ route: '/outages', clock: 'default', substation: RYD_SS })
-      startInvestigation(lang() === 'ar' ? 'تحقيق في حادث شمال الرياض 247' : 'Investigate the North Riyadh 247 incident')
+      stage({ route: '/overview', airport: 'JED' })
+      startInvestigation(lang() === 'ar' ? 'قيّم جاهزية الحج الوطنية وأعد خطة منسقة' : 'Assess national Hajj readiness and prepare a coordinated plan')
       useApp.getState().setAgentExpanded(true)
     },
   },
   {
-    title: { en: 'Compare options: SAR 5M, then 7M', ar: 'مقارنة الخيارات: 5 ثم 7 ملايين ريال' },
+    title: { en: 'Simulate the decision', ar: 'محاكاة القرار' },
+    narration: () => {
+      const sc = storyFacts().scenarios
+      return {
+        en: `Doing nothing, the arrival queue peaks at ${n(sc.none.maxWaitMin)} minutes. Airport measures alone cut it to ${n(sc.airport.maxWaitMin)}, but push the queue to the kerb: onward waits reach ${n(sc.airport.maxOnwardWaitMin)} minutes. Rail alone leaves the terminal at ${n(sc.rail.maxWaitMin)}, because the terminal is the bottleneck. Coordinated action brings it to ${n(sc.coordinated.maxWaitMin)} minutes.`,
+        ar: `دون تدخل يبلغ طابور الوصول ذروته عند ${n(sc.none.maxWaitMin)} دقيقة. وإجراءات المطار وحدها تخفضه إلى ${n(sc.airport.maxWaitMin)}، لكنها تنقل الطابور إلى الرصيف: يصل انتظار النقل اللاحق إلى ${n(sc.airport.maxOnwardWaitMin)} دقيقة. والقطار وحده يترك الصالة عند ${n(sc.rail.maxWaitMin)} لأن الصالة هي عنق الزجاجة. أما العمل المنسق فيخفضه إلى ${n(sc.coordinated.maxWaitMin)} دقيقة.`,
+      }
+    },
+    durationMs: 18000,
+    spotlight: '[data-testid=sim-chart]',
+    cues: [
+      { atMs: 4000, spotlight: '[data-testid=sim-kpis]' },
+      { atMs: 9000, spotlight: '[data-testid=sim-kpis]' },
+      { atMs: 13000, spotlight: '[data-testid=sim-validation]', scrollTo: '[data-testid=sim-validation]' },
+    ],
+    enter: () => {
+      stage({ route: '/simulator', airport: 'JED', scenario: 'none' })
+      later(4000, () => switchScenario('airport'))
+      later(8000, () => switchScenario('rail'))
+      later(12000, () => switchScenario('coordinated'))
+    },
+  },
+  {
+    title: { en: 'AI-optimised plan', ar: 'الخطة المحسّنة بالذكاء الاصطناعي' },
     narration: () => {
       const f = storyFacts()
+      const o = f.scenarios.optimized
       return {
-        en: `SAR 5 million restores all ${n(f.plan5.plan.restoredInWindow)} interrupted connections within 12 hours, for SAR ${f.plan5.plan.costSarM}M. SAR 7 million restores no more, but removes the second-trip exposure for ${n(f.plan5.plan.exposureConnections - f.plan7.plan.exposureConnections)} connections on the remaining transformer.`,
-        ar: `5 ملايين ريال تستعيد جميع التوصيلات المنقطعة وعددها ${n(f.plan5.plan.restoredInWindow)} خلال 12 ساعة بتكلفة ${f.plan5.plan.costSarM} مليون ريال. 7 ملايين لا تستعيد أكثر، لكنها تزيل خطر الفصل الثاني عن ${n(f.plan5.plan.exposureConnections - f.plan7.plan.exposureConnections)} توصيلة على المحول المتبقي.`,
+        en: `The optimiser searched ${n(f.optimizedEvaluated)} lever combinations within each entity's constraints. Its plan keeps the arrival queue at ${n(o.maxWaitMin)} minutes and onward transport at ${n(o.maxOnwardWaitMin)}, for about SAR ${n(o.costSarM)} million. Every lever names the entity that must approve it.`,
+        ar: `بحث المُحسِّن في ${n(f.optimizedEvaluated)} مجموعة من الإجراءات ضمن قيود كل جهة. وتُبقي خطته طابور الوصول عند ${n(o.maxWaitMin)} دقيقة والنقل اللاحق عند ${n(o.maxOnwardWaitMin)}، بتكلفة نحو ${n(o.costSarM)} مليون ريال. وكل إجراء يحدد الجهة التي يجب أن تعتمده.`,
       }
     },
     durationMs: 16000,
-    spotlight: '[data-testid=plan-summary]',
-    enter: () => {
-      stage({ route: '/planning', clock: 'default', substation: RYD_SS, budget: 5 })
-      later(7000, () => {
-        useApp.getState().setPlanning({ budgetSarM: 7 })
-        ask({ en: 'What changes with SAR 7 million?', ar: 'ما الذي يتغير مع 7 مليون ريال؟' })
-      })
-    },
+    spotlight: '[data-testid=sim-kpis]',
+    cues: [{ atMs: 7000, spotlight: '[data-testid=levers]', scrollTo: '[data-testid=levers]' }],
+    enter: () => stage({ route: '/simulator', airport: 'JED', scenario: 'optimized' }),
   },
   {
-    title: { en: 'What if the second transformer trips?', ar: 'ماذا لو فصل المحول الثاني؟' },
-    narration: () => {
-      const f = storyFacts()
-      const facility = f.second.addedCriticalFacilities[0]?.name
-      return {
-        en: `The last in-service transformer carries ${n(f.second.addedConnections)} more connections${facility ? `, including ${facility.en}` : ''}. Raise the heat and demand and watch it approach its trip setting.`,
-        ar: `المحول العامل الأخير يغذي ${n(f.second.addedConnections)} توصيلة إضافية${facility ? ` بما فيها ${facility.ar}` : ''}. ارفع الحرارة والطلب وشاهد اقترابه من إعداد الفصل.`,
-      }
-    },
-    durationMs: 13000,
-    spotlight: '[data-testid=whatif-card]',
-    scrollTo: '[data-testid=whatif-card]',
-    enter: () => {
-      stage({ route: '/planning', clock: 'default', substation: RYD_SS, budget: 7 })
-      performExpertAction({ kind: 'simulate_second_trip', label: { en: '', ar: '' } })
-      later(3500, () => useApp.getState().setWhatIf({ ambientDeltaC: 4 }))
-      later(6500, () => useApp.getState().setPlanning({ demandGrowthPct: 8 }))
-    },
-  },
-  {
-    title: { en: 'Executive brief and action', ar: 'الملخص التنفيذي والإجراء' },
+    title: { en: 'Action plan, approved by people', ar: 'خطة عمل يعتمدها البشر' },
     narration: {
-      en: 'A bilingual brief, ready to print or share, and an action assigned for operational review. Nothing is switched or dispatched from this screen.',
-      ar: 'ملخص ثنائي اللغة جاهز للطباعة أو المشاركة، وإجراء محال للمراجعة التشغيلية. لا يتم أي تحويل أو إرسال من هذه الشاشة.',
+      en: 'A bilingual action plan with owners, deadlines and expected benefit. Each action goes to its accountable entity for approval. The platform recommends; people decide.',
+      ar: 'خطة عمل ثنائية اللغة بالمسؤولين والمواعيد والأثر المتوقع. يُرسل كل إجراء إلى الجهة المسؤولة لاعتماده. المنصة توصي، والبشر يقررون.',
     },
-    durationMs: 14000,
-    spotlight: '[data-testid=brief-card]',
+    durationMs: 15000,
+    spotlight: '[data-testid=plan-actions]',
     cues: [
       { atMs: 6000, spotlight: '[data-testid=toast]' },
       { atMs: 9500, spotlight: '[data-testid=actions-table]', scrollTo: '[data-testid=actions-table]' },
     ],
     enter: () => {
-      stage({ route: '/briefs', clock: 'default', substation: RYD_SS, budget: 7 })
-      ensureBrief()
+      stage({ route: '/briefs', airport: 'JED', scenario: 'optimized' })
+      ensurePlan()
       later(5500, () => {
-        const s = useApp.getState()
-        const brief = s.briefs[0]
-        if (!brief) return
-        assignForReview({
-          action: { en: `Review executive brief ${brief.id} recommendation`, ar: `مراجعة توصية الملخص التنفيذي ${brief.id}` },
-          owner: OWNERS[1][s.locale],
-          dueHours: 4,
-          briefId: brief.id,
-          incidentId: brief.scope.incidentId,
-        })
+        const plan = useApp.getState().briefs[0]
+        const first = plan?.actions[0]
+        if (!plan || !first) return
+        assignForReview({ action: first.action, owner: first.owner, dueHours: first.byHours, briefId: plan.id, runId: plan.runId })
       })
+    },
+  },
+  {
+    title: { en: 'Traditional reporting against AI', ar: 'التقارير التقليدية مقابل الذكاء الاصطناعي' },
+    narration: {
+      en: 'Side by side: what the report told us this morning, and what the experts found, how early, and what we can now do about it.',
+      ar: 'جنباً إلى جنب: ما أخبرنا به التقرير صباح اليوم، وما وجده الخبراء، وكم مبكراً، وما يمكننا فعله الآن.',
+    },
+    durationMs: 13000,
+    spotlight: '[data-testid=traditional-vs-ai]',
+    scrollTo: '[data-testid=traditional-vs-ai]',
+    enter: () => {
+      stage({ route: '/briefs', airport: 'JED', scenario: 'optimized' })
+      ensurePlan()
     },
   },
   {
     title: { en: 'How it works, on Cloudera', ar: 'كيف يعمل، على Cloudera' },
     narration: {
-      en: 'The same trip, end to end: the breaker event is ingested, detected in seconds, stored once with lineage, and investigated by agents that call audited tools before the language model writes a word.',
-      ar: 'الفصل نفسه من البداية إلى النهاية: يُستوعب حدث القاطع، ويُكتشف خلال ثوانٍ، ويُحفظ مرة واحدة مع تتبع الأصل، ويحقق فيه وكلاء يستدعون أدوات مدققة قبل أن يكتب النموذج اللغوي أي كلمة.',
+      en: 'The same signal, end to end: provider data lands in the existing Cloudera lakehouse with lineage, and the proposed AI layer forecasts, simulates and lets agents call audited tools before the language model writes a word.',
+      ar: 'الإشارة نفسها من البداية إلى النهاية: تصل بيانات الجهات إلى منصة Cloudera القائمة مع تتبع الأصل، وتتنبأ طبقة الذكاء الاصطناعي المقترحة وتحاكي، ويستدعي الوكلاء أدوات مدققة قبل أن يكتب النموذج اللغوي أي كلمة.',
     },
     durationMs: 16000,
     spotlight: '[data-testid=arch-diagram]',
     enter: () => {
-      stage({ route: '/architecture', clock: 'default', substation: RYD_SS, budget: 7 })
-      later(500, () => useApp.getState().requestArchTrace('incident'))
+      stage({ route: '/architecture', airport: 'JED', scenario: 'optimized' })
+      later(500, () => useApp.getState().requestArchTrace())
     },
   },
 ]
 
 // ---------------------------------------------------------------------------------------------
-// Al Khobar: the recurring problem the report points at, read by three experts.
+// Vision 2030: published targets against the projection.
 
-const KHOBAR = officeByName('Al Khobar')
-
-export const KHOBAR_STORY: StoryStep[] = [
+export const VISION_STORY: StoryStep[] = [
   {
-    title: { en: 'Al Khobar leads the report', ar: 'الخبر يتصدر التقرير' },
+    title: { en: 'Published targets, projected path', ar: 'المستهدفات المنشورة والمسار المتوقع' },
     narration: () => {
-      const k = storyFacts().khobar
+      const f = storyFacts()
       return {
-        en: `By count, Al Khobar leads today's report with ${n(k.tally.outages)} outages, most of them salt flashovers on coastal feeders in the early morning. The report counts them; it cannot say why they keep happening.`,
-        ar: `حسب العدد يتصدر الخبر تقرير اليوم بـ ${n(k.tally.outages)} انقطاعاً، معظمها وميض بسبب الأملاح على المغذيات الساحلية في الصباح الباكر. التقرير يعدّها، لكنه لا يقول لماذا تتكرر.`,
+        en: `The published target is ${n(f.target2030M)} million passengers by 2030. On today's synthetic trend the model projects about ${n(f.projected2030M)} million, against about ${n(f.capacity2030M)} million of planned capacity. Published figures and synthetic projections are labelled separately.`,
+        ar: `المستهدف المنشور ${n(f.target2030M)} مليون مسافر بحلول 2030. وعلى الاتجاه المصطنع الحالي يتوقع النموذج نحو ${n(f.projected2030M)} مليون، مقابل طاقة مخططة تبلغ نحو ${n(f.capacity2030M)} مليون. وتُميَّز الأرقام المنشورة عن التوقعات المصطنعة.`,
       }
     },
-    durationMs: 14000,
-    spotlight: '[data-testid=report-kpis]',
-    cues: [{ atMs: 5000, spotlight: '[data-testid=overview-row]', scrollTo: '[data-testid=overview-row]' }],
-    enter: () => {
-      stage({ view: 'report', route: '/overview', clock: 'default' })
-      const s = useApp.getState()
-      s.setReportDay('today')
-      if (KHOBAR) s.setReportFocus({ region: KHOBAR.region, department: KHOBAR.department, officeId: KHOBAR.id })
-      later(5000, () => ask({ en: 'Tell me about Al Khobar', ar: 'أخبرني عن الخبر' }))
-    },
+    durationMs: 16000,
+    spotlight: '[data-testid=vision-chart]',
+    cues: [{ atMs: 8000, spotlight: '[data-testid=vision-gap]', scrollTo: '[data-testid=vision-gap]' }],
+    enter: () => stage({ route: '/strategy', tab: 'vision' }),
   },
   {
-    title: { en: 'Noura: why it keeps tripping', ar: 'نورة: لماذا يتكرر الفصل' },
+    title: { en: 'Which projects close the gap', ar: 'أي المشاريع تسد الفجوة' },
     narration: {
-      en: 'Noura, the Asset Health Expert, reads the recorded causes, the repeat feeders and each substation’s insulator pollution and washing.',
-      ar: 'تقرأ نورة، خبيرة صحة الأصول، الأسباب المسجلة والمغذيات المتكررة وتلوث العوازل وغسيلها في كل محطة.',
+      en: 'Accelerating a project moves its capacity forward in the projection. The spill shows where demand would go unserved and which airports hit their limits first.',
+      ar: 'تسريع مشروع ينقل طاقته إلى الأمام في التوقع. ويبين الفائض أين سيبقى الطلب دون خدمة وأي المطارات تبلغ حدودها أولاً.',
+    },
+    durationMs: 14000,
+    spotlight: '[data-testid=projects]',
+    scrollTo: '[data-testid=projects]',
+    cues: [{ atMs: 7000, spotlight: '[data-testid=spill]', scrollTo: '[data-testid=spill]' }],
+    enter: () => stage({ route: '/strategy', tab: 'vision' }),
+  },
+  {
+    title: { en: 'Sarah: are we on track?', ar: 'سارة: هل نحن على المسار؟' },
+    narration: {
+      en: 'Sarah, the Strategy and Vision 2030 Expert, answers with the projection, the capacity gap and the investments that matter most.',
+      ar: 'تجيب سارة، خبيرة الاستراتيجية ورؤية 2030، بالتوقع وفجوة الطاقة والاستثمارات الأهم.',
     },
     durationMs: 14000,
     spotlight: '[data-testid=chat-thread]',
     enter: () => {
-      stage({ clock: 'default' })
-      openExpert('asset')
-      later(800, () => ask({ en: 'Why does Al Khobar keep tripping?', ar: 'لماذا يتكرر الفصل في الخبر؟' }))
-    },
-  },
-  {
-    title: { en: 'Sarah: what a fix would cost', ar: 'سارة: تكلفة المعالجة' },
-    narration: {
-      en: 'Sarah, the Restoration Planning Expert, prices insulator washing, silicone coating and polymer replacement against the salt outages they would have prevented over the last 12 months.',
-      ar: 'تسعّر سارة، خبيرة تخطيط الاستعادة، غسيل العوازل والطلاء السيليكوني والاستبدال بعوازل بوليمرية مقابل انقطاعات الأملاح التي كانت ستمنعها خلال الاثني عشر شهراً الماضية.',
-    },
-    durationMs: 14000,
-    spotlight: '[data-testid=chat-thread]',
-    enter: () => {
-      stage({ clock: 'default' })
-      openExpert('planning')
-      later(800, () => ask({ en: 'What would it cost to fix Al Khobar?', ar: 'كم تكلفة معالجة الخبر؟' }))
-    },
-  },
-  {
-    title: { en: 'Faisal: recurring problem or emergency?', ar: 'فيصل: مشكلة متكررة أم طارئ؟' },
-    narration: {
-      en: 'Faisal puts the two side by side. Al Khobar had more outages; Riyadh North cost customers more. One needs a programme, the other needs restoring now.',
-      ar: 'يضع فيصل الاثنين جنباً إلى جنب. الخبر سجل انقطاعات أكثر، وشمال الرياض كلّف العملاء أكثر. الأول يحتاج برنامجاً، والثاني يحتاج استعادة الآن.',
-    },
-    durationMs: 14000,
-    spotlight: '[data-testid=chat-thread]',
-    enter: () => {
-      stage({ clock: 'default' })
-      openExpert('grid')
-      later(800, () => ask({ en: 'Compare Al Khobar and Riyadh North', ar: 'قارن الخبر وشمال الرياض' }))
+      stage({})
+      openExpert('sarah')
+      later(800, () => ask({ en: 'Are we on track to achieve 330 million annual passengers by 2030?', ar: 'هل نحن على المسار الصحيح لتحقيق 330 مليون مسافر سنوياً بحلول 2030؟' }))
     },
   },
 ]
 
 // ---------------------------------------------------------------------------------------------
-// Short regional stories.
+// Logistics hub: SAL cargo against the national target.
 
-function regionalStory(id: 'jeddah' | 'abha', regionId: string, substationId: string, title: Bilingual, summary: Bilingual, situation: Bilingual, questions: [Bilingual, Bilingual]): Story {
-  return {
-    id,
-    title,
-    summary,
-    steps: [
-      {
-        title: { en: 'National situation', ar: 'الوضع الوطني' },
-        narration: situation,
-        durationMs: 9000,
-        spotlight: '#main [data-testid=grid-map]',
-        enter: () => {
-          stage({ route: '/overview', clock: 'default' })
-          useApp.getState().backToKingdom()
-        },
-      },
-      {
-        title: { en: `Drill into ${title.en}`, ar: `التعمق في ${title.ar}` },
-        narration: { en: 'From the Kingdom to the region, then to the affected substation.', ar: 'من المملكة إلى المنطقة ثم إلى المحطة المتأثرة.' },
-        durationMs: 8000,
-        spotlight: '#main [data-testid=grid-map]',
-        enter: () => {
-          stage({ route: '/overview', clock: 'default', region: regionId })
-          later(1900, () => useApp.getState().selectSubstation(substationId))
-        },
-      },
-      {
-        title: { en: 'Substation investigation', ar: 'التحقيق في المحطة' },
-        narration: { en: 'Feeders, timeline and the restoration estimate for this incident.', ar: 'المغذيات والجدول الزمني وتقدير الاستعادة لهذا الحادث.' },
-        durationMs: 10000,
-        spotlight: '[data-testid=feeder-table]',
-        scrollTo: '[data-testid=feeder-table]',
-        cues: [{ atMs: 5000, spotlight: '[data-testid=incident-timeline]', scrollTo: '[data-testid=incident-timeline]' }],
-        enter: () => stage({ route: '/outages', clock: 'default', substation: substationId }),
-      },
-      {
-        title: { en: 'Ask the expert', ar: 'اسأل الخبير' },
-        narration: { en: 'Two questions an executive would ask, answered from the current scope.', ar: 'سؤالان قد يطرحهما المسؤول، والإجابة من النطاق الحالي.' },
-        durationMs: 13000,
-        spotlight: '[data-testid=chat-thread]',
-        enter: () => {
-          stage({ clock: 'default', substation: substationId })
-          openExpert('grid')
-          later(800, () => void askExpert(questions[0][lang()]).then(() => later(4000, () => ask(questions[1]))))
-        },
-      },
-    ],
-  }
-}
+export const CARGO_STORY: StoryStep[] = [
+  {
+    title: { en: 'Cargo against the 2030 target', ar: 'الشحن مقابل مستهدف 2030' },
+    narration: () => {
+      const f = storyFacts()
+      return {
+        en: `The published air cargo target is ${f.cargoTargetMt.toFixed(1)} million tonnes by 2030. The synthetic projection reaches about ${f.cargo2030Mt.toFixed(1)} million. The hubs table shows where handling capacity runs out first.`,
+        ar: `المستهدف المنشور للشحن الجوي ${f.cargoTargetMt.toFixed(1)} مليون طن بحلول 2030. ويبلغ التوقع المصطنع نحو ${f.cargo2030Mt.toFixed(1)} مليون. ويبين جدول المراكز أين تنفد طاقة المناولة أولاً.`,
+      }
+    },
+    durationMs: 15000,
+    spotlight: '[data-testid=cargo-gap]',
+    cues: [{ atMs: 7000, spotlight: '[data-testid=cargo-hubs]', scrollTo: '[data-testid=cargo-hubs]' }],
+    enter: () => stage({ route: '/strategy', tab: 'cargo' }),
+  },
+  {
+    title: { en: 'Khalid: shared resources at Hajj', ar: 'خالد: الموارد المشتركة في الحج' },
+    narration: {
+      en: 'Khalid, the Cargo and Logistics Expert, explains how SAL cargo shares tugs, dollies and loaders with pilgrim baggage, and why a night cargo shift frees equipment at the peak.',
+      ar: 'يشرح خالد، خبير الشحن والخدمات اللوجستية، كيف يتشارك شحن سال القاطرات والعربات والرافعات مع أمتعة الحجاج، ولماذا تحرر نوبة الشحن الليلية المعدات في الذروة.',
+    },
+    durationMs: 14000,
+    spotlight: '[data-testid=chat-thread]',
+    enter: () => {
+      stage({ airport: 'JED' })
+      openExpert('khalid')
+      later(800, () => ask({ en: 'How does SAL cargo workload affect airport operational resources?', ar: 'كيف يؤثر حجم عمل شحن سال على موارد المطار التشغيلية؟' }))
+    },
+  },
+  {
+    title: { en: 'What if demand rises 25%?', ar: 'ماذا لو زاد الطلب 25%؟' },
+    narration: {
+      en: 'A demand shock tested against today’s hubs: which run out of capacity, and when.',
+      ar: 'صدمة طلب تُختبر مقابل المراكز الحالية: أيها تنفد طاقته ومتى.',
+    },
+    durationMs: 13000,
+    spotlight: '[data-testid=chat-thread]',
+    enter: () => {
+      stage({})
+      openExpert('khalid')
+      later(800, () => ask({ en: 'What would happen if cargo demand increased by 25%?', ar: 'ماذا سيحدث لو زاد الطلب على الشحن بنسبة 25%؟' }))
+    },
+  },
+]
+
+// ---------------------------------------------------------------------------------------------
+// Passenger experience: the terminal score against the whole journey.
+
+export const EXPERIENCE_STORY: StoryStep[] = [
+  {
+    title: { en: 'The terminal is not the journey', ar: 'الصالة ليست الرحلة كلها' },
+    narration: () => {
+      const g = storyFacts().pxGap
+      const c = city(g.airportId)
+      return {
+        en: `${c.en} scores ${n(g.terminal)} inside the terminal, but only ${n(g.journey)} across the whole journey once onward transport is included. That gap is invisible to any single entity.`,
+        ar: `تسجل ${c.ar} ${n(g.terminal)} داخل الصالة، لكن ${n(g.journey)} فقط على الرحلة كاملة عند احتساب النقل اللاحق. وهذه الفجوة لا تراها أي جهة بمفردها.`,
+      }
+    },
+    durationMs: 15000,
+    spotlight: '[data-testid=px-table]',
+    scrollTo: '[data-testid=px-table]',
+    enter: () => stage({ route: '/strategy', tab: 'px' }),
+  },
+  {
+    title: { en: 'Omar: rail and the airport', ar: 'عمر: القطار والمطار' },
+    narration: {
+      en: 'Omar, the Passenger Experience and Mobility Expert, links airport arrivals to Haramain seats and bus departures, and tests a 20% rail increase.',
+      ar: 'يربط عمر، خبير تجربة المسافر والتنقل، القادمين إلى المطار بمقاعد قطار الحرمين ورحلات الحافلات، ويختبر زيادة طاقة القطار 20%.',
+    },
+    durationMs: 15000,
+    spotlight: '[data-testid=chat-thread]',
+    enter: () => {
+      stage({ airport: 'JED' })
+      openExpert('omar')
+      later(800, () => void askExpert(lang() === 'ar' ? 'ما العلاقة بين القادمين إلى المطار وطاقة قطارات سار؟' : 'What is the relationship between airport arrivals and SAR railway capacity?').then(() =>
+        later(4000, () => ask({ en: 'Evaluate the impact of increasing rail capacity by 20%', ar: 'قيّم أثر زيادة طاقة القطار بنسبة 20%' })),
+      ))
+    },
+  },
+  {
+    title: { en: 'Regulatory intelligence', ar: 'الذكاء التنظيمي' },
+    narration: {
+      en: 'Compensation paid against eligible delay cases ranks operators for review. These are recommendations to prioritise inspections, not determinations: only authorised GACA staff decide.',
+      ar: 'مقارنة التعويضات المدفوعة بحالات التأخير المستحقة ترتب المشغلين للمراجعة. هذه توصيات لترتيب أولويات التفتيش وليست قرارات: لا يقرر إلا موظفو الهيئة المخولون.',
+    },
+    durationMs: 14000,
+    spotlight: '[data-testid=not-determination]',
+    cues: [{ atMs: 6000, spotlight: '[data-testid=operators]', scrollTo: '[data-testid=operators]' }],
+    enter: () => stage({ route: '/strategy', tab: 'regulatory' }),
+  },
+]
 
 export const STORIES: Story[] = [
   {
-    id: 'riyadh',
-    title: { en: 'Riyadh transformer trip', ar: 'فصل محول الرياض' },
-    summary: { en: 'Full journey: the report against the experts, the trip, investigation, options, what-if, brief and architecture', ar: 'الرحلة الكاملة: التقرير مقابل الخبراء، ثم الفصل والتحقيق والخيارات وماذا لو والملخص والبنية' },
-    steps: STORY,
+    id: 'hajj',
+    title: { en: 'Operation Seamless Hajj', ar: 'عملية حج بلا عوائق' },
+    summary: {
+      en: 'Full journey: the report against the AI, the 72-hour Jeddah forecast, five entities, the agent team, decision simulation, approvals and architecture',
+      ar: 'الرحلة الكاملة: التقرير مقابل الذكاء الاصطناعي، وتوقع جدة لـ 72 ساعة، والجهات الخمس، وفريق الوكلاء، ومحاكاة القرار، والاعتماد، والبنية',
+    },
+    steps: HAJJ_STORY,
   },
   {
-    id: 'khobar',
-    title: { en: 'Al Khobar salt flashovers', ar: 'وميض الأملاح في الخبر' },
-    summary: { en: 'A recurring problem: causes, costed fixes and how it compares with Riyadh North', ar: 'مشكلة متكررة: الأسباب وتكلفة المعالجة ومقارنتها بشمال الرياض' },
-    steps: KHOBAR_STORY,
+    id: 'vision',
+    title: { en: 'Vision 2030 capacity', ar: 'طاقة رؤية 2030' },
+    summary: { en: 'Published targets against the projection, the projects that close the gap, and Sarah’s view', ar: 'المستهدفات المنشورة مقابل التوقع، والمشاريع التي تسد الفجوة، ورأي سارة' },
+    steps: VISION_STORY,
   },
-  regionalStory(
-    'jeddah',
-    'makkah',
-    'SS-JED-133',
-    { en: 'Jeddah cable fault', ar: 'عطل كابل جدة' },
-    { en: 'Underground cable fault in restoration', ar: 'عطل كابل أرضي قيد الاستعادة' },
-    { en: 'Jeddah North 133 lost a feeder to an underground cable fault this morning; crews are restoring it.', ar: 'فقدت محطة شمال جدة 133 مغذياً بسبب عطل كابل أرضي صباح اليوم، والفرق تعمل على الاستعادة.' },
-    [
-      { en: 'Which customers are affected?', ar: 'من هم العملاء المتأثرون؟' },
-      { en: 'When will customers be restored?', ar: 'متى تعود الخدمة للعملاء؟' },
-    ],
-  ),
-  regionalStory(
-    'abha',
-    'asir',
-    'SS-ABH-027',
-    { en: 'Abha dust storm', ar: 'عاصفة أبها الترابية' },
-    { en: 'Overhead line faults after a dust storm', ar: 'أعطال خطوط هوائية بعد عاصفة ترابية' },
-    { en: 'A dust storm over Asir tripped two overhead feeders at Abha 027 shortly before 14:00.', ar: 'تسببت عاصفة ترابية فوق عسير في فصل مغذيين هوائيين في أبها 027 قبيل الساعة 14:00.' },
-    [
-      { en: 'Why did the feeders trip?', ar: 'لماذا فصلت المغذيات؟' },
-      { en: 'When will customers be restored?', ar: 'متى تعود الخدمة للعملاء؟' },
-    ],
-  ),
+  {
+    id: 'cargo',
+    title: { en: 'Logistics hub', ar: 'المركز اللوجستي' },
+    summary: { en: 'Cargo against the national target, shared ground resources at Hajj, and a demand shock', ar: 'الشحن مقابل المستهدف الوطني، والموارد الأرضية المشتركة في الحج، وصدمة الطلب' },
+    steps: CARGO_STORY,
+  },
+  {
+    id: 'experience',
+    title: { en: 'Passenger journey', ar: 'رحلة المسافر' },
+    summary: { en: 'The whole journey beyond the terminal, rail and buses, and regulatory recommendations', ar: 'الرحلة كاملة خارج الصالة، والقطار والحافلات، والتوصيات التنظيمية' },
+    steps: EXPERIENCE_STORY,
+  },
 ]
 
 export const storyById = (id?: string) => STORIES.find((s) => s.id === id) ?? STORIES[0]

@@ -1,49 +1,44 @@
 import { useMemo, useState } from 'react'
-import { SNAPSHOT } from '../../data/snapshot'
-import { KSA_BBOX, REGION_BBOX, REGIONS_GEO, type BBox } from '../../data/geo'
-import { statusRank } from '../../domain/network'
+import { AIRPORTS, airportById, RAIL_CORRIDORS, RAIL_STATIONS } from '../../data/aviation/master'
+import { KSA_BBOX, REGIONS_GEO, type BBox } from '../../data/geo'
 import { useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
-import { STATUS_COLOR, healthColor } from '../shared/ui'
-import { BackToKingdom, Breadcrumb, LayerSwitch, Legend, SubstationPopover } from './MapOverlays'
-import { useMapData } from './useMapData'
+import { AirportPopover, BackToKingdom, LayerSwitch, Legend } from './MapOverlays'
+import { REGION_FILL, useMapData } from './useMapData'
 
 const W = 1000
 const H = 760
 
-function projector(bb: BBox) {
+export function projector(bb: BBox, w = W, h = H) {
   const [x0, y0, x1, y1] = bb
   const midLat = ((y0 + y1) / 2) * (Math.PI / 180)
   const kx = Math.cos(midLat)
-  const sx = W / ((x1 - x0) * kx)
-  const sy = H / (y1 - y0)
+  const sx = w / ((x1 - x0) * kx)
+  const sy = h / (y1 - y0)
   const s = Math.min(sx, sy) * 0.92
-  const ox = (W - (x1 - x0) * kx * s) / 2
-  const oy = (H - (y1 - y0) * s) / 2
+  const ox = (w - (x1 - x0) * kx * s) / 2
+  const oy = (h - (y1 - y0) * s) / 2
   return ([lng, lat]: number[]) => [ox + (lng - x0) * kx * s, oy + (y1 - lat) * s] as [number, number]
 }
 
-const fillFor = (layer: string, level: number) =>
-  layer === 'customer' ? ['#FFFFFF', 'var(--color-se-pale)', 'var(--color-ramp-2)', 'var(--color-ramp-3)'][level] : ['#FFFFFF', '#FDF3DC', '#FBE7C7', '#FBE1DE'][level]
+const MAKKAH: [number, number] = [39.826, 21.4225]
 
-/** Offline fallback: real ADM1 geometry rendered as SVG without WebGL or tiles. */
+/** Real ADM1 geometry rendered as SVG: works without WebGL, tiles or network. */
 export function SvgMap({ compact = false }: { compact?: boolean }) {
   const { p, locale } = useT()
   const data = useMapData()
-  const layer = useApp((s) => s.layer)
-  const regionId = useApp((s) => s.regionId)
-  const substationId = useApp((s) => s.substationId)
+  const layer = data.layer
+  const airportId = useApp((s) => s.airportId)
+  const report = useApp((s) => s.view === 'report')
   const [popup, setPopup] = useState<string | null>(null)
 
   const view: BBox = useMemo(() => {
-    if (substationId) {
-      const c = SNAPSHOT.substations.find((s) => s.id === substationId)!.coordinates
-      return [c[0] - 0.35, c[1] - 0.25, c[0] + 0.35, c[1] + 0.25]
-    }
-    if (regionId) return REGION_BBOX[regionId]
+    const a = airportId ? airportById(airportId) : undefined
+    if (a) return [a.coordinates[0] - 2.2, a.coordinates[1] - 1.6, a.coordinates[0] + 2.2, a.coordinates[1] + 1.6]
     return KSA_BBOX
-  }, [regionId, substationId])
+  }, [airportId])
   const proj = useMemo(() => projector(view), [view])
+  const zoomed = !!airportId
 
   const paths = useMemo(
     () =>
@@ -54,105 +49,86 @@ export function SvgMap({ compact = false }: { compact?: boolean }) {
       }),
     [proj],
   )
+  const showRisk = layer === 'risk' && !report
+  const pop = popup ? data.airports.find((m) => m.a.id === popup) : undefined
 
-  const zoomed = !!regionId || !!substationId
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-[inherit] bg-[#DCEAF8]" data-testid="grid-map" data-renderer="svg">
+    <div className="relative h-full w-full overflow-hidden rounded-[inherit] bg-[#DCEAF8]" data-testid="aviation-map" data-renderer="svg">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="xMidYMid meet" role="img" aria-label="map">
         {paths.map(({ id, d }) => {
-          const r = data.regions.find((x) => x.regionId === id)!
-          const level = layer === 'customer' ? (r.interrupted >= 10000 ? 3 : r.interrupted >= 2000 ? 2 : r.interrupted > 0 ? 1 : 0) : statusRank[r.worst]
-          return (
-            <path
-              key={id}
-              d={d}
-              fill={fillFor(layer, level)}
-              opacity={regionId && regionId !== id ? 0.55 : 1}
-              stroke={regionId === id ? 'var(--color-se-blue)' : '#9FB3D1'}
-              strokeWidth={regionId === id ? 2.5 : 1}
-              className="cursor-pointer"
-              onClick={() => useApp.getState().selectRegion(id)}
-            />
-          )
+          const band = data.regionBand[id as keyof typeof data.regionBand]
+          return <path key={id} d={d} fill={showRisk && band ? REGION_FILL[band] : '#FFFFFF'} stroke="#9FB3D1" strokeWidth={1} />
         })}
-        {substationId &&
-          data.feeders
-            .filter(({ f }) => f.substationId === substationId)
-            .map(({ f, status }) => {
-              const a = proj(SNAPSHOT.substations.find((s) => s.id === f.substationId)!.coordinates)
-              const b = proj(f.serviceArea)
-              const c = status === 'interrupted' ? '#D92D20' : status === 'partial' ? '#E08A00' : '#1FBC8E'
-              return (
-                <g key={f.id}>
-                  <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={c} strokeWidth={3} />
-                  <circle cx={b[0]} cy={b[1]} r={5} fill={c} stroke="#fff" strokeWidth={1.5} />
-                </g>
-              )
-            })}
-        {substationId &&
-          data.ties
-            .filter(({ from }) => from.substationId === substationId)
-            .map(({ t, from, to }) => {
-              const a = proj(from.serviceArea)
-              const b = proj(to.serviceArea)
-              return <line key={t.id} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--color-se-blue)" strokeWidth={2.5} strokeDasharray="8 6" />
-            })}
-        {SNAPSHOT.cities
-          .filter((c) => c.rank === 1 || zoomed)
-          .map((c, i) => {
-            const [x, y] = proj(c.coordinates)
-            return (
-              <text key={i} x={x} y={y + 22} textAnchor="middle" fontSize={zoomed ? 15 : 13} fontWeight={600} fill="#33476E" stroke="#fff" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
-                {p(c.name)}
-              </text>
-            )
+        {(layer === 'network' || zoomed) &&
+          RAIL_CORRIDORS.map((c) => {
+            const pts = c.stationIds.map((id) => proj(RAIL_STATIONS.find((s) => s.id === id)!.coordinates))
+            return <polyline key={c.id} points={pts.map((pt) => pt.join(',')).join(' ')} fill="none" stroke={c.color} strokeWidth={layer === 'network' ? 4 : 2.5} strokeLinejoin="round" data-testid={`rail-${c.id}`} />
           })}
-        {data.substations.map(({ ss, cond, interrupted }) => {
-          const [x, y] = proj(ss.coordinates)
+        {layer === 'network' &&
+          (() => {
+            const a = proj(airportById('JED')!.coordinates)
+            const b = proj(MAKKAH)
+            return <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#C9A227" strokeWidth={3} strokeDasharray="7 5" />
+          })()}
+        {data.airports.map((m) => {
+          const [x, y] = proj(m.a.coordinates)
           if (x < -20 || y < -20 || x > W + 20 || y > H + 20) return null
-          const color = layer === 'health' ? healthColor(cond.healthIndex) : layer === 'customer' ? (interrupted ? 'var(--color-se-blue)' : '#9FB3D1') : STATUS_COLOR[cond.status]
-          const r = layer === 'customer' && interrupted ? 7 + Math.min(14, Math.sqrt(interrupted) / 8) : substationId === ss.id ? 11 : 8
+          const sel = airportId === m.a.id
+          const color = report ? '#9FB3C8' : m.color
+          const r = (zoomed ? 1.6 : 1) * m.r
           return (
             <g
-              key={ss.id}
+              key={m.a.id}
               className="cursor-pointer"
-              data-testid={`ss-marker-${ss.id}`}
+              data-testid={`airport-marker-${m.a.id}`}
               onClick={() => {
-                useApp.getState().selectSubstation(ss.id)
-                if (!compact) useApp.getState().openReport(ss.id)
-                setPopup(ss.id)
+                useApp.getState().selectAirport(m.a.id, { fly: false })
+                setPopup(m.a.id)
               }}
             >
-              {cond.status === 'outage' && <circle cx={x} cy={y} r={r + 6} fill="none" stroke={color} strokeWidth={2} opacity={0.5} />}
-              <circle cx={x} cy={y} r={r} fill={color} stroke={substationId === ss.id ? 'var(--color-se-navy)' : '#fff'} strokeWidth={3} />
-              {zoomed && (
-                <text x={x} y={y - r - 6} textAnchor="middle" fontSize={13} fontWeight={600} fill="var(--color-se-navy)" stroke="#fff" strokeWidth={3} paintOrder="stroke">
-                  {p(ss.name)}
+              {showRisk && m.band === 'critical' && <circle cx={x} cy={y} r={r + 7} fill="none" stroke={color} strokeWidth={2} opacity={0.45} className="pulse-svg" />}
+              <circle cx={x} cy={y} r={r} fill={color} fillOpacity={0.88} stroke={sel ? 'var(--color-se-navy)' : '#fff'} strokeWidth={sel ? 3 : 2} />
+              {(m.a.pax2025M >= 5 || zoomed) && (
+                <text x={x} y={y - r - 5} textAnchor="middle" fontSize={zoomed ? 15 : 12.5} fontWeight={700} fill="var(--color-se-navy)" stroke="#fff" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
+                  {zoomed ? p(m.a.city) : m.a.id}
                 </text>
               )}
             </g>
           )
         })}
+        {zoomed &&
+          RAIL_STATIONS.filter((s) => !AIRPORTS.some((a) => a.id === s.airportId)).map((s) => {
+            const [x, y] = proj(s.coordinates)
+            return (
+              <g key={s.id} style={{ pointerEvents: 'none' }}>
+                <rect x={x - 4} y={y - 4} width={8} height={8} fill="#fff" stroke="#2E7D32" strokeWidth={2} />
+                <text x={x + 8} y={y + 4} fontSize={12} fill="#2E5E30">
+                  {p(s.name)}
+                </text>
+              </g>
+            )
+          })}
       </svg>
-      {popup && !compact && (
-        <div className="absolute end-4 top-20 z-20">
-          <SubstationPopover data={data} substationId={popup} onClose={() => setPopup(null)} />
+      {pop && !compact && (
+        <div className="absolute end-4 top-16 z-20">
+          <AirportPopover m={pop} onClose={() => setPopup(null)} />
         </div>
       )}
       {!compact && (
         <>
           <div className="pointer-events-none absolute inset-x-4 top-4 z-10 flex flex-wrap items-start justify-between gap-2" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-            <div className="pointer-events-auto flex items-center gap-2">
-              <Breadcrumb />
-              <BackToKingdom />
-            </div>
-            <div className="pointer-events-auto">
-              <LayerSwitch />
-            </div>
+            <div className="pointer-events-auto flex items-center gap-2">{zoomed && <BackToKingdom />}</div>
+            {!report && (
+              <div className="pointer-events-auto">
+                <LayerSwitch />
+              </div>
+            )}
           </div>
-          <div className="pointer-events-none absolute bottom-4 right-4 z-10">
-            <Legend />
-          </div>
+          {!report && (
+            <div className="pointer-events-none absolute bottom-4 right-4 z-10">
+              <Legend />
+            </div>
+          )}
           <div className="absolute bottom-1 end-2 text-[10px] text-muted">geoBoundaries (ODbL)</div>
         </>
       )}

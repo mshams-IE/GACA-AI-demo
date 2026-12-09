@@ -2,11 +2,11 @@ import { Captions, ChevronLeft, ChevronRight, GripVertical, Hand, Languages, Max
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canSpeak, speak, stopSpeaking } from '../voice/voice'
-import { SNAPSHOT } from '../../data/snapshot'
+
 import { toMs } from '../../domain/time'
 import type { Bilingual } from '../../domain/types'
 import { useT } from '../../app/i18n'
-import { useApp } from '../../app/store'
+import { DEFAULT_CLOCK, useApp } from '../../app/store'
 import { loopPlan, savedLoop, saveLoop, useKioskScreen } from './kiosk'
 import { clearStepTimers, cuesOf, getTourScale, narrationOf, setTourScale, storyById, STORIES, type Story } from './story'
 
@@ -699,7 +699,7 @@ export function PresenterBar() {
                     setStep(-1)
                     const s = useApp.getState()
                     s.resetSession()
-                    s.setClock(toMs(SNAPSHOT.defaultClockUtc))
+                    s.setClock(DEFAULT_CLOCK)
                   }}
                   aria-label={t('reset')}
                   title={t('reset')}

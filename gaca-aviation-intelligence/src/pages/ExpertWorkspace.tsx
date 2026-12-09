@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-react'
-import { SNAPSHOT } from '../data/snapshot'
+import { airportById } from '../data/aviation/master'
 import { formatTime } from '../domain/time'
 import type { Bilingual } from '../domain/types'
-import { FOLLOW_UPS } from '../services/expert'
+import { storyFacts } from '../domain/facts'
+import { SCENARIO_LABEL } from '../domain/models/hajjModel'
 import { stepLabel } from '../services/orchestrator'
 import { askExpert } from '../app/controllers'
 import { fmtInt, useT } from '../app/i18n'
@@ -12,22 +13,13 @@ import { useApp } from '../app/store'
 import { EXPERTS, type ExpertDef } from '../features/experts/catalog'
 import { ChatThread, Composer, ExpertAvatar, useLastFollowUps } from '../features/expert/chat'
 import { RobotAvatar } from '../features/agents/RobotAvatar'
-import { useKpis } from '../features/dashboard/KpiRow'
-import { IncidentList } from '../features/dashboard/IncidentList'
-import { GridMap } from '../features/map/GridMap'
+import { PriorityAirports } from '../features/dashboard/PriorityAirports'
+import { AviationMap } from '../features/map/AviationMap'
 import { Segmented } from '../features/shared/ui'
-import { ReportKpis, ReportTable, useReportDates } from '../features/report/ReportViews'
-import { REPORT_PROMPTS, REPORT_STARTERS } from '../services/reportAnswers'
-import { OFFICE_STARTERS } from '../services/officeAnswers'
-import { useSlicePrompts } from '../features/report/ReportViews'
 
-/** Opening questions for the expert in the current view. */
+/** Opening questions for the expert. */
 function useStarters(expert: ExpertDef): Bilingual[] {
-  const report = useApp((s) => s.view === 'report')
-  const slice = useSlicePrompts()
-  if (report) return [...slice, ...(REPORT_STARTERS[expert.id] ?? expert.starters)]
-  const office = OFFICE_STARTERS[expert.id] ?? []
-  return office.length ? [...expert.starters.slice(0, 6 - office.length), ...office] : expert.starters
+  return expert.starters
 }
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
@@ -59,52 +51,22 @@ function Welcome({ expert }: { expert: ExpertDef }) {
   )
 }
 
-function ReportContextPanel({ expert }: { expert: ExpertDef }) {
-  const { t, p, locale } = useT()
-  const ar = locale === 'ar'
-  const d = useReportDates()
-  return (
-    <aside className="scroll-thin hidden w-[26rem] shrink-0 flex-col gap-4 overflow-y-auto border-s border-se-line bg-white p-5 lg:flex" data-testid="context-panel" data-view="report" aria-label={ar ? 'السياق' : 'Context'}>
-      <div data-testid="context-kpis">
-        <ReportKpis compact />
-      </div>
-      <div>
-        <div className="eyebrow mb-2">{p(L('Outages by department', 'الانقطاعات حسب الإدارة'))}</div>
-        <ReportTable compact />
-      </div>
-      <div className="rounded-2xl bg-se-surface p-4 text-[0.85rem]" data-testid="context-scope">
-        <div className="eyebrow mb-2">{t('scope')}</div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          <dt className="text-muted">{ar ? 'التقرير' : 'Report'}</dt>
-          <dd className="num font-medium">{ar ? `${d.yesterday} واليوم حتى ${d.time}` : `${d.yesterday} and today to ${d.time}`}</dd>
-          <dt className="text-muted">{ar ? 'الخبير' : 'Expert'}</dt>
-          <dd className="font-medium">{p(expert.persona)}</dd>
-        </dl>
-      </div>
-    </aside>
-  )
-}
-
 function ContextPanel({ expert }: { expert: ExpertDef }) {
-  const report = useApp((s) => s.view === 'report')
-  return report ? <ReportContextPanel expert={expert} /> : <ReferenceContextPanel expert={expert} />
+  return <ReferenceContextPanel expert={expert} />
 }
 
 function ReferenceContextPanel({ expert }: { expert: ExpertDef }) {
   const { t, p, locale } = useT()
-  const { national: k } = useKpis()
+  const f = storyFacts()
   const clockMs = useApp((s) => s.clockMs)
-  const regionId = useApp((s) => s.regionId)
-  const substationId = useApp((s) => s.substationId)
-  const budget = useApp((s) => s.budgetSarM)
-  const windowHours = useApp((s) => s.windowHours)
-  const ss = SNAPSHOT.substations.find((s) => s.id === substationId)
-  const region = SNAPSHOT.regions.find((r) => r.id === regionId)
+  const airportId = useApp((s) => s.airportId)
+  const scenarioId = useApp((s) => s.scenarioId)
+  const ap = airportId ? airportById(airportId) : undefined
   const ar = locale === 'ar'
   const tiles = [
-    { label: t('kpiIncidents'), value: fmtInt(k.activeIncidents), tone: k.criticalIncidents ? '#D92D20' : 'var(--color-se-navy)' },
-    { label: t('kpiCustomers'), value: fmtInt(k.interrupted.connections), tone: k.interrupted.connections ? '#D92D20' : '#0E8A66' },
-    { label: t('kpiAttention'), value: fmtInt(k.attention), tone: 'var(--color-se-navy)' },
+    { label: ar ? 'ساعات حتى خرق جدة' : 'Hours to Jeddah breach', value: fmtInt(f.breachInHours), tone: '#D92D20' },
+    { label: ar ? 'مطارات بمخاطر مرتفعة' : 'Airports at elevated risk', value: fmtInt(f.elevatedAirports), tone: '#E08A00' },
+    { label: ar ? 'ذروة استخدام جدة' : 'Jeddah peak use', value: `${Math.round(f.peakUtil * 100)}%`, tone: 'var(--color-se-navy)' },
   ]
   return (
     <aside className="scroll-thin hidden w-[26rem] shrink-0 flex-col gap-4 overflow-y-auto border-s border-se-line bg-white p-5 lg:flex" data-testid="context-panel" aria-label={ar ? 'السياق' : 'Context'}>
@@ -119,21 +81,21 @@ function ReferenceContextPanel({ expert }: { expert: ExpertDef }) {
         ))}
       </div>
       <div className="h-[15rem] shrink-0 overflow-hidden rounded-2xl border border-se-line" data-testid="context-map">
-        <GridMap compact />
+        <AviationMap compact />
       </div>
       <div>
-        <div className="eyebrow mb-2">{t('priorityInsights')}</div>
-        <IncidentList limit={4} navigateOnSelect={false} />
+        <div className="eyebrow mb-2">{ar ? 'أين تتصاعد المخاطر' : 'Where risk is building'}</div>
+        <PriorityAirports limit={3} />
       </div>
       <div className="rounded-2xl bg-se-surface p-4 text-[0.85rem]" data-testid="context-scope">
         <div className="eyebrow mb-2">{t('scope')}</div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt className="text-muted">{ar ? 'الموقع' : 'Location'}</dt>
-          <dd className="font-medium">{ss ? p(ss.name) : region ? p(region.name) : t('national')}</dd>
+          <dd className="font-medium">{ap ? p(ap.name) : t('national')}</dd>
           <dt className="text-muted">{ar ? 'الوقت' : 'Time'}</dt>
           <dd className="num font-medium">{formatTime(clockMs, locale)}</dd>
-          <dt className="text-muted">{ar ? 'الميزانية' : 'Budget'}</dt>
-          <dd className="num font-medium">SAR {budget}M · {windowHours} h</dd>
+          <dt className="text-muted">{t('scenario')}</dt>
+          <dd className="font-medium">{p(SCENARIO_LABEL[scenarioId])}</dd>
           <dt className="text-muted">{ar ? 'الفريق' : 'Team'}</dt>
           <dd className="font-medium">{expert.team.map((s) => p(stepLabel(s))).join(ar ? '، ' : ', ')}</dd>
         </dl>
@@ -152,7 +114,6 @@ export function ExpertWorkspace() {
   const chat = useApp((s) => s.chat)
   const clearConversation = useApp((s) => s.clearConversation)
   const lastFollowUps = useLastFollowUps()
-  const report = useApp((s) => s.view === 'report')
   const e = EXPERTS.find((x) => x.id === expertId && x.available)
   const starters = useStarters(e ?? EXPERTS[0])
   useEffect(() => {
@@ -162,7 +123,7 @@ export function ExpertWorkspace() {
   const Back = dir === 'rtl' ? ArrowRight : ArrowLeft
   const asked = new Set(chat.filter((c) => c.role === 'user').map((c) => c.text))
   const shown = new Set(lastFollowUps.map((q) => q.en))
-  const prompts = chat.length ? (lastFollowUps.length ? starters : [...(report ? REPORT_PROMPTS : FOLLOW_UPS), ...starters]).filter((q) => !asked.has(p(q)) && !shown.has(q.en)).slice(0, 6) : []
+  const prompts = chat.length ? (lastFollowUps.length ? starters : [...starters]).filter((q) => !asked.has(p(q)) && !shown.has(q.en)).slice(0, 6) : []
 
   return (
     <div className="flex h-full min-h-0" data-testid="expert-workspace" data-expert={e.id}>

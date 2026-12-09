@@ -1,15 +1,18 @@
 import { AlertTriangle } from 'lucide-react'
-import { SNAPSHOT } from '../data/snapshot'
-import { formatTime, toMs } from '../domain/time'
+import { useMemo } from 'react'
+import { DATA_VERSION } from '../data/aviation/master'
+import { storyFacts } from '../domain/facts'
+import { formatTime } from '../domain/time'
 import { KpiRow } from '../features/dashboard/KpiRow'
-import { IncidentList, RegionalReserve } from '../features/dashboard/IncidentList'
-import { GridMap } from '../features/map/GridMap'
+import { PriorityAirports } from '../features/dashboard/PriorityAirports'
+import { AviationMap } from '../features/map/AviationMap'
 import { AgentDock } from '../features/agents/AgentPanel'
 import { ExpertPanel } from '../features/expert/ExpertPanel'
 import { Card } from '../features/shared/ui'
 import { useT } from '../app/i18n'
 import { useApp } from '../app/store'
-import { OfficeWatch, ReportKpis, ReportMap, ReportSliceBar, ReportTable, useReportDates } from '../features/report/ReportViews'
+import { ReportKpis, ReportTable, useReportDates } from '../features/report/ReportViews'
+import { airportById } from '../data/aviation/master'
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
   return (
@@ -29,20 +32,17 @@ function ReportOverview() {
   return (
     <div className="space-y-5 p-6" data-testid="page-overview" data-view="report">
       <PageHeader
-        title={p({ en: 'Daily outage report', ar: 'تقرير الانقطاعات اليومي' })}
-        subtitle={p({ en: `Outages, substations and feeders by department and office · ${d.yesterday} and today to ${d.time}`, ar: `الانقطاعات والمحطات والمغذيات حسب الإدارة والمكتب · ${d.yesterday} واليوم حتى ${d.time}` })}
+        title={p({ en: 'Daily aviation operations report', ar: 'تقرير عمليات الطيران اليومي' })}
+        subtitle={p({ en: `Flights, delays and cancellations by airport · ${d.today} to ${d.time}`, ar: `الرحلات والتأخير والإلغاء حسب المطار · ${d.today} حتى ${d.time}` })}
       />
-      <ReportSliceBar />
       <ReportKpis />
       <div className="card h-[26rem] overflow-hidden !rounded-[20px] xl:h-[30rem]" data-testid="overview-map">
-        <ReportMap />
+        <AviationMap />
       </div>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" data-testid="overview-row">
-        <Card title={p({ en: 'Outages by department and office', ar: 'الانقطاعات حسب الإدارة والمكتب' })} className="flex min-h-0 flex-col xl:h-[46rem]">
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <div className="h-full overflow-auto">
-              <ReportTable />
-            </div>
+        <Card title={p({ en: 'Airports today, most delayed first', ar: 'المطارات اليوم، الأكثر تأخيراً أولاً' })} className="flex min-h-0 flex-col xl:h-[46rem]">
+          <div className="min-h-0 flex-1 overflow-auto">
+            <ReportTable />
           </div>
         </Card>
         <div className="card flex min-h-[34rem] flex-col overflow-hidden xl:h-[46rem]">
@@ -55,52 +55,41 @@ function ReportOverview() {
 
 export function OverviewPage() {
   const report = useApp((s) => s.view === 'report')
-  return report ? <ReportOverview /> : <ReferenceOverview />
+  return report ? <ReportOverview /> : <CommandCenter />
 }
 
-function ReferenceOverview() {
+function CommandCenter() {
   const { t, p, locale } = useT()
   const clockMs = useApp((s) => s.clockMs)
-  const regionId = useApp((s) => s.regionId)
-  const region = SNAPSHOT.regions.find((r) => r.id === regionId)
-  const stress = SNAPSHOT.stressEvents.find((e) => toMs(e.startsAtUtc) <= clockMs)
+  const f = useMemo(() => storyFacts(), [])
+  const ar = locale === 'ar'
+  const conv = airportById(f.reportTop.airportId)!
+  const top = airportById(f.riskTop.airportId)!
   return (
     <div className="space-y-5 p-6" data-testid="page-overview">
-      <PageHeader
-        title={t('navOverview')}
-        subtitle={`${region ? p(region.name) : t('kingdom')} · ${formatTime(clockMs, locale)} · ${SNAPSHOT.version}`}
-      >
-        {stress && (
-          <div className="flex max-w-[44rem] items-start gap-2 rounded-2xl border border-[#F2D49B] bg-sev-amber-soft px-4 py-2.5 text-[0.85rem] text-[#7a4d00]">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-            <span>
-              <strong>{p(SNAPSHOT.regions.find((r) => r.id === stress.regionId)!.name)}: </strong>
-              {p(stress.description)}
-            </span>
-          </div>
-        )}
+      <PageHeader title={t('navOverview')} subtitle={`${t('kingdom')} · ${formatTime(clockMs, locale)} · ${DATA_VERSION}`}>
+        <div className="flex max-w-[46rem] items-start gap-2 rounded-2xl border border-[#F2D49B] bg-sev-amber-soft px-4 py-2.5 text-[0.85rem] text-[#7a4d00]" data-testid="headline-insight">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <span>
+            {ar
+              ? `يضع تقرير اليوم ${conv.city.ar} في المقدمة بسبب ${f.reportTop.delayed} رحلة متأخرة، لكن الخبراء الرقميين يتوقعون أن تتجاوز ${top.city.ar} طاقتها خلال ${f.breachInHours} ساعة.`
+              : `Today's report puts ${conv.city.en} first with ${f.reportTop.delayed} delayed departures, but the Digital Experts predict ${top.city.en} will exceed its capacity in ${f.breachInHours} hours.`}
+          </span>
+        </div>
       </PageHeader>
       <KpiRow />
       <div className="card h-[max(34rem,calc(100vh-30rem))] overflow-hidden !rounded-[20px]" data-testid="overview-map">
-        <GridMap />
+        <AviationMap />
       </div>
-      <Card title={p({ en: 'Office watch', ar: 'متابعة المكاتب' })}>
-        <OfficeWatch />
-      </Card>
       <div className="grid gap-5 xl:h-[44rem] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]" data-testid="overview-row">
         <div className="card flex min-h-[34rem] flex-col overflow-hidden">
           <AgentDock embedded />
         </div>
-        <div className="flex min-h-0 flex-col gap-5">
-          <Card title={t('priorityInsights')} className="flex min-h-0 flex-1 flex-col">
-            <div className="scroll-thin min-h-[12rem] flex-1 overflow-y-auto pe-1 xl:min-h-0" data-testid="priority-insights">
-              <IncidentList limit={5} />
-            </div>
-          </Card>
-          <Card title={t('regionalReserve')}>
-            <RegionalReserve />
-          </Card>
-        </div>
+        <Card title={p({ en: 'Where risk is building', ar: 'أين تتصاعد المخاطر' })} className="flex min-h-0 flex-col">
+          <div className="scroll-thin min-h-[12rem] flex-1 overflow-y-auto pe-1 xl:min-h-0">
+            <PriorityAirports limit={6} />
+          </div>
+        </Card>
         <div className="card flex min-h-[34rem] flex-col overflow-hidden">
           <ExpertPanel />
         </div>

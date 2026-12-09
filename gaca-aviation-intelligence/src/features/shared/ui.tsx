@@ -1,47 +1,42 @@
 import { Info, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { SubstationStatus } from '../../domain/network'
-import type { IncidentSeverity, KeyValue, StepState } from '../../domain/types'
-import { useT, type DictKey } from '../../app/i18n'
+import type { KeyValue, StepState } from '../../domain/types'
+import type { RiskBand } from '../../domain/models/risk'
+import { useT } from '../../app/i18n'
 
-export const STATUS_COLOR: Record<SubstationStatus, string> = {
-  outage: '#D92D20',
-  constrained: '#E08A00',
-  elevated: '#F2B84B',
+export const BAND_COLOR: Record<RiskBand, string> = {
+  critical: '#D92D20',
+  high: '#E08A00',
+  watch: '#C9A227',
   normal: '#1FBC8E',
 }
-export const STATUS_KEY: Record<SubstationStatus, DictKey> = {
-  outage: 'stOutage',
-  constrained: 'stConstrained',
-  elevated: 'stElevated',
-  normal: 'stNormal',
-}
-export const SEVERITY_COLOR: Record<IncidentSeverity, string> = { critical: '#D92D20', major: '#E08A00', minor: '#5B6B8C' }
-
-export function healthColor(hi: number) {
-  if (hi < 60) return '#D92D20'
-  if (hi < 80) return '#E08A00'
-  if (hi < 92) return 'var(--color-se-blue)'
-  return '#1FBC8E'
+export const BAND_LABEL: Record<RiskBand, { en: string; ar: string }> = {
+  critical: { en: 'Critical', ar: 'حرج' },
+  high: { en: 'High', ar: 'مرتفع' },
+  watch: { en: 'Watch', ar: 'مراقبة' },
+  normal: { en: 'Normal', ar: 'طبيعي' },
 }
 
-export function StatusChip({ status }: { status: SubstationStatus }) {
-  const { t } = useT()
-  const c = STATUS_COLOR[status]
+export function BandChip({ band, score }: { band: RiskBand; score?: number }) {
+  const { locale } = useT()
+  const c = BAND_COLOR[band]
   return (
-    <span className="chip" style={{ background: `color-mix(in srgb, ${c} 10%, transparent)`, color: status === 'elevated' ? '#9A6200' : c }}>
+    <span className="chip" style={{ background: `color-mix(in srgb, ${c} 11%, transparent)`, color: band === 'watch' ? '#8A6A00' : c }}>
       <span className="h-2 w-2 rounded-full" style={{ background: c }} />
-      {t(STATUS_KEY[status])}
+      {BAND_LABEL[band][locale]}
+      {score !== undefined && <span className="num">· {Math.round(score)}</span>}
     </span>
   )
 }
 
-export function SeverityChip({ severity }: { severity: IncidentSeverity }) {
+/** Utilisation colour: green below 85%, amber to 100%, red above. */
+export const utilColor = (u: number) => (u > 1 ? '#D92D20' : u >= 0.85 ? '#E08A00' : '#1FBC8E')
+
+export function SourceTag({ kind }: { kind: 'synthetic' | 'published' }) {
   const { locale } = useT()
-  const label = { critical: { en: 'Critical', ar: 'حرج' }, major: { en: 'Major', ar: 'كبير' }, minor: { en: 'Minor', ar: 'محدود' } }[severity][locale]
-  const c = SEVERITY_COLOR[severity]
+  const label = kind === 'published' ? (locale === 'ar' ? 'منشور' : 'Published') : locale === 'ar' ? 'مصطنع' : 'Synthetic'
   return (
-    <span className="chip" style={{ background: `color-mix(in srgb, ${c} 9%, transparent)`, color: c }}>
+    <span className={`chip !py-0 !text-[0.66rem] ${kind === 'published' ? 'bg-[#E3F7F0] text-[#0E8A66]' : 'bg-[#EEF1F6] text-muted'}`} data-testid={`tag-${kind}`}>
       {label}
     </span>
   )

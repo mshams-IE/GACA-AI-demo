@@ -6,7 +6,7 @@ import { CATEGORY_LABEL, EXPERTS, OWNER, type ExpertCategory, type ExpertDef } f
 import type { Bilingual } from '../domain/types'
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
-const FILTERS: ('all' | ExpertCategory)[] = ['all', 'operations', 'assets', 'customers', 'planning']
+const FILTERS: ('all' | ExpertCategory)[] = ['all', 'operations', 'infrastructure', 'passengers', 'strategy', 'logistics', 'intelligence']
 
 function matches(e: ExpertDef, q: string) {
   if (!q) return true

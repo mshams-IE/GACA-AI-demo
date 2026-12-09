@@ -28,3 +28,7 @@ dist-offline
 .env
 .env.*
 !.env.example
+
+# Synthetic data export (npm run data:export)
+data-export
+pw.local.config.ts

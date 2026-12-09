@@ -1,28 +1,30 @@
-import { ClipboardList, FileText, LayoutDashboard, Layers, MessageSquare, Network, Sparkles, Zap } from 'lucide-react'
+import { Activity, FileText, LayoutDashboard, Layers, MessageSquare, Network, SlidersHorizontal, Sparkles, Target, Workflow } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { SNAPSHOT } from '../data/snapshot'
-import { toMs } from '../domain/time'
+import { airportById } from '../data/aviation/master'
+import { scenarioLevers, type ScenarioId } from '../domain/models/hajjModel'
 import { AgentDock, AgentExpanded } from '../features/agents/AgentPanel'
 import { ExpertPanel } from '../features/expert/ExpertPanel'
-import { SubstationReportDialog } from '../features/substation/SubstationReportDialog'
+import { AirportDialog } from '../features/airport/AirportDialog'
 import { bindNavigate } from './controllers'
 import { useT, type DictKey } from './i18n'
-import { NATURAL_VIEW, useApp } from './store'
+import { NATURAL_VIEW, REPLAY_END, useApp } from './store'
 import { TopBar } from './TopBar'
 import { BRANDS, DEFAULT_BRAND, useBrandStore, type BrandId } from './brand'
 
 const NAV: { to: string; key: DictKey; icon: typeof LayoutDashboard; reference?: boolean }[] = [
   { to: '/', key: 'navExperts', icon: Sparkles, reference: true },
   { to: '/overview', key: 'navOverview', icon: LayoutDashboard },
-  { to: '/outages', key: 'navOutages', icon: Zap, reference: true },
-  { to: '/planning', key: 'navPlanning', icon: ClipboardList, reference: true },
+  { to: '/predict', key: 'navPredict', icon: Activity, reference: true },
+  { to: '/ecosystem', key: 'navEcosystem', icon: Workflow, reference: true },
+  { to: '/simulator', key: 'navSimulator', icon: SlidersHorizontal, reference: true },
+  { to: '/strategy', key: 'navStrategy', icon: Target, reference: true },
   { to: '/briefs', key: 'navBriefs', icon: FileText, reference: true },
   { to: '/architecture', key: 'navArchitecture', icon: Layers, reference: true },
 ]
 
 /** Pages only the digital experts have; Today's report has nothing to put on them. */
-const REFERENCE_ONLY = ['/outages', '/planning', '/briefs', '/wall', '/pack', '/architecture']
+const REFERENCE_ONLY = ['/predict', '/ecosystem', '/simulator', '/strategy', '/briefs', '/wall', '/pack', '/architecture']
 
 function useClockTicker() {
   const playing = useApp((s) => s.clockPlaying)
@@ -37,7 +39,7 @@ function useClockTicker() {
   }, [live])
   useEffect(() => {
     if (!playing) return
-    const end = toMs(SNAPSHOT.replayEndUtc)
+    const end = REPLAY_END
     let last = performance.now()
     const id = setInterval(() => {
       const now = performance.now()
@@ -59,7 +61,7 @@ function useDocumentAttributes() {
   useEffect(() => {
     document.documentElement.lang = locale
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
-    document.title = locale === 'ar' ? 'الذكاء التنفيذي للشبكة' : 'Executive Grid Intelligence'
+    document.title = locale === 'ar' ? 'الذكاء التنفيذي للطيران' : 'GACA Executive Aviation Intelligence'
   }, [locale])
   useEffect(() => {
     document.documentElement.style.setProperty('--scale', String(scale))
@@ -83,40 +85,30 @@ function useUrlSync() {
     if (lang === 'en' || lang === 'ar') s.setLocale(lang)
     const brand = params.get('brand')
     if (brand && brand in BRANDS) useBrandStore.getState().setBrand(brand as BrandId)
-    const budget = Number(params.get('budget'))
-    const growth = Number(params.get('growth'))
-    const win = Number(params.get('window'))
-    if (budget || growth || win) s.setPlanning({ budgetSarM: budget || s.budgetSarM, demandGrowthPct: growth || 0, windowHours: win || s.windowHours })
+    const sc = params.get('scenario') as ScenarioId | null
+    if (sc && ['none', 'airport', 'rail', 'coordinated', 'optimized'].includes(sc)) s.setScenario(sc, scenarioLevers(sc))
     const pace = Number(params.get('pace'))
     if (pace > 0 && pace <= 4) s.setPace(1000 * pace)
-    const ss = params.get('ss')
-    const region = params.get('region')
-    if (ss && SNAPSHOT.substations.some((x) => x.id === ss)) s.selectSubstation(ss)
-    else if (region && SNAPSHOT.regions.some((r) => r.id === region)) s.selectRegion(region)
+    const ap = params.get('airport')
+    if (ap && airportById(ap)) s.selectAirport(ap)
     setHydrated(true)
     // Hydrate once from the initial URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const regionId = useApp((s) => s.regionId)
-  const substationId = useApp((s) => s.substationId)
+  const airportId = useApp((s) => s.airportId)
   const locale = useApp((s) => s.locale)
-  const budget = useApp((s) => s.budgetSarM)
-  const growth = useApp((s) => s.demandGrowthPct)
-  const win = useApp((s) => s.windowHours)
+  const scenarioId = useApp((s) => s.scenarioId)
   const view = useApp((s) => s.view)
   const brand = useBrandStore((s) => s.brand)
   useEffect(() => {
     if (!hydrated) return
     const next = new URLSearchParams()
     if (view !== NATURAL_VIEW) next.set('view', view)
-    if (regionId) next.set('region', regionId)
-    if (substationId) next.set('ss', substationId)
+    if (airportId) next.set('airport', airportId)
     if (locale !== 'ar') next.set('lang', locale)
     // Shown only when it differs from the build default, so a copied link (or a kiosk reload) keeps the brand.
     if (brand !== DEFAULT_BRAND) next.set('brand', brand)
-    if (budget !== 5) next.set('budget', String(budget))
-    if (growth) next.set('growth', String(growth))
-    if (win !== 12) next.set('window', String(win))
+    if (scenarioId !== 'none') next.set('scenario', scenarioId)
     // Exhibition and test settings are not app state: keep them, so a kiosk reload stays a kiosk.
     for (const k of KEEP_PARAMS) {
       const v = params.get(k)
@@ -125,7 +117,7 @@ function useUrlSync() {
     if (next.toString() === params.toString()) return
     const pathname = window.location.hash.replace(/^#/, '').split('?')[0] || '/'
     navigate({ pathname, search: next.toString() }, { replace: true })
-  }, [hydrated, regionId, substationId, locale, budget, growth, win, view, brand, params, navigate])
+  }, [hydrated, airportId, locale, scenarioId, view, brand, params, navigate])
 }
 
 function Toast() {
@@ -173,7 +165,7 @@ export function Shell() {
     return (
       <div dir={dir} className="h-full">
         <Outlet />
-        <SubstationReportDialog />
+        <AirportDialog />
         <Toast />
       </div>
     )
@@ -224,7 +216,7 @@ export function Shell() {
           <Network size={18} /> {t('opsTeam')}
         </button>
         <button type="button" className="btn btn-primary shadow-lg" onClick={() => setMobileDock('expert')} data-testid="open-expert-mobile">
-          <MessageSquare size={18} /> {t('expertName')}
+          <MessageSquare size={18} /> {t('navExperts')}
         </button>
       </div>
       {mobileDock !== 'none' && !noAside && (
@@ -232,7 +224,7 @@ export function Shell() {
           <div className="flex items-center justify-between border-b border-se-line px-4 py-3">
             <div className="seg">
               <button type="button" aria-pressed={mobileDock === 'expert'} onClick={() => setMobileDock('expert')}>
-                {t('expertName')}
+                {t('navExperts')}
               </button>
               <button type="button" aria-pressed={mobileDock === 'team'} onClick={() => setMobileDock('team')}>
                 {t('opsTeam')}
@@ -246,7 +238,7 @@ export function Shell() {
         </div>
       )}
       {expanded && <AgentExpanded />}
-      <SubstationReportDialog />
+      <AirportDialog />
       <Toast />
     </div>
   )

@@ -2,31 +2,23 @@ import { Pause, Play, Radio, Route, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BrandLogo } from '../app/TopBar'
-import { SNAPSHOT } from '../data/snapshot'
-import { isIncidentActive } from '../domain/analytics'
-import { formatDate, formatTime, toMs } from '../domain/time'
-import { useKpis } from '../features/dashboard/KpiRow'
-import { IncidentList, RegionalReserve } from '../features/dashboard/IncidentList'
-import { GridMap } from '../features/map/GridMap'
+import { airportById } from '../data/aviation/master'
+import { storyFacts } from '../domain/facts'
+import { formatDate, formatTime } from '../domain/time'
+import { riskRanking } from '../domain/models/risk'
+import type { Bilingual } from '../domain/types'
+import { PriorityAirports } from '../features/dashboard/PriorityAirports'
+import { AviationMap } from '../features/map/AviationMap'
 import { CountUp } from '../features/shared/CountUp'
 import { fmtInt, useT } from '../app/i18n'
-import { useApp } from '../app/store'
+import { clockHour, useApp } from '../app/store'
+import { useReportDay } from '../features/report/ReportViews'
 
 const TOUR_MS = 14_000
 
+/** Tours the riskiest airports, returning to the Kingdom between stops. */
 function useTour(on: boolean) {
-  const clockMs = useApp((s) => s.clockMs)
-  const bucket = Math.floor(clockMs / 600_000) * 600_000
-  const stops = useMemo(
-    () => [
-      undefined,
-      ...SNAPSHOT.incidents
-        .filter((i) => isIncidentActive(i, bucket))
-        .sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'))
-        .map((i) => i.substationId),
-    ],
-    [bucket],
-  )
+  const stops = useMemo(() => [undefined, ...riskRanking().slice(0, 4).map((r) => r.airportId)], [])
   const [i, setI] = useState(0)
   useEffect(() => {
     if (!on) return
@@ -37,7 +29,7 @@ function useTour(on: boolean) {
   useEffect(() => {
     if (!on) return
     const s = useApp.getState()
-    if (stop) s.selectSubstation(stop)
+    if (stop) s.selectAirport(stop)
     else s.backToKingdom()
   }, [stop, on])
   return on ? stop : undefined
@@ -45,24 +37,20 @@ function useTour(on: boolean) {
 
 function Ticker() {
   const { p, locale } = useT()
-  const clockMs = useApp((s) => s.clockMs)
-  const minute = Math.floor(clockMs / 60_000) * 60_000
-  const items = useMemo(
-    () =>
-      SNAPSHOT.incidents
-        .flatMap((inc) => inc.timeline.map((o) => ({ o, inc })))
-        .filter(({ o }) => toMs(o.atUtc) <= minute)
-        .sort((a, b) => toMs(b.o.atUtc) - toMs(a.o.atUtc))
-        .slice(0, 10),
-    [minute],
-  )
-  if (!items.length) return null
+  const f = storyFacts()
+  const L = (en: string, ar: string): Bilingual => ({ en, ar })
+  const items: Bilingual[] = [
+    L(`Jeddah processing waits forecast above 60 min in ${f.breachInHours} h`, `يتوقع تجاوز انتظار المعالجة في جدة 60 دقيقة خلال ${f.breachInHours} ساعة`),
+    L(`Peak ${Math.round(f.peakUtil * 100)}% of declared capacity on ${f.peakDate}`, `الذروة ${Math.round(f.peakUtil * 100)}% من الطاقة المعلنة في ${f.peakDate}`),
+    L(`${airportById(f.reportTop.airportId)!.city.en}: ${f.reportTop.delayed} delayed departures after dust this morning`, `${airportById(f.reportTop.airportId)!.city.ar}: ${f.reportTop.delayed} مغادرة متأخرة بعد غبار الصباح`),
+    L(`AI-optimised package meets both thresholds for SAR ${f.scenarios.optimized.costSarM}M`, `الحزمة المحسنة تفي بالحدين بتكلفة ${f.scenarios.optimized.costSarM} مليون ريال`),
+    L(`2030: ${f.projected2030M.toFixed(0)}M passengers projected vs ${f.target2030M}M target`, `2030: ${f.projected2030M.toFixed(0)} مليون مسافر متوقع مقابل مستهدف ${f.target2030M} مليون`),
+  ]
   const row = (copy: number) =>
-    items.map(({ o, inc }, k) => (
-      <span key={`${copy}-${inc.id}-${k}`} className="inline-flex items-center gap-2 pe-12" aria-hidden={copy > 0 || undefined}>
-        <span className="num font-semibold text-[var(--color-wall-accent)]">{formatTime(o.atUtc, locale)}</span>
-        <span className="font-medium text-white/90">{p(SNAPSHOT.substations.find((s) => s.id === inc.substationId)!.name)}</span>
-        <span className="text-white/65">{p(o.text)}</span>
+    items.map((x, k) => (
+      <span key={`${copy}-${k}`} className="inline-flex items-center gap-2 pe-12" aria-hidden={copy > 0 || undefined}>
+        <span className="h-2 w-2 rounded-full bg-[var(--color-wall-accent)]" />
+        <span className="text-white/85">{p(x)}</span>
       </span>
     ))
   return (
@@ -78,7 +66,8 @@ function Ticker() {
 export function CommandWall() {
   const { t, p, locale } = useT()
   const navigate = useNavigate()
-  const { national: k } = useKpis()
+  const f = storyFacts()
+  const r = useReportDay()
   const clockMs = useApp((s) => s.clockMs)
   const playing = useApp((s) => s.clockPlaying)
   const setPlaying = useApp((s) => s.setClockPlaying)
@@ -90,16 +79,17 @@ export function CommandWall() {
     navigate({ pathname: '/overview', search: window.location.hash.split('?')[1] ?? '' })
   }
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !useApp.getState().reportSubstationId && exit()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !useApp.getState().reportAirportId && exit()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-  const focus = stop ? SNAPSHOT.substations.find((s) => s.id === stop) : undefined
+  const focus = stop ? airportById(stop) : undefined
+  const toBreach = Math.max(0, f.breachInHours - (clockHour(clockMs) - 10))
   const tiles = [
-    { k: t('kpiIncidents'), v: k.activeIncidents, sub: ar ? `${k.criticalIncidents} حرج` : `${k.criticalIncidents} critical`, c: '#FF7A6E' },
-    { k: t('kpiCustomers'), v: k.interrupted.connections, sub: ar ? `${k.interrupted.critical} منشأة حرجة` : `${k.interrupted.critical} critical facilities`, c: '#FF7A6E' },
-    { k: t('kpiAttention'), v: k.attention, sub: ar ? `من ${SNAPSHOT.substations.length} محطة` : `of ${SNAPSHOT.substations.length} substations`, c: '#FFB547' },
-    { k: t('kpiProgress'), v: Math.round(k.progress.pct), suffix: '%', sub: `${fmtInt(k.progress.restored)} / ${fmtInt(k.progress.affected)}`, c: '#4FD1A5' },
+    { k: ar ? 'ساعات حتى خرق جدة' : 'Hours to Jeddah breach', v: toBreach, sub: ar ? 'انتظار المعالجة فوق 60 دقيقة' : 'processing waits above 60 min', c: '#FF7A6E' },
+    { k: ar ? 'مطارات بمخاطر مرتفعة' : 'Airports at elevated risk', v: f.elevatedAirports, sub: ar ? `الأعلى ${f.riskTop.airportId} · ${f.riskTop.score}` : `highest ${f.riskTop.airportId} · ${f.riskTop.score}`, c: '#FFB547' },
+    { k: ar ? 'ذروة استخدام جدة' : 'Jeddah peak utilisation', v: Math.round(f.peakUtil * 100), suffix: '%', sub: f.peakDate, c: '#FFB547' },
+    { k: ar ? 'مسافرو اليوم' : 'Passengers today', v: r.pax, sub: ar ? `${fmtInt(r.flights)} رحلة` : `${fmtInt(r.flights)} flights`, c: '#4FD1A5' },
   ]
   return (
     <div className="wall flex h-full flex-col overflow-hidden text-white" data-testid="command-wall">
@@ -150,18 +140,14 @@ export function CommandWall() {
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_30rem] gap-4 px-8 py-4">
         <div className="min-h-0 overflow-hidden rounded-[22px] border border-white/10 text-ink shadow-2xl">
-          <GridMap />
+          <AviationMap />
         </div>
         <div className="flex min-h-0 flex-col gap-4">
           <div className="flex min-h-0 flex-1 flex-col rounded-[22px] bg-white p-4 text-ink">
-            <div className="eyebrow mb-3">{t('priorityIncidents')}</div>
+            <div className="eyebrow mb-3">{ar ? 'أين تتصاعد المخاطر' : 'Where risk is building'}</div>
             <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pe-1">
-              <IncidentList navigateOnSelect={false} limit={4} />
+              <PriorityAirports limit={4} />
             </div>
-          </div>
-          <div className="rounded-[22px] bg-white p-4 text-ink">
-            <div className="eyebrow mb-3">{t('regionalReserve')}</div>
-            <RegionalReserve />
           </div>
         </div>
       </div>

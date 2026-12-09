@@ -59,6 +59,26 @@ html[data-brand='cloudera'] {
   --brand-deep: #08001f;
   --brand-mid: #2b2391;
 }
+/* Provisional GACA palette: chosen for the demo, not taken from verified GACA brand guidelines. */
+html[data-brand='gaca'] {
+  --color-se-blue: #0f7c7a;
+  --color-se-blue-hover: #0b6765;
+  --color-se-navy: #0b2a4a;
+  --color-se-pale: #e3f3f2;
+  --color-se-surface: #f4f7f8;
+  --color-se-line: #e1e8ec;
+  --color-ink: #0b2a4a;
+  --color-muted: #566a7c;
+  --color-brand-accent: #c9a227;
+  --color-wall-accent: #8fd8d2;
+  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --color-ramp-2: #b5dedb;
+  --color-ramp-3: #74bdb8;
+  --brand-rgb: 15 124 122;
+  --brand-navy-rgb: 11 42 74;
+  --brand-deep: #061a2e;
+  --brand-mid: #0d4f6b;
+}
 
 :root {
   --scale: 1;
@@ -446,3 +466,15 @@ html.kiosk-cursor-hidden * { cursor: none !important; }
 [data-kiosk='true'] [data-testid='wall-toggle'] { display: none !important; }
 /* The presenter bar sits over the bottom of the page: leave room to scroll the last section above it. */
 [data-presenting='true'] #main { padding-bottom: 13rem; }
+
+@keyframes pulse-svg {
+  0% { opacity: 0.55; }
+  70% { opacity: 0; }
+  100% { opacity: 0; }
+}
+.pulse-svg {
+  animation: pulse-svg 2.4s ease-out infinite;
+}
+html[data-reduced-motion='true'] .pulse-svg {
+  animation: none;
+}

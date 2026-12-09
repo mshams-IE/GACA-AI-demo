@@ -1,15 +1,14 @@
 import type { AgentStepId, Bilingual } from '../../domain/types'
 import type { Intent } from '../../services/expert'
-import type { HistDomain } from '../../domain/history'
-import grid from '../../assets/experts/grid.jpg'
-import asset from '../../assets/experts/asset.jpg'
-import customer from '../../assets/experts/customer.jpg'
-import planning from '../../assets/experts/planning.jpg'
-import field from '../../assets/experts/field.jpg'
-import forecast from '../../assets/experts/forecast.jpg'
+import faisalImg from '../../assets/experts/grid.jpg'
+import nouraImg from '../../assets/experts/asset.jpg'
+import omarImg from '../../assets/experts/customer.jpg'
+import sarahImg from '../../assets/experts/planning.jpg'
+import khalidImg from '../../assets/experts/field.jpg'
+import reemImg from '../../assets/experts/forecast.jpg'
 
-export type ExpertId = 'grid' | 'asset' | 'customer' | 'planning' | 'field' | 'forecast'
-export type ExpertCategory = 'operations' | 'assets' | 'customers' | 'planning'
+export type ExpertId = 'faisal' | 'noura' | 'omar' | 'sarah' | 'khalid' | 'reem'
+export type ExpertCategory = 'operations' | 'infrastructure' | 'passengers' | 'strategy' | 'logistics' | 'intelligence'
 
 export interface ExpertDef {
   id: ExpertId
@@ -20,161 +19,179 @@ export interface ExpertDef {
   summary: Bilingual
   intro: Bilingual
   greeting: Bilingual
-  /** Specialists this expert can call. */
+  /** Specialist agents this expert can call. */
   team: AgentStepId[]
-  /** Question types it answers itself; anything else is handed to the Grid Operations Expert. */
+  /** Question types it answers itself; anything else is handed to the expert who owns it. */
   intents: Intent[] | 'all'
-  /** Reference-history domains it can chart and summarise. */
-  historyDomains: HistDomain[] | 'all'
+  /** Organisations whose data the expert works with most. */
+  sources: Bilingual[]
   starters: Bilingual[]
   skills: Bilingual[]
   portrait: string
 }
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
-const ALL_STEPS: AgentStepId[] = ['orchestrator', 'topology', 'diagnostics', 'customer', 'planning', 'validation', 'briefing']
-const ALWAYS: Intent[] = ['why', 'other_option', 'architecture', 'unknown', 'clarify', 'limit', 'multi']
+const ALL: AgentStepId[] = ['orchestrator', 'airports', 'mobility', 'cargo', 'readiness', 'forecast', 'simulation', 'validation', 'briefing']
+const ALWAYS: Intent[] = ['why', 'architecture', 'knowledge', 'unknown', 'clarify', 'limit', 'multi', 'airport_status']
 
 export const EXPERTS: ExpertDef[] = [
   {
-    id: 'grid',
+    id: 'faisal',
     available: true,
-    name: L('Grid Operations Expert', 'خبير عمليات الشبكة'),
+    name: L('National Aviation Intelligence Expert', 'خبير الذكاء الوطني للطيران'),
     persona: L('Faisal', 'فيصل'),
     category: 'operations',
-    summary: L('Outages, substations, customer impact and restoration plans across the Kingdom', 'الانقطاعات والمحطات وأثر العملاء وخطط الاستعادة على مستوى المملكة'),
+    summary: L('National performance, airport operations, disruptions and cross-entity intelligence', 'الأداء الوطني وعمليات المطارات والاضطرابات والذكاء المشترك بين الجهات'),
     intro: L(
-      'Your lead expert for grid operations. Ask anything about outages, substations, customers or restoration, and I bring in the right specialists from my team to work it out with you.',
-      'خبيرك الرئيسي لعمليات الشبكة. اسأل عن الانقطاعات أو المحطات أو العملاء أو الاستعادة، وسأستدعي المختصين المناسبين من فريقي للعمل عليها معك.',
+      'Your lead expert for the national aviation picture. Ask about any airport, today or the week ahead, and I bring in the specialists who read each organisation’s data to work it out with you.',
+      'خبيرك الرئيسي للصورة الوطنية للطيران. اسأل عن أي مطار، اليوم أو الأسبوع القادم، وسأستدعي المختصين الذين يقرؤون بيانات كل جهة للعمل عليه معك.',
     ),
-    greeting: L('Good afternoon. I am following the national network. What would you like to know?', 'مساء الخير. أتابع الشبكة الوطنية. ماذا تود أن تعرف؟'),
-    team: ALL_STEPS,
+    greeting: L('Good morning. I am following the national network and the Hajj run-up. What would you like to know?', 'صباح الخير. أتابع الشبكة الوطنية والاستعداد لموسم الحج. ماذا تود أن تعرف؟'),
+    team: ALL,
     intents: 'all',
-    historyDomains: 'all',
+    sources: [L('All five providers', 'جميع الجهات الخمس')],
     starters: [
-      L('What should I be concerned about right now?', 'بماذا يجب أن أقلق الآن؟'),
-      L('Why did the transformer trip?', 'لماذا فصل المحول؟'),
-      L('Which customers are affected?', 'من هم العملاء المتأثرون؟'),
-      L('Compare options within SAR 5 million', 'قارن الخيارات ضمن 5 مليون ريال'),
-      L('What should we do?', 'ماذا يجب أن نفعل؟'),
-      L('Prepare my executive brief', 'أعد ملخصي التنفيذي'),
+      L("Give me today's national aviation executive briefing", 'أعطني ملخصاً تنفيذياً عن أداء قطاع الطيران في المملكة'),
+      L('Which airports require my immediate attention?', 'أي المطارات تتطلب انتباهي الفوري؟'),
+      L('Why should we prioritise Jeddah over Riyadh?', 'لماذا يجب إعطاء الأولوية لمطار جدة مقارنة بمطار الرياض؟'),
+      L('What will happen if we do not intervene?', 'ماذا سيحدث إذا لم نتدخل؟'),
+      L('What is the best combination of feasible interventions?', 'ما أفضل مزيج من التدخلات الممكنة؟'),
+      L('Prepare a coordinated national action plan', 'أعد خطة تنفيذية وطنية متكاملة'),
     ],
-    skills: [L('outages', 'الانقطاعات'), L('substations', 'المحطات'), L('customers', 'العملاء'), L('restoration', 'الاستعادة'), L('brief', 'الملخص')],
-    portrait: grid,
+    skills: [L('national picture', 'الصورة الوطنية'), L('airports', 'المطارات'), L('disruptions', 'الاضطرابات'), L('action plans', 'خطط العمل')],
+    portrait: faisalImg,
   },
   {
-    id: 'asset',
+    id: 'noura',
     available: true,
-    name: L('Asset Health Expert', 'خبيرة صحة الأصول'),
+    name: L('Airport Infrastructure & Readiness Expert', 'خبيرة البنية التحتية وجاهزية المطارات'),
     persona: L('Noura', 'نورة'),
-    category: 'assets',
-    summary: L('Transformer condition, suspected causes and second-trip exposure', 'حالة المحولات والأسباب المشتبه بها وخطر الفصل الثاني'),
+    category: 'infrastructure',
+    summary: L('Matarat infrastructure, maintenance, capacity and expansion programmes', 'بنية مطارات التحتية والصيانة والطاقة وبرامج التوسعة'),
     intro: L(
-      'I focus on the condition of transformers and substations: loading, temperatures, health index and what could trip next.',
-      'أركز على حالة المحولات والمحطات: التحميل ودرجات الحرارة ومؤشر الصحة وما قد يفصل لاحقاً.',
+      'I look after readiness: what capacity is really available, which works take it away, and which expansion programmes add it back, and when.',
+      'أتابع الجاهزية: ما الطاقة المتاحة فعلاً، وأي الأعمال تنتقص منها، وأي برامج التوسعة تعيدها ومتى.',
     ),
-    greeting: L('Hello. Which asset would you like me to look at?', 'مرحباً. أي أصل تود أن أفحصه؟'),
-    team: ['orchestrator', 'diagnostics', 'topology'],
-    intents: ['attention', 'substation_status', 'cause', 'second_trip', 'concern_now', 'rank', 'compare', 'metric_at_time', 'trend', 'asset_detail', 'count', 'visualize', 'history', ...ALWAYS],
-    historyDomains: ['asset'],
+    greeting: L('Hello. Shall we look at readiness at a specific airport, or across the network?', 'مرحباً. هل ننظر في جاهزية مطار معين أم على مستوى الشبكة؟'),
+    team: ['orchestrator', 'airports', 'readiness', 'forecast'],
+    intents: ['readiness', 'capacity_limits', 'accelerate_project', 'invest_priority', 'attention', 'hajj_risks', 'resilience', ...ALWAYS],
+    sources: [L('Matarat', 'مطارات'), L('Airports', 'المطارات')],
     starters: [
-      L('Which substations need attention?', 'أي المحطات تحتاج انتباهاً؟'),
-      L('Why did the transformer trip?', 'لماذا فصل المحول؟'),
-      L('What is the risk of a second trip?', 'ما خطر حدوث فصل ثانٍ؟'),
-      L('What happened at this substation?', 'ما الذي حدث في هذه المحطة؟'),
+      L('How can Matarat improve airport readiness?', 'كيف يمكن لمطارات تحسين جاهزية المطارات؟'),
+      L('Which airports will reach their capacity limits before 2030?', 'أي المطارات ستصل إلى حدود طاقتها قبل 2030؟'),
+      L('What maintenance affects Jeddah during the Hajj peak?', 'ما الصيانة التي تؤثر على جدة خلال ذروة الحج؟'),
+      L('What is the impact of accelerating King Salman International Airport?', 'ما أثر تسريع مطار الملك سلمان الدولي؟'),
     ],
-    skills: [L('transformers', 'المحولات'), L('condition', 'الحالة'), L('health index', 'مؤشر الصحة'), L('second trip', 'الفصل الثاني')],
-    portrait: asset,
+    skills: [L('readiness', 'الجاهزية'), L('maintenance', 'الصيانة'), L('capacity', 'الطاقة'), L('expansion', 'التوسعة')],
+    portrait: nouraImg,
   },
   {
-    id: 'customer',
+    id: 'omar',
     available: true,
-    name: L('Customer Impact Expert', 'خبير أثر العملاء'),
+    name: L('Passenger Experience & Mobility Expert', 'خبير تجربة المسافر والتنقل'),
     persona: L('Omar', 'عمر'),
-    category: 'customers',
-    summary: L('Interrupted customers, critical facilities and restoration timing', 'العملاء المنقطعون والمنشآت الحرجة وتوقيت الاستعادة'),
+    category: 'passengers',
+    summary: L('Passenger journeys, satisfaction, congestion, SAR rail and ground transport', 'رحلة المسافر والرضا والازدحام وقطار سار والنقل البري'),
     intro: L(
-      'I track who is affected: interrupted connections, hospitals and other critical facilities, and when supply is expected back.',
-      'أتابع من تأثر: التوصيلات المنقطعة والمستشفيات والمنشآت الحرجة الأخرى، ومتى يُتوقع عودة التغذية.',
+      'I follow the whole journey, from the aircraft door to the hotel: processing, baggage, the Haramain train and buses, and how passengers feel about it.',
+      'أتابع الرحلة كاملة من باب الطائرة إلى الفندق: المعالجة والأمتعة وقطار الحرمين والحافلات، وانطباع المسافرين عنها.',
     ),
-    greeting: L('Hello. Shall we look at who is affected right now?', 'مرحباً. هل نبدأ بمن تأثر الآن؟'),
-    team: ['orchestrator', 'customer', 'topology'],
-    intents: ['customers', 'critical_facility', 'restoration_eta', 'region_impact', 'count', 'compare', 'rank', 'visualize', 'history', ...ALWAYS],
-    historyDomains: ['customer', 'outages'],
+    greeting: L('Hello. Shall we start with the passenger journey at Jeddah or across the Kingdom?', 'مرحباً. هل نبدأ برحلة المسافر في جدة أم على مستوى المملكة؟'),
+    team: ['orchestrator', 'airports', 'mobility', 'simulation'],
+    intents: ['passenger_experience', 'rail_relation', 'rail_scenario', 'hajj_risks', 'no_intervention', 'regulatory', 'compare_interventions', ...ALWAYS],
+    sources: [L('SAR', 'سار'), L('MoTLS', 'وزارة النقل'), L('Airports', 'المطارات')],
     starters: [
-      L('Which customers are affected?', 'من هم العملاء المتأثرون؟'),
-      L('Is the hospital supplied?', 'هل المستشفى مغذى بالكهرباء؟'),
-      L('Which region has the greatest outage impact?', 'أي منطقة لديها أكبر أثر للانقطاع؟'),
-      L('When will customers be restored?', 'متى تعود الخدمة للعملاء؟'),
+      L('What is the relationship between airport arrivals and SAR railway capacity?', 'ما العلاقة بين القادمين إلى المطار وطاقة قطارات سار؟'),
+      L('Evaluate the impact of increasing rail capacity by 20%', 'قيّم أثر زيادة طاقة القطار بنسبة 20%'),
+      L('Which airports have the greatest passenger experience improvement opportunities?', 'أي المطارات لديها أكبر فرص لتحسين تجربة المسافر؟'),
+      L('How does onward transport affect the passenger journey?', 'كيف يؤثر النقل اللاحق على رحلة المسافر؟'),
     ],
-    skills: [L('customers', 'العملاء'), L('critical facilities', 'المنشآت الحرجة'), L('restoration time', 'زمن الاستعادة'), L('regions', 'المناطق')],
-    portrait: customer,
+    skills: [L('passenger journey', 'رحلة المسافر'), L('Haramain rail', 'قطار الحرمين'), L('buses', 'الحافلات'), L('satisfaction', 'الرضا')],
+    portrait: omarImg,
   },
   {
-    id: 'planning',
+    id: 'sarah',
     available: true,
-    name: L('Restoration Planning Expert', 'خبيرة تخطيط الاستعادة'),
+    name: L('Strategic Planning & Vision 2030 Expert', 'خبيرة التخطيط الاستراتيجي ورؤية 2030'),
     persona: L('Sarah', 'سارة'),
-    category: 'planning',
-    summary: L('Restoration options within budget, demand scenarios and the executive brief', 'خيارات الاستعادة ضمن الميزانية وسيناريوهات الطلب والملخص التنفيذي'),
+    category: 'strategy',
+    summary: L('National targets, long-term demand, investment priorities and scenario planning', 'المستهدفات الوطنية والطلب طويل الأجل وأولويات الاستثمار وتخطيط السيناريوهات'),
     intro: L(
-      'I compare restoration options within your budget and time window, test demand scenarios, and prepare a validated brief.',
-      'أقارن خيارات الاستعادة ضمن ميزانيتك ونافذتك الزمنية، وأختبر سيناريوهات الطلب، وأعد ملخصاً تم التحقق منه.',
+      'I connect today’s decisions to the 2030 ambition: where demand is heading, where capacity runs out, and which investments and interventions move the needle most.',
+      'أربط قرارات اليوم بطموح 2030: إلى أين يتجه الطلب، وأين تنفد الطاقة، وأي الاستثمارات والتدخلات تحدث الفرق الأكبر.',
     ),
-    greeting: L('Hello. What budget and time window are we working with?', 'مرحباً. ما الميزانية والنافذة الزمنية التي نعمل بها؟'),
-    team: ['orchestrator', 'planning', 'validation', 'briefing'],
-    intents: ['compare_options', 'budget_change', 'demand_scenario', 'restoration_eta', 'brief', 'recommend', 'visualize', 'history', ...ALWAYS],
-    historyDomains: ['budget', 'demand'],
+    greeting: L('Hello. Shall we look at the 2030 trajectory or at a decision in front of you?', 'مرحباً. هل ننظر في المسار نحو 2030 أم في قرار أمامك؟'),
+    team: ['orchestrator', 'forecast', 'readiness', 'simulation', 'validation', 'briefing'],
+    intents: ['vision_track', 'capacity_limits', 'invest_priority', 'accelerate_project', 'connectivity', 'compare_interventions', 'best_combo', 'action_plan', 'board_report', 'cargo_growth', 'briefing_today', ...ALWAYS],
+    sources: [L('GACA strategy', 'استراتيجية الهيئة'), L('Matarat', 'مطارات'), L('MoTLS', 'وزارة النقل')],
     starters: [
-      L('Compare options within SAR 5 million', 'قارن الخيارات ضمن 5 مليون ريال'),
-      L('What changes with SAR 7 million?', 'ما الذي يتغير مع 7 مليون ريال؟'),
-      L('What if demand rises by 8%?', 'ماذا لو ارتفع الطلب 8%؟'),
-      L('Prepare my executive brief', 'أعد ملخصي التنفيذي'),
+      L('Are we on track to achieve 330 million annual passengers by 2030?', 'هل نحن على المسار الصحيح لتحقيق 330 مليون مسافر سنوياً بحلول 2030؟'),
+      L('Where should we prioritise future infrastructure investments?', 'أين يجب أن نعطي الأولوية لاستثمارات البنية التحتية المستقبلية؟'),
+      L('Which international markets present connectivity opportunities?', 'ما الأسواق الدولية التي تمثل فرصاً للربط؟'),
+      L('Generate a board-level executive report', 'أعد تقريراً تنفيذياً لمجلس الإدارة'),
     ],
-    skills: [L('options', 'الخيارات'), L('budget', 'الميزانية'), L('demand', 'الطلب'), L('brief', 'الملخص')],
-    portrait: planning,
+    skills: [L('Vision 2030', 'رؤية 2030'), L('forecasts', 'التوقعات'), L('investment', 'الاستثمار'), L('scenarios', 'السيناريوهات')],
+    portrait: sarahImg,
   },
   {
-    id: 'field',
-    available: false,
-    name: L('Field Operations Expert', 'خبير العمليات الميدانية'),
+    id: 'khalid',
+    available: true,
+    name: L('Cargo & Logistics Expert', 'خبير الشحن والخدمات اللوجستية'),
     persona: L('Khalid', 'خالد'),
-    category: 'operations',
-    summary: L('Crew coordination and work-order follow-up', 'تنسيق الفرق ومتابعة أوامر العمل'),
-    intro: L('Available on request.', 'متاح عند الطلب.'),
-    greeting: L('', ''),
-    team: [],
-    intents: [],
-    historyDomains: [],
-    starters: [],
-    skills: [L('crews', 'الفرق'), L('work orders', 'أوامر العمل')],
-    portrait: field,
+    category: 'logistics',
+    summary: L('SAL operations, air cargo, logistics capacity and national cargo growth', 'عمليات سال والشحن الجوي والطاقة اللوجستية ونمو الشحن الوطني'),
+    intro: L(
+      'I follow every tonne: SAL handling capacity, warehouses, dwell times, and how cargo competes with passengers for shared ground resources.',
+      'أتابع كل طن: طاقة مناولة سال والمستودعات وأزمنة البقاء، وكيف يتنافس الشحن مع المسافرين على موارد المناولة المشتركة.',
+    ),
+    greeting: L('Hello. Shall we look at cargo pressure during Hajj or the road to 4.5 million tonnes?', 'مرحباً. هل ننظر في ضغط الشحن خلال الحج أم في الطريق إلى 4.5 مليون طن؟'),
+    team: ['orchestrator', 'cargo', 'forecast', 'simulation'],
+    intents: ['cargo_impact', 'cargo_growth', 'cargo_scenario', 'resilience', ...ALWAYS],
+    sources: [L('SAL', 'سال'), L('MoTLS', 'وزارة النقل')],
+    starters: [
+      L('How does SAL cargo workload affect airport operational resources?', 'كيف يؤثر حجم عمل شحن سال على موارد المطار التشغيلية؟'),
+      L('Are we on track to achieve the national air cargo target?', 'هل نحن على المسار الصحيح لتحقيق مستهدف الشحن الجوي الوطني؟'),
+      L('What would happen if cargo demand increased by 25%?', 'ماذا سيحدث لو زاد الطلب على الشحن بنسبة 25%؟'),
+      L('Where are the emerging cargo bottlenecks?', 'أين تظهر اختناقات الشحن الناشئة؟'),
+    ],
+    skills: [L('air cargo', 'الشحن الجوي'), L('SAL hubs', 'محاور سال'), L('warehouses', 'المستودعات'), L('logistics hub', 'المحور اللوجستي')],
+    portrait: khalidImg,
   },
   {
-    id: 'forecast',
-    available: false,
-    name: L('Demand Forecasting Expert', 'خبيرة توقع الطلب'),
-    persona: L('Mei', 'مي'),
-    category: 'planning',
-    summary: L('Regional demand outlook and peak preparation', 'توقعات الطلب الإقليمي والاستعداد للذروة'),
-    intro: L('Available on request.', 'متاح عند الطلب.'),
-    greeting: L('', ''),
-    team: [],
-    intents: [],
-    historyDomains: [],
-    starters: [],
-    skills: [L('demand', 'الطلب'), L('peak', 'الذروة'), L('forecast', 'التوقع')],
-    portrait: forecast,
+    id: 'reem',
+    available: true,
+    name: L('Predictive Intelligence & Risk Expert', 'خبيرة الذكاء التنبؤي والمخاطر'),
+    persona: L('Reem', 'ريم'),
+    category: 'intelligence',
+    summary: L('Forecasting, anomaly detection, risk scoring and early warnings across domains', 'التنبؤ وكشف الحالات الشاذة وتقييم المخاطر والإنذار المبكر عبر المجالات'),
+    intro: L(
+      'I run the models: demand forecasts, the cross-entity risk score and anomaly checks. I will always show you what drives a prediction and how sure we can be.',
+      'أشغّل النماذج: توقعات الطلب ومؤشر المخاطر المشترك وفحوص الحالات الشاذة. وسأعرض لك دائماً ما يحرك التوقع ومدى الثقة فيه.',
+    ),
+    greeting: L('Hello. Which prediction would you like to examine?', 'مرحباً. أي توقع تود أن نفحصه؟'),
+    team: ['orchestrator', 'airports', 'mobility', 'cargo', 'readiness', 'forecast', 'simulation'],
+    intents: ['forecast', 'explain_model', 'attention', 'why_jeddah', 'hajj_risks', 'no_intervention', 'resilience', 'regulatory', 'vision_track', ...ALWAYS],
+    sources: [L('All five providers', 'جميع الجهات الخمس'), L('ML models', 'نماذج التعلم الآلي')],
+    starters: [
+      L('What risks are expected during the upcoming Hajj season?', 'ما أبرز المخاطر المتوقعة خلال موسم الحج القادم؟'),
+      L('Forecast passenger demand at Jeddah for the coming days', 'توقع الطلب على مطار جدة للأيام القادمة'),
+      L('How accurate is the demand forecast?', 'ما مدى دقة توقعات الطلب؟'),
+      L('Which operators should we prioritise for inspection?', 'أي المشغلين يجب إعطاؤهم الأولوية في التفتيش؟'),
+    ],
+    skills: [L('forecasting', 'التنبؤ'), L('risk scoring', 'تقييم المخاطر'), L('anomalies', 'الحالات الشاذة'), L('explainability', 'قابلية التفسير')],
+    portrait: reemImg,
   },
 ]
 
-export const OWNER = L('SE Grid & Operations', 'SE · الشبكة والعمليات')
+export const OWNER = L('GACA · National Aviation Intelligence', 'الهيئة · الذكاء الوطني للطيران')
 
 export const expertById = (id?: string) => EXPERTS.find((e) => e.id === id) ?? EXPERTS[0]
 
 export const CATEGORY_LABEL: Record<ExpertCategory, Bilingual> = {
   operations: L('Operations', 'العمليات'),
-  assets: L('Assets', 'الأصول'),
-  customers: L('Customers', 'العملاء'),
-  planning: L('Planning', 'التخطيط'),
+  infrastructure: L('Infrastructure', 'البنية التحتية'),
+  passengers: L('Passengers', 'المسافرون'),
+  strategy: L('Strategy', 'الاستراتيجية'),
+  logistics: L('Logistics', 'اللوجستيات'),
+  intelligence: L('Intelligence', 'الذكاء التنبؤي'),
 }

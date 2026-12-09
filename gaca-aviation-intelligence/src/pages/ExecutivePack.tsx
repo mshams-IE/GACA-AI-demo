@@ -1,48 +1,17 @@
 import { ChevronLeft, ChevronRight, Printer, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BrandLogo } from '../app/TopBar'
-import { SNAPSHOT } from '../data/snapshot'
-import { computeKpis, isIncidentActive } from '../domain/analytics'
-import { formatDate, formatTime, toIso, toMs } from '../domain/time'
-import type { Bilingual, RunScope } from '../domain/types'
-import { secondTrip } from '../domain/whatif'
+import { airportById, DATA_VERSION, orgById, PUBLISHED } from '../data/aviation/master'
+import { storyFacts } from '../domain/facts'
+import { formatDate } from '../domain/time'
+import { SCENARIO_LABEL, type ScenarioId } from '../domain/models/hajjModel'
+import type { Bilingual } from '../domain/types'
 import { CountUp } from '../features/shared/CountUp'
-import { assessSubstationCondition, calculateCustomerImpact, evaluateRestorationOptions, getIncidentContext, validateRecommendation } from '../services/tools'
+import { buildActionPlan } from '../services/tools'
 import { fmtInt, useT } from '../app/i18n'
 import { useApp } from '../app/store'
-
-function usePackData() {
-  const clockMs = useApp((s) => s.clockMs)
-  const window = useApp((s) => s.window)
-  const budgetSarM = useApp((s) => s.budgetSarM)
-  const windowHours = useApp((s) => s.windowHours)
-  const demandGrowthPct = useApp((s) => s.demandGrowthPct)
-  const ambientDeltaC = useApp((s) => s.whatIf.ambientDeltaC)
-  const minute = Math.floor(clockMs / 60_000) * 60_000
-  return useMemo(() => {
-    const kpis = computeKpis(minute, window)
-    const inc =
-      SNAPSHOT.incidents.find((i) => i.severity === 'critical' && isIncidentActive(i, minute)) ?? SNAPSHOT.incidents.find((i) => isIncidentActive(i, minute))
-    if (!inc) return { kpis, minute }
-    const scope: RunScope = {
-      incidentId: inc.id,
-      substationId: inc.substationId,
-      budgetSarM,
-      windowHours,
-      demandGrowthPct,
-      clockUtc: toIso(minute),
-      snapshotVersion: SNAPSHOT.version,
-    }
-    const ctx = getIncidentContext(scope).data
-    const impact = calculateCustomerImpact(scope).data
-    const cond = assessSubstationCondition(scope).data
-    const plan = evaluateRestorationOptions(scope).data
-    const valid = validateRecommendation(scope, plan, cond).data
-    const trip = secondTrip({ incidentId: inc.id, clockMs: minute, demandGrowthPct, ambientDeltaC })
-    return { kpis, minute, inc, ss: SNAPSHOT.substations.find((s) => s.id === inc.substationId)!, ctx, impact, cond, plan, valid, trip, scope }
-  }, [minute, window, budgetSarM, windowHours, demandGrowthPct, ambientDeltaC])
-}
+import { TraditionalVsAi } from './BriefsPage'
 
 function Big({ label, value, tone = 'var(--color-se-navy)', suffix = '' }: { label: string; value: number; tone?: string; suffix?: string }) {
   return (
@@ -91,157 +60,103 @@ function Slide({ n, total, eyebrow, title, children, print }: { n: number; total
 }
 
 export function ExecutivePack() {
-  const { t, p, locale } = useT()
+  const { p, locale } = useT()
   const navigate = useNavigate()
-  const d = usePackData()
+  const f = storyFacts()
+  const clockMs = useApp((s) => s.clockMs)
+  const saved = useApp((s) => s.briefs[0])
+  const [plan] = useState(() => saved ?? buildActionPlan().data)
   const [i, setI] = useState(0)
   const ar = locale === 'ar'
   const L = (en: string, arText: string): Bilingual => ({ en, ar: arText })
   const exit = () => navigate({ pathname: '/briefs', search: window.location.hash.split('?')[1] ?? '' })
+  const conv = airportById(f.reportTop.airportId)!
+  const top = airportById(f.riskTop.airportId)!
+  const ids: ScenarioId[] = ['none', 'airport', 'rail', 'coordinated', 'optimized']
 
-  const slides: { eyebrow: Bilingual; title: Bilingual; body: ReactNode }[] = []
-  slides.push({
-    eyebrow: L('National situation', 'الوضع الوطني'),
-    title: L(`Grid status at ${formatTime(d.minute, 'en')}`, `حالة الشبكة الساعة ${formatTime(d.minute, 'ar')}`),
-    body: (
-      <div className="grid h-full grid-cols-2 gap-5">
-        <Big label={t('kpiIncidents')} value={d.kpis.activeIncidents} tone={d.kpis.criticalIncidents ? '#D92D20' : 'var(--color-se-navy)'} />
-        <Big label={t('kpiCustomers')} value={d.kpis.interrupted.connections} tone="#D92D20" />
-        <Big label={t('kpiAttention')} value={d.kpis.attention} tone="#E08A00" />
-        <Big label={t('kpiProgress')} value={Math.round(d.kpis.progress.pct)} suffix="%" tone="var(--color-se-blue)" />
-      </div>
-    ),
-  })
-  if (d.inc && d.ctx && d.impact && d.cond && d.plan && d.valid && d.ss) {
-    const { inc, ctx, impact, cond, plan, valid, ss, trip } = d
-    const titles = plan.plan.optionIds.map((id) => SNAPSHOT.options.find((o) => o.id === id)!.title)
-    slides.push({
-      eyebrow: L('Priority incident', 'الحادث ذو الأولوية'),
-      title: inc.title,
+  const slides: { eyebrow: Bilingual; title: Bilingual; body: ReactNode }[] = [
+    {
+      eyebrow: L('Operation Seamless Hajj', 'عملية حج بلا عوائق'),
+      title: L(`Today's report points to ${conv.city.en}. The risk is ${top.city.en}.`, `تقرير اليوم يشير إلى ${conv.city.ar}. والخطر في ${top.city.ar}.`),
       body: (
-        <div className="grid h-full grid-cols-[1.1fr_1fr] gap-8">
-          <div className="space-y-4 text-[1.25rem] leading-relaxed">
-            <p>
-              <span className="font-semibold">{ar ? 'الحدث:' : 'Event:'}</span> {formatTime(inc.eventAtUtc, locale)} · {p(ss.name)}
-            </p>
-            <p>
-              <span className="font-semibold">{cond.driverConfirmed ? (ar ? 'السبب المؤكد:' : 'Confirmed cause:') : ar ? 'السبب المشتبه:' : 'Suspected driver:'}</span> {p(cond.driver)}
-            </p>
-            {!cond.driverConfirmed && <p className="text-[1.05rem] text-muted">{p(cond.uncertainty)}</p>}
-            {ctx.regional?.stress && <p className="rounded-2xl bg-sev-amber-soft px-4 py-3 text-[1.05rem] text-[#7a4d00]">{p(ctx.regional.stress)}</p>}
-          </div>
-          <ol className="space-y-3 border-s-2 border-se-line ps-5">
-            {inc.timeline
-              .filter((o) => toMs(o.atUtc) <= d.minute)
-              .slice(-5)
-              .map((o) => (
-                <li key={o.evidenceRef} className="text-[1.02rem]">
-                  <span className="num font-semibold text-se-blue">{formatTime(o.atUtc, locale)}</span> <span>{p(o.text)}</span>
-                </li>
-              ))}
-          </ol>
+        <div className="grid h-full grid-cols-2 gap-5">
+          <Big label={ar ? `مغادرة متأخرة اليوم في ${conv.city.ar}` : `Delayed departures today, ${conv.city.en}`} value={f.reportTop.delayed} tone="var(--color-se-navy)" />
+          <Big label={ar ? `ساعات حتى خرق الطاقة في ${top.city.ar}` : `Hours until ${top.city.en} breaches capacity`} value={f.breachInHours} tone="#D92D20" />
+          <Big label={ar ? 'ذروة استخدام الطاقة المعلنة' : 'Peak use of declared capacity'} value={Math.round(f.peakUtil * 100)} suffix="%" tone="#E08A00" />
+          <Big label={ar ? 'مطارات بمخاطر مرتفعة' : 'Airports at elevated risk'} value={f.elevatedAirports} tone="#E08A00" />
         </div>
       ),
-    })
-    slides.push({
-      eyebrow: L('Customer impact', 'أثر العملاء'),
-      title: L(`${fmtInt(impact.connections)} connections without supply`, `${fmtInt(impact.connections)} توصيلة دون تغذية`),
+    },
+    {
+      eyebrow: L('Traditional reporting vs Executive AI', 'التقارير التقليدية مقابل الذكاء التنفيذي'),
+      title: L('The same morning, read two ways', 'الصباح نفسه بقراءتين'),
       body: (
-        <div className="grid h-full grid-cols-[1fr_1.2fr] gap-8">
-          <div className="grid content-start gap-5">
-            <Big label={ar ? 'توصيلات منقطعة (دون تكرار)' : 'Interrupted connections (deduplicated)'} value={impact.connections} tone="#D92D20" />
-            <div className="rounded-3xl bg-se-surface px-7 py-5 text-[1.2rem]">
-              <span className="num font-semibold">{impact.unservedMw.toFixed(1)} MW</span> {ar ? 'من الحمل غير مخدوم' : 'of load unserved'}
-            </div>
-          </div>
-          <ul className="space-y-3">
-            {impact.facilities.map((f) => (
-              <li key={f.id} className="flex items-center justify-between gap-4 rounded-2xl border border-se-line px-5 py-4 text-[1.15rem]">
-                <span className="font-medium">{p(f.name)}</span>
-                <span className={`chip !text-[0.95rem] ${f.onBackup ? 'bg-sev-amber-soft text-[#9A6200]' : f.supplied ? 'bg-[#E8F6EE] text-[#0F7B45]' : 'bg-sev-red-soft text-sev-red'}`}>
-                  {f.onBackup ? (ar ? `على الاحتياطي · ${f.backupHours} س` : `On backup · ${f.backupHours} h`) : f.supplied ? (ar ? 'مغذاة' : 'Supplied') : ar ? 'منقطعة' : 'Interrupted'}
-                </span>
-              </li>
-            ))}
-          </ul>
+        <div className="text-[1.1rem]">
+          <TraditionalVsAi />
         </div>
       ),
-    })
-    slides.push({
-      eyebrow: L('Recommended plan', 'الخطة الموصى بها'),
-      title: valid.passed ? L(`SAR ${plan.plan.costSarM}M restores ${fmtInt(plan.plan.restoredInWindow)} connections in ${plan.inputs.windowHours} h`, `${plan.plan.costSarM} مليون ريال تستعيد ${fmtInt(plan.plan.restoredInWindow)} توصيلة خلال ${plan.inputs.windowHours} ساعة`) : L('Recommendation withheld', 'تم حجب التوصية'),
+    },
+    {
+      eyebrow: L('Decision simulation', 'محاكاة القرار'),
+      title: L('Only a coordinated package keeps both waits within 60 minutes', 'وحدها الحزمة المنسقة تبقي الانتظارين ضمن 60 دقيقة'),
       body: (
-        <div className="grid h-full grid-cols-[1.2fr_1fr] gap-8">
-          <ol className="space-y-3">
-            {titles.map((x, k) => (
-              <li key={k} className="flex gap-4 rounded-2xl bg-se-pale/60 px-5 py-4 text-[1.2rem] font-medium text-se-navy">
-                <span className="num flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-se-blue text-[1rem] text-white">{k + 1}</span>
-                {p(x)}
-              </li>
-            ))}
-          </ol>
-          <div className="space-y-5">
-            {[
-              { k: ar ? 'خط الأساس' : 'Baseline', v: plan.baseline.restoredInWindow, c: '#8A94A6' },
-              { k: ar ? 'الخطة' : 'Plan', v: plan.plan.restoredInWindow, c: '#1FBC8E' },
-            ].map((r) => (
-              <div key={r.k}>
-                <div className="flex justify-between text-[1.1rem]">
-                  <span>{r.k}</span>
-                  <span className="num font-semibold">{fmtInt(r.v)}</span>
-                </div>
-                <div className="mt-2 h-5 overflow-hidden rounded-full bg-se-surface" dir="ltr">
-                  <div className="pack-bar h-full rounded-full" style={{ width: `${(r.v / Math.max(1, plan.totalInterrupted)) * 100}%`, background: r.c }} />
-                </div>
-              </div>
-            ))}
-            <p className="text-[0.95rem] text-muted">{p(plan.loadBasis)}</p>
-          </div>
+        <table className="w-full text-[1.15rem]">
+          <thead className="text-[0.95rem] text-muted">
+            <tr className="border-b border-se-line">
+              <th className="py-2 text-start font-medium">{ar ? 'السيناريو' : 'Scenario'}</th>
+              <th className="py-2 text-end font-medium">{ar ? 'انتظار المعالجة' : 'Processing wait'}</th>
+              <th className="py-2 text-end font-medium">{ar ? 'انتظار النقل' : 'Onward wait'}</th>
+              <th className="py-2 text-end font-medium">{ar ? 'التكلفة' : 'Cost'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ids.map((id) => {
+              const r = f.scenarios[id]
+              return (
+                <tr key={id} className={`border-b border-se-line/70 ${id === 'optimized' ? 'font-semibold text-se-navy' : ''}`}>
+                  <td className="py-3">{p(SCENARIO_LABEL[id])}</td>
+                  <td className="num py-3 text-end" style={{ color: r.maxWaitMin > 60 ? '#D92D20' : '#0E8A66' }}>{r.maxWaitMin} {ar ? 'د' : 'min'}</td>
+                  <td className="num py-3 text-end" style={{ color: r.maxOnwardWaitMin > 60 ? '#D92D20' : '#0E8A66' }}>{r.maxOnwardWaitMin} {ar ? 'د' : 'min'}</td>
+                  <td className="num py-3 text-end">SAR {r.costSarM}M</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      ),
+    },
+    {
+      eyebrow: L('Coordinated national action plan', 'خطة العمل الوطنية المنسقة'),
+      title: L(`${plan.actions.length} measures across ${new Set(plan.actions.map((a) => a.owner)).size} organisations, each for approval`, `${plan.actions.length} إجراءات عبر ${new Set(plan.actions.map((a) => a.owner)).size} جهات، كل منها للاعتماد`),
+      body: (
+        <ul className="space-y-2.5 text-[1.05rem]">
+          {plan.actions.slice(0, 7).map((a, k) => (
+            <li key={k} className="flex items-start gap-3">
+              <span className="chip shrink-0 !text-[0.85rem]" style={{ color: orgById(a.owner).color, background: `color-mix(in srgb, ${orgById(a.owner).color} 12%, transparent)` }}>
+                {p(orgById(a.owner).short)}
+              </span>
+              <span>{p(a.action)}</span>
+              <span className="num ms-auto shrink-0 text-muted">{a.byHours} h</span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      eyebrow: L('Vision 2030', 'رؤية 2030'),
+      title: L(`${f.projected2030M.toFixed(0)}M passengers projected against a ${f.target2030M}M target`, `${f.projected2030M.toFixed(0)} مليون مسافر متوقع مقابل مستهدف ${f.target2030M} مليون`),
+      body: (
+        <div className="grid h-full grid-cols-3 gap-5">
+          <Big label={ar ? 'المسافرون 2025 (منشور)' : 'Passengers 2025 (published), M'} value={PUBLISHED.results2025.passengersM} />
+          <Big label={ar ? 'المتوقع 2030 (مليون)' : 'Projected 2030, M'} value={Math.round(f.projected2030M)} tone="var(--color-se-blue)" />
+          <Big label={ar ? 'المستهدف 2030 (منشور)' : 'Target 2030 (published), M'} value={f.target2030M} tone="#D92D20" />
+          <Big label={ar ? 'الطاقة المخططة 2030 (مليون)' : 'Planned capacity 2030, M'} value={Math.round(f.capacity2030M)} tone="#C9A227" />
+          <Big label={ar ? 'الشحن المتوقع 2030 (ألف طن)' : 'Cargo 2030 projected, kt'} value={Math.round(f.cargo2030Mt * 1000)} tone="#C46A00" />
+          <Big label={ar ? 'مستهدف الشحن (ألف طن)' : 'Cargo target, kt'} value={f.cargoTargetMt * 1000} tone="#D92D20" />
         </div>
       ),
-    })
-    slides.push({
-      eyebrow: L('Exposure and decisions', 'التعرض والقرارات'),
-      title: trip ? L(`A second trip would add ${fmtInt(trip.addedConnections)} connections`, `الفصل الثاني سيضيف ${fmtInt(trip.addedConnections)} توصيلة`) : L('Decisions requested', 'القرارات المطلوبة'),
-      body: (
-        <div className="grid h-full grid-cols-2 gap-8">
-          <div className="space-y-4">
-            {trip && (
-              <div className="rounded-3xl border-2 border-sev-red/40 px-6 py-5">
-                <div className="text-[1.05rem] text-muted">{ar ? `إذا فصل ${trip.transformerId}` : `If ${trip.transformerId} trips`}</div>
-                <div className="num mt-1 text-[3rem] font-semibold leading-none text-sev-red">
-                  <CountUp value={trip.after.interrupted} from={trip.before.interrupted} />
-                </div>
-                <div className="mt-2 text-[1rem] text-muted">{ar ? `تحميل ${trip.loadMva} م.ف.أ مقابل حد ${trip.limitMva}` : `${trip.loadMva} MVA loading against a ${trip.limitMva} MVA limit`}</div>
-              </div>
-            )}
-            {trip?.mitigations.slice(0, 2).map((m) => (
-              <div key={m.optionId} className="flex items-start justify-between gap-4 text-[1.05rem]">
-                <span>{p(m.title)}</span>
-                <span className="num shrink-0 font-semibold">SAR {m.costSarM}M</span>
-              </div>
-            ))}
-          </div>
-          <div>
-            <div className="mb-3 text-[1.1rem] font-semibold text-se-navy">{ar ? 'القرارات المطلوبة' : 'Decisions requested'}</div>
-            <ul className="space-y-3 text-[1.15rem]">
-              {[
-                L('Approve the recommended measures for operational review', 'اعتماد الإجراءات الموصى بها للمراجعة التشغيلية'),
-                L('Confirm an owner and due time for each measure', 'تأكيد المسؤول والموعد لكل إجراء'),
-                ...(trip ? [L(`Decide on demand response for bus ${trip.busSection}`, `البت في الاستجابة للطلب على القضيب ${trip.busSection}`)] : []),
-              ].map((x, k) => (
-                <li key={k} className="flex gap-3">
-                  <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-se-blue" />
-                  {p(x)}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-6 text-[0.9rem] leading-relaxed text-muted">{t('indicative')}</p>
-          </div>
-        </div>
-      ),
-    })
-  }
+    },
+  ]
   const total = slides.length
   const go = (n: number) => setI(Math.max(0, Math.min(total - 1, n)))
   useEffect(() => {
@@ -288,7 +203,7 @@ export function ExecutivePack() {
           <Next size={20} />
         </button>
         <span className="mx-3 text-[0.85rem] text-white/60">
-          {formatDate(d.minute, locale)} · {SNAPSHOT.version}
+          {formatDate(clockMs, locale)} · {DATA_VERSION}
         </span>
         <button type="button" className="wall-btn" onClick={() => window.print()} aria-label={ar ? 'طباعة' : 'Print'} title={ar ? 'طباعة أو حفظ PDF' : 'Print or save as PDF'}>
           <Printer size={18} />

@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson'
 import raw from './sau-adm1.json'
 import neighbours from './neighbours.json'
-import { SNAPSHOT } from '../snapshot'
+import { AIRPORTS } from '../aviation/master'
 
 export interface RegionProps {
   id: string
@@ -43,15 +43,13 @@ export const KSA_BBOX: BBox = REGIONS_GEO.features.reduce<BBox>(
 
 export const REGION_BBOX: Record<string, BBox> = Object.fromEntries(REGIONS_GEO.features.map((f) => [f.properties.id, featureBBox(f)]))
 
-/** Anchor for region aggregate bubbles: mean of the region's substations, else the bbox centre. */
+/** Anchor for region labels: the region's busiest airport, else the bbox centre. */
 export const REGION_ANCHOR: Record<string, [number, number]> = Object.fromEntries(
-  SNAPSHOT.regions.map((r) => {
-    const subs = SNAPSHOT.substations.filter((s) => s.regionId === r.id)
-    if (subs.length) {
-      const main = subs[0].coordinates
-      return [r.id, main]
-    }
-    const bb = REGION_BBOX[r.id]
-    return [r.id, [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]]
+  REGIONS_GEO.features.map((f) => {
+    const id = f.properties.id
+    const main = AIRPORTS.filter((a) => a.regionId === id).sort((a, b) => b.pax2025M - a.pax2025M)[0]
+    if (main) return [id, main.coordinates]
+    const bb = REGION_BBOX[id]
+    return [id, [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]]
   }),
 )

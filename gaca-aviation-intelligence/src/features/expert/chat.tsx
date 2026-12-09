@@ -1,18 +1,17 @@
 import { ArrowUp, Bot, ChevronDown, FileText, Lightbulb, Loader2, MessageCircleQuestion, Mic, ShieldCheck, Sparkles, Square, Volume2, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { SNAPSHOT } from '../../data/snapshot'
+import { airportById } from '../../data/aviation/master'
+import { SCENARIO_LABEL, runScenario } from '../../domain/models/hajjModel'
 import { formatTime } from '../../domain/time'
 import type { AgentStepId, Bilingual } from '../../domain/types'
-import { withLead } from '../../services/compose'
-import type { AnswerChart, ExpertAnswer, Intent } from '../../services/expert'
+import { withLead, type AnswerChart, type ExpertAnswer, type Intent } from '../../services/expert'
 import { stepLabel } from '../../services/orchestrator'
 import { askExpert, performExpertAction } from '../../app/controllers'
-import { fmtInt, useT } from '../../app/i18n'
+import { useT } from '../../app/i18n'
 import { useApp, type ChatTurn } from '../../app/store'
 import { expertById } from '../experts/catalog'
 import { RobotAvatar } from '../agents/RobotAvatar'
-import { GridMap } from '../map/GridMap'
-import { TelemetryCharts } from '../substation/TelemetryCharts'
+import { AviationMap } from '../map/AviationMap'
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { KeyValueList, StepStateChip } from '../shared/ui'
 import { canListen, canSpeak, listen, speak, stopSpeaking } from '../voice/voice'
@@ -42,23 +41,22 @@ export function ReportBotAvatar({ size = 32 }: { size?: number }) {
 
 function ScopeLine({ turn }: { turn: ChatTurn }) {
   const { t, p, locale } = useT()
-  const ss = SNAPSHOT.substations.find((s) => s.id === turn.scope.substationId)
-  const region = SNAPSHOT.regions.find((r) => r.id === turn.scope.regionId)
+  const ap = turn.scope.airportId ? airportById(turn.scope.airportId) : undefined
   const layer = turn.answer?.layer
   if (layer)
     return (
       <div className="num mt-2 flex flex-wrap gap-x-2 text-[0.68rem] text-muted" data-testid="turn-scope">
         <span>{t('scope')}:</span>
-        <span>{layer === 'report' ? (locale === 'ar' ? 'التقرير الحالي' : "Today's report") : locale === 'ar' ? 'المكاتب' : 'Offices'}</span>
+        <span>{locale === 'ar' ? 'التقرير الحالي' : "Today's report"}</span>
         <span>· {formatTime(turn.scope.clockMs, locale)}</span>
       </div>
     )
   return (
     <div className="num mt-2 flex flex-wrap gap-x-2 text-[0.68rem] text-muted" data-testid="turn-scope">
       <span>{t('scope')}:</span>
-      <span>{ss ? p(ss.name) : region ? p(region.name) : t('national')}</span>
+      <span>{ap ? p(ap.name) : t('national')}</span>
       <span>· {formatTime(turn.scope.clockMs, locale)}</span>
-      <span>· SAR {turn.scope.budgetSarM}M</span>
+      {turn.scope.scenarioId !== 'none' && <span>· {p(SCENARIO_LABEL[turn.scope.scenarioId])}</span>}
       {turn.runId && <span>· {turn.runId}</span>}
     </div>
   )
@@ -93,28 +91,17 @@ function RunTurn({ turn }: { turn: ChatTurn }) {
 }
 
 const TOOL_LABEL: Record<string, Bilingual> = {
-  daily_report: L("Today's report", 'التقرير الحالي'),
-  get_office: L('Office profile', 'ملف المكتب'),
-  list_outage_events: L('Outage records', 'سجلات الانقطاع'),
-  rank_offices: L('Office ranking', 'ترتيب المكاتب'),
-  get_national_situation: L('National situation', 'الوضع الوطني'),
-  get_incident_context: L('Incident context', 'سياق الحادثة'),
-  trace_affected_network: L('Network trace', 'تتبع الشبكة'),
-  assess_substation_condition: L('Asset condition', 'حالة الأصول'),
-  calculate_customer_impact: L('Customer impact', 'أثر العملاء'),
-  evaluate_restoration_options: L('Restoration options', 'خيارات الاستعادة'),
-  validate_recommendation: L('Validation', 'التحقق'),
-  get_substation: L('Substation profile', 'ملف المحطة'),
+  get_situation_context: L('National situation', 'الوضع الوطني'),
+  assess_airport_pressure: L('Airport pressure', 'ضغط المطار'),
+  assess_mobility: L('Rail and ground transport', 'القطار والنقل البري'),
+  assess_cargo: L('Cargo and handling', 'الشحن والمناولة'),
+  assess_readiness: L('Infrastructure readiness', 'جاهزية البنية التحتية'),
+  forecast_risk: L('Risk forecast', 'توقع المخاطر'),
+  study_interventions: L('Intervention scenarios', 'سيناريوهات التدخل'),
+  validate_plan: L('Validation', 'التحقق'),
+  build_action_plan: L('Action plan', 'خطة العمل'),
+  lookup_knowledge: L('Knowledge base', 'قاعدة المعرفة'),
   lookup_prepared_analysis: L('Prepared analysis', 'تحليل معد'),
-  list_substations: L('Substation list', 'قائمة المحطات'),
-  get_transformer_telemetry: L('Transformer telemetry', 'قياسات المحول'),
-  get_feeder: L('Feeder detail', 'تفاصيل المغذي'),
-  list_incidents: L('Incident list', 'قائمة الحوادث'),
-  compare_regions: L('Regional comparison', 'مقارنة المناطق'),
-  get_event_timeline: L('Event timeline', 'تسلسل الأحداث'),
-  what_if_second_trip: L('Second-trip scenario', 'سيناريو الفصل الثاني'),
-  what_if_plan: L('Plan scenario', 'سيناريو الخطة'),
-  list_facilities: L('Critical facilities', 'المرافق الحيوية'),
 }
 
 function ToolChips({ names, live }: { names: string[]; live?: boolean }) {
@@ -239,66 +226,56 @@ export function TeamStrip({ turn, large }: { turn: ChatTurn; large?: boolean }) 
   )
 }
 
-const MAP_INTENTS: Intent[] = ['region_impact', 'customers', 'critical_facility', 'concern_now']
-const ASSET_INTENTS: Intent[] = ['substation_status', 'cause', 'attention', 'second_trip']
-const PLAN_INTENTS: Intent[] = ['compare_options', 'budget_change', 'demand_scenario', 'recommend', 'restoration_eta', 'other_option']
+const MAP_INTENTS: Intent[] = ['attention', 'hajj_risks', 'resilience', 'why_jeddah']
+const SIM_INTENTS: Intent[] = ['compare_interventions', 'best_combo', 'no_intervention', 'rail_scenario']
 
 function InlineCards({ turn, latest }: { turn: ChatTurn; latest: boolean }) {
   const { p, locale } = useT()
   const ar = locale === 'ar'
   const intent = turn.answer!.intent
-  const ssId = turn.scope.substationId
   const run = useApp((s) => (turn.team?.runId ? s.runs[turn.team.runId] : undefined) ?? (s.activeRunId ? s.runs[s.activeRunId] : undefined))
-  const openReport = useApp((s) => s.openReport)
   const cards: ReactNode[] = []
   if (turn.answer!.layer) return null
   if (latest && MAP_INTENTS.includes(intent))
     cards.push(
       <div key="map" className="h-[17rem] overflow-hidden rounded-2xl border border-se-line" data-testid="inline-map">
-        <GridMap compact />
+        <AviationMap compact />
       </div>,
     )
-  if (ssId && ASSET_INTENTS.includes(intent))
+  if (SIM_INTENTS.includes(intent))
     cards.push(
-      <div key="tel" className="rounded-2xl border border-se-line bg-white p-3" data-testid="inline-telemetry">
-        <TelemetryCharts substationId={ssId} />
-      </div>,
-    )
-  const plan = run?.outputs.planning
-  if (plan && PLAN_INTENTS.includes(intent))
-    cards.push(
-      <div key="plan" className="rounded-2xl border border-se-line bg-white p-4" data-testid="inline-plan">
-        <div className="eyebrow">{ar ? 'ملخص الخطة' : 'Plan summary'}</div>
+      <div key="sim" className="rounded-2xl border border-se-line bg-white p-4" data-testid="inline-scenarios">
+        <div className="eyebrow">{ar ? 'نتائج السيناريوهات' : 'Scenario outcomes'}</div>
         <KeyValueList
           compact
-          items={[
-            { label: L('Options in plan', 'الخيارات في الخطة'), value: plan.plan.optionIds.join(' + ') || '—' },
-            { label: L('Cost', 'التكلفة'), value: `SAR ${plan.plan.costSarM.toFixed(1)}M / ${plan.inputs.budgetSarM}M` },
-            { label: L('Restored within window', 'المستعادون ضمن النافذة'), value: fmtInt(plan.plan.restoredInWindow) },
-            { label: L('Still interrupted', 'ما زالوا منقطعين'), value: fmtInt(plan.plan.remainingInterrupted) },
-          ]}
+          items={(['none', 'airport', 'rail', 'coordinated', 'optimized'] as const).map((id) => {
+            const r = runScenario(id)
+            const ok = r.maxWaitMin <= 60 && r.maxOnwardWaitMin <= 60
+            return {
+              label: SCENARIO_LABEL[id],
+              value: L(`wait ${r.maxWaitMin} · onward ${r.maxOnwardWaitMin} min · SAR ${r.costSarM}M`, `انتظار ${r.maxWaitMin} · نقل ${r.maxOnwardWaitMin} د · ${r.costSarM} م ريال`),
+              tone: ok ? 'positive' : id === 'none' ? 'critical' : 'warning',
+            }
+          })}
         />
+        <button type="button" className="btn btn-ghost mt-2 !px-3 !py-1 !text-[0.78rem]" onClick={() => performExpertAction({ kind: 'open_simulator', label: L('', '') })} data-testid="inline-open-simulator">
+          {ar ? 'فتح محاكي القرار' : 'Open decision simulator'}
+        </button>
       </div>,
     )
   const brief = run?.outputs.brief
-  if (brief && (intent === 'brief' || intent === 'recommend'))
+  if (brief && (intent === 'action_plan' || intent === 'board_report'))
     cards.push(
       <div key="brief" className="flex items-start gap-3 rounded-2xl border border-se-line bg-white p-4" data-testid="inline-brief">
         <FileText size={20} className="mt-0.5 shrink-0 text-se-blue" aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="font-semibold text-se-navy">{p(brief.title)}</div>
-          <p className="mt-1 line-clamp-2 text-[0.85rem] text-muted">{p(brief.recommendation)}</p>
+          <p className="mt-1 line-clamp-2 text-[0.85rem] text-muted">{p(brief.summary)}</p>
         </div>
-        <button type="button" className="btn btn-ghost !px-3 !py-1 !text-[0.78rem]" onClick={() => performExpertAction({ kind: 'open_brief', label: L('', '') })} data-testid="inline-open-brief">
-          {ar ? 'فتح الملخص' : 'Open brief'}
+        <button type="button" className="btn btn-ghost !px-3 !py-1 !text-[0.78rem]" onClick={() => performExpertAction({ kind: 'open_page', path: '/briefs', label: L('', '') })} data-testid="inline-open-brief">
+          {ar ? 'فتح الخطة' : 'Open plan'}
         </button>
       </div>,
-    )
-  if (ssId && (ASSET_INTENTS.includes(intent) || intent === 'concern_now'))
-    cards.push(
-      <button key="report" type="button" className="btn btn-ghost self-start !text-[0.85rem]" onClick={() => openReport(ssId)} data-testid="inline-open-report">
-        {ar ? 'فتح تقرير المحطة' : 'Open substation report'}
-      </button>,
     )
   if (!cards.length) return null
   return <div className="mt-4 flex flex-col gap-3">{cards}</div>

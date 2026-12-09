@@ -1,9 +1,7 @@
-import { composeAnswer } from './compose'
-import { SNAPSHOT } from '../data/snapshot'
-import { computeKpis, isIncidentActive } from '../domain/analytics'
-import { IDX } from '../domain/network'
+import { DATA_VERSION, PUBLISHED } from '../data/aviation/master'
 import { formatTime } from '../domain/time'
 import type { AgentStepId, Bilingual } from '../domain/types'
+import { SCENARIO_LABEL } from '../domain/models/hajjModel'
 import { answerLocally, type ExpertAnswer, type ExpertHooks, type ExpertProvider, type ExpertRequest, type Intent } from './expert'
 import { LLM_TOOLS, TOOL_STEP, runLlmTool, ungroundedNumbers, unknownIdentifiers } from './llmTools'
 
@@ -36,47 +34,6 @@ export async function probeExpertEndpoint(timeoutMs = 2500): Promise<{ configure
   } catch {
     return { configured: false }
   }
-}
-
-const PERSONA: Record<string, string> = {
-  grid: 'Faisal, the Grid Operations Expert: calm, operational, leads with what matters now; covers outages, substations and their 12-month outage history',
-  asset: 'Noura, the Asset Health Expert: precise about telemetry, limits and condition; covers transformer and DGA history',
-  customer: 'Omar, the Customer Impact Expert: plain-spoken about who is affected and for how long; covers customer-impact and outage history',
-  planning: 'Sarah, the Restoration Planning Expert: weighs options, cost and trade-offs; covers budget and demand history',
-}
-
-/** One-line situation summary and asset glossary, so the model names real assets. */
-export function scopeSummary(req: ExpertRequest) {
-  const c = req.context
-  const k = computeKpis(c.clockMs, c.window)
-  const incidents = SNAPSHOT.incidents.filter((i) => isIncidentActive(i, c.clockMs)).map((i) => `${i.id} (${i.severity}, ${i.substationId})`)
-  return [
-    `Situation: ${k.activeIncidents} active incidents [${incidents.join('; ')}]; ${k.interrupted.connections} interrupted connections; substations needing attention: ${k.attentionIds.join(', ') || 'none'}.`,
-    `Regions: ${SNAPSHOT.regions.map((r) => r.id).join(', ')}.`,
-    `Substations: ${SNAPSHOT.substations.map((s) => `${s.id} ${s.name.en}`).join('; ')}.`,
-    'Transformers are SS-id letters, e.g. TX-RYD-247-A; feeders are FD-nnn-nn.',
-  ].join('\n')
-}
-
-export function systemPrompt(req: ExpertRequest) {
-  const c = req.context
-  const ss = c.substationId ? IDX.substation.get(c.substationId) : undefined
-  const region = c.regionId ? SNAPSHOT.regions.find((r) => r.id === c.regionId) : undefined
-  const lang = req.locale === 'ar' ? 'Arabic (Modern Standard, formal)' : 'English'
-  return [
-    `You are ${PERSONA[req.expertId ?? 'grid'] ?? PERSONA.grid}, one of the Digital Experts advising utility executives on outages, substations, customer impact and restoration.`,
-    `Reply only in ${lang}, in a natural conversational voice. Answer the question directly in the first sentence, then give two or three short supporting facts. No headings, no tables, no markdown.`,
-    'Every number, asset, time and option you mention must come from a tool result in this conversation. Call the most specific tool first (list_substations for rankings, get_transformer_telemetry for loading or temperature at a time, get_feeder, list_facilities, compare_regions, get_event_timeline, what_if_second_trip, what_if_plan); never estimate or invent figures. If the tools do not cover the question, say so plainly and offer what you can answer.',
-    'Use only asset identifiers from the glossary or tool results. If a name matches more than one asset, ask one short clarifying question instead of guessing.',
-    'Describe causes as a "suspected driver" unless the tool says the driver is confirmed. Never give probabilities, confidence percentages, SAIDI or SAIFI. Transformer ratings are MVA; convert to MW only with the stated 0.95 power factor.',
-    'Load-transfer figures are indicative, not switching plans. You cannot operate breakers, switch, dispatch crews or contact customers; suggest assigning actions for operational review instead.',
-    'For past days, weeks or months call the matching history tool (get_outage_history, get_asset_history, get_customer_history, get_budget_history, get_demand_history). They hold 12 months of reference data; today comes from the live snapshot. Quote totals, peaks and averages from the result; when today differs from the seasonal norm, say so plainly. The app draws any chart from the same data, so do not describe one. Never claim more than 12 months.',
-    'For offices, departments or the operating regions (Central, Western, Eastern, Southern) call get_office, list_outage_events or rank_offices. Report customers interrupted and customer-minutes from them, never SAIDI or SAIFI.',
-    'Do not refer the user to another expert; the app routes questions to the right expert itself.',
-    'All times are Asia/Riyadh (AST).',
-    scopeSummary(req),
-    `Current scope: snapshot ${SNAPSHOT.version}; clock ${formatTime(c.clockMs, 'en')}; region ${region?.name.en ?? 'national'}; substation ${ss ? `${ss.id} ${ss.name.en}` : 'none'}; incident ${c.incidentId ?? 'none'}; budget SAR ${c.budgetSarM}M; window ${c.windowHours} h; demand +${c.demandGrowthPct}%.`,
-  ].join('\n')
 }
 
 interface StreamResult {
@@ -134,8 +91,31 @@ async function readCompletion(res: Response, onToken?: (t: string) => void): Pro
   }
 }
 
+const PERSONA: Record<string, string> = {
+  faisal: 'Faisal, the National Aviation Intelligence Expert: calm, executive, leads with what matters now across all airports and the five data providers',
+  noura: 'Noura, the Airport Infrastructure & Readiness Expert: precise about capacity, maintenance windows and capital projects',
+  omar: 'Omar, the Passenger Experience Expert: speaks for the end-to-end passenger journey, from check-in to arrival in Makkah or Madinah',
+  sarah: 'Sarah, the Strategy & Vision 2030 Expert: weighs options, cost, targets and trade-offs',
+  khalid: 'Khalid, the Cargo & Logistics Expert: covers cargo throughput, ground handling and logistics hub growth',
+  reem: 'Reem, the Predictive Intelligence Expert: explains forecasts, risk scores, uncertainty and how the models work',
+}
+
+export function systemPrompt(req: ExpertRequest) {
+  const c = req.context
+  const lang = req.locale === 'ar' ? 'Arabic (Modern Standard, formal)' : 'English'
+  return [
+    `You are ${PERSONA[req.expertId ?? 'faisal'] ?? PERSONA.faisal}, one of the Digital Experts advising the General Authority of Civil Aviation (GACA) leadership.`,
+    `Reply only in ${lang}, in a natural conversational voice. Answer the question directly in the first sentence, then give two or three short supporting facts. No headings, no tables, no markdown.`,
+    'Every number, airport, date and option you mention must come from a tool result in this conversation. Call the most specific tool first; call lookup_prepared_analysis when unsure. Never estimate or invent figures. If the tools do not cover the question, say so plainly.',
+    'All operational data is synthetic for this demonstration. Published national targets (330 million passengers, 250 destinations, 4.5 million tonnes of cargo by 2030) and 2025 results are official GACA figures; say which is which.',
+    'Your outputs are recommendations for human decision-makers. You cannot approve, enforce, fine or issue regulatory determinations; suggest assigning actions for review instead.',
+    'Do not refer the user to another expert; the app routes questions itself. Times are Asia/Riyadh (AST).',
+    `Scope: data ${DATA_VERSION}; clock ${formatTime(c.clockMs, 'en')}; airport ${c.airportId ?? 'national'}; scenario ${SCENARIO_LABEL[c.scenarioId].en}; 2025 published ${PUBLISHED.results2025.passengersM}M passengers.`,
+  ].join('\n')
+}
+
 /** Honest limits and clarifying questions are answered locally, never paraphrased by the model. */
-const LOCAL_ONLY: Intent[] = ['limit', 'clarify']
+const LOCAL_ONLY: Intent[] = ['limit', 'clarify', 'architecture']
 
 export class RemoteExpertProvider implements ExpertProvider {
   readonly id = 'model'
@@ -150,12 +130,12 @@ export class RemoteExpertProvider implements ExpertProvider {
 
   async answer(req: ExpertRequest, hooks?: ExpertHooks): Promise<ExpertAnswer> {
     const local = answerLocally(req)
-    if (LOCAL_ONLY.includes(local.intent)) return composeAnswer({ ...local, source: 'local' }, req)
+    if (LOCAL_ONLY.includes(local.intent)) return local
     try {
       return await this.withTimeout(this.ask(req, local, hooks), this.opts.timeoutMs ?? 30_000)
     } catch {
       hooks?.onReset?.()
-      return composeAnswer({ ...local, source: 'local' }, req)
+      return local
     }
   }
 
@@ -172,9 +152,7 @@ export class RemoteExpertProvider implements ExpertProvider {
   private async ask(req: ExpertRequest, local: ExpertAnswer, hooks?: ExpertHooks): Promise<ExpertAnswer> {
     const f = this.opts.fetchImpl ?? fetch
     const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt(req) }]
-    for (const h of this.history().slice(-6)) {
-      messages.push({ role: 'user', content: h.question }, { role: 'assistant', content: h.answer.slice(0, 800) })
-    }
+    for (const h of this.history().slice(-6)) messages.push({ role: 'user', content: h.question }, { role: 'assistant', content: h.answer.slice(0, 800) })
     messages.push({ role: 'user', content: req.question })
     const sources: string[] = [req.question, systemPrompt(req)]
     const toolCalls: NonNullable<ExpertAnswer['toolCalls']> = []
@@ -197,20 +175,19 @@ export class RemoteExpertProvider implements ExpertProvider {
         if (!toolCalls.length) sources.push(JSON.stringify(runLlmTool('lookup_prepared_analysis', { question: req.question }, req)))
         const unverified = [...ungroundedNumbers(text, sources), ...unknownIdentifiers(text)]
         const verified = unverified.length === 0
-        if (!verified) hooks?.onReset?.()
-        const composed = composeAnswer({ ...local, source: 'local' }, req)
         const grounding = { verified, unverified, checked: sources.length - 2 }
-        if (!verified) return { ...composed, model: this.model, toolCalls, grounding }
+        if (!verified) {
+          hooks?.onReset?.()
+          return { ...local, model: this.model, toolCalls, grounding }
+        }
         const used = [...new Set(toolCalls.map((t) => t.name))]
         const specialists = [...new Set(used.map((n) => TOOL_STEP[n]).filter((x): x is AgentStepId => !!x && x !== 'orchestrator'))]
-        const evidence = [...new Set([...(text.match(/\b[A-Z]{2,4}(?:-[A-Z0-9]+)+\b/g) ?? []), ...sources.slice(2).flatMap((x) => x.match(/\b(?:SS|TX|FD|INC|CF|TIE|DGA|ALM|WO|OPT)-[A-Z0-9-]+\b/g) ?? [])])].slice(0, 8)
         const notes: Bilingual[] = [
           { en: `Written by ${this.model ?? 'the model'} from tool results; every figure and identifier was checked against them.`, ar: `صاغها ${this.model ?? 'النموذج'} من نتائج الأدوات؛ وتمت مطابقة كل رقم ومعرّف معها.` },
-          { en: `Operating snapshot ${SNAPSHOT.version}; times in Asia/Riyadh.`, ar: `اللقطة التشغيلية ${SNAPSHOT.version}؛ الأوقات بتوقيت الرياض.` },
-          ...(composed.howIKnow?.notes ?? []).filter((n) => n.en.includes('reference data')),
+          { en: `Synthetic data ${DATA_VERSION}; times in Asia/Riyadh.`, ar: `بيانات مصطنعة ${DATA_VERSION}؛ الأوقات بتوقيت الرياض.` },
         ]
         return {
-          ...composed,
+          ...local,
           lead: undefined,
           insight: undefined,
           parts: undefined,
@@ -220,7 +197,7 @@ export class RemoteExpertProvider implements ExpertProvider {
           model: this.model,
           toolCalls,
           grounding,
-          howIKnow: { specialists, tools: used, evidence, notes },
+          howIKnow: { specialists, tools: used, evidence: local.howIKnow?.evidence ?? [], notes },
         }
       }
       if (streamed) hooks?.onReset?.()

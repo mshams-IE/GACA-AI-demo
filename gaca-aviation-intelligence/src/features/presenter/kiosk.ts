@@ -5,7 +5,7 @@ import type { Locale } from '../../domain/types'
  * Unattended exhibition mode. `#/?kiosk=1` opens the presenter, plays the stories in a loop and
  * recovers on its own. Every option has a default, so the bare flag is enough:
  *
- * - `stories=riyadh,khobar`  stories to rotate, in order (default: riyadh,khobar)
+ * - `stories=hajj,vision`     stories to rotate, in order (default: hajj,vision)
  * - `langs=ar,en`            languages to alternate, one full round of stories each (default: ar,en)
  * - `voice=1`                read the narration aloud (default: captions only)
  * - `idle=60`                seconds without a touch before a paused tour restarts (default: 60)
@@ -21,7 +21,7 @@ export interface KioskConfig {
   tourScale: number
 }
 
-export const STORY_IDS = ['riyadh', 'khobar', 'jeddah', 'abha'] as const
+export const STORY_IDS = ['hajj', 'vision', 'cargo', 'experience'] as const
 
 const list = (v: string | null) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
 const num = (v: string | null, fallback: number, min: number, max: number) => {
@@ -35,7 +35,7 @@ export function parseKiosk(params: URLSearchParams): KioskConfig | undefined {
   const stories = list(params.get('stories')).filter((s) => (STORY_IDS as readonly string[]).includes(s))
   const langs = list(params.get('langs')).filter((l): l is Locale => l === 'ar' || l === 'en')
   return {
-    stories: stories.length ? stories : ['riyadh', 'khobar'],
+    stories: stories.length ? stories : ['hajj', 'vision'],
     langs: langs.length ? langs : ['ar', 'en'],
     voice: params.get('voice') === '1',
     idleMs: num(params.get('idle'), 60, 5, 3600) * 1000,
@@ -44,7 +44,7 @@ export function parseKiosk(params: URLSearchParams): KioskConfig | undefined {
   }
 }
 
-/** Loop n plays every story once per language: riyadh·ar, khobar·ar, riyadh·en, khobar·en, … */
+/** Loop n plays every story once per language: hajj·ar, vision·ar, hajj·en, vision·en, … */
 export function loopPlan(cfg: Pick<KioskConfig, 'stories' | 'langs'>, n: number): { storyId: string; locale: Locale } {
   const storyId = cfg.stories[n % cfg.stories.length]
   const locale = cfg.langs[Math.floor(n / cfg.stories.length) % cfg.langs.length]

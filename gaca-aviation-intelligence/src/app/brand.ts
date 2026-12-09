@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import seLogoAr from '../assets/brand/se-logo-ar.svg?url'
-import seLogoEn from '../assets/brand/se-logo-en.svg?url'
+import gacaLogoAr from '../assets/brand/gaca-wordmark-provisional-ar.svg?url'
+import gacaLogoEn from '../assets/brand/gaca-wordmark-provisional-en.svg?url'
 import clouderaLogo from '../assets/brand/cloudera-logo.png?url'
 import type { Bilingual, Locale } from '../domain/types'
 
@@ -10,7 +10,7 @@ import type { Bilingual, Locale } from '../domain/types'
  * (MapLibre paint, the standalone brief HTML). Add a brand by adding an entry here and
  * a matching CSS block.
  */
-export type BrandId = 'cloudera' | 'se'
+export type BrandId = 'cloudera' | 'gaca'
 
 export interface Brand {
   id: BrandId
@@ -19,8 +19,10 @@ export interface Brand {
   /** Owner name shown as the logo's alt text. */
   name: Bilingual
   logo: Record<Locale, string>
-  /** Wordmark logos read wide and short; the SE crest is square-ish. */
+  /** Wordmark logos read wide and short; a crest is square-ish. */
   logoShape: 'wordmark' | 'crest'
+  /** True when the mark is a placeholder, not a verified brand asset. */
+  provisional?: boolean
   hex: { primary: string; navy: string; pale: string; accent: string }
   /** Customer-impact fill, lightest to darkest (map regions and legend). */
   ramp: [string, string, string]
@@ -36,22 +38,23 @@ export const BRANDS: Record<BrandId, Brand> = {
     hex: { primary: '#413CC3', navy: '#120046', pale: '#ECEBFA', accent: '#FF550D' },
     ramp: ['#ECEBFA', '#CFCCF4', '#A6A2E6'],
   },
-  se: {
-    id: 'se',
-    label: 'SE',
-    name: { en: 'Saudi Electricity', ar: 'الشركة السعودية للكهرباء' },
-    logo: { en: seLogoEn, ar: seLogoAr },
-    logoShape: 'crest',
-    hex: { primary: '#0066CC', navy: '#001F5E', pale: '#E6F2FF', accent: '#1FBC8E' },
-    ramp: ['#E6F2FF', '#BBD9F7', '#7FB5EC'],
+  gaca: {
+    id: 'gaca',
+    label: 'GACA (provisional)',
+    name: { en: 'General Authority of Civil Aviation (provisional branding)', ar: 'الهيئة العامة للطيران المدني (هوية مؤقتة)' },
+    logo: { en: gacaLogoEn, ar: gacaLogoAr },
+    logoShape: 'wordmark',
+    provisional: true,
+    hex: { primary: '#0F7C7A', navy: '#0B2A4A', pale: '#E3F3F2', accent: '#C9A227' },
+    ramp: ['#E3F3F2', '#B5DEDB', '#74BDB8'],
   },
 }
 
 const isBrand = (v: unknown): v is BrandId => typeof v === 'string' && v in BRANDS
 
-/** Build default; `VITE_BRAND=se` restores the original branding for a whole deployment. */
+/** Build default; `VITE_BRAND=gaca` switches a whole deployment to the provisional GACA palette. */
 export const DEFAULT_BRAND: BrandId = isBrand(import.meta.env.VITE_BRAND) ? import.meta.env.VITE_BRAND : 'cloudera'
-const LS_KEY = 'grid-intel:brand'
+const LS_KEY = 'gaca-aviation-intel:brand'
 
 function urlBrand(): BrandId | undefined {
   if (typeof window === 'undefined') return undefined
@@ -78,7 +81,7 @@ export function applyBrand(id: BrandId) {
   document.documentElement.dataset.brand = id
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', b.hex.navy)
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-  if (icon) icon.href = id === 'se' ? '/favicon.svg' : '/favicon-cloudera.svg'
+  if (icon) icon.href = id === 'gaca' ? '/favicon-gaca.svg' : '/favicon-cloudera.svg'
 }
 
 interface BrandState {

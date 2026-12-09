@@ -1,51 +1,80 @@
-import type { PlanEvaluation } from '../domain/planning'
 import type { AgentRun, AgentStepId, Bilingual, RunEvent, RunScope, StepRun, ToolOutputs } from '../domain/types'
+import { optimize, SCENARIO_LABEL } from '../domain/models/hajjModel'
+import { orgById } from '../data/aviation/master'
 import {
-  assessSubstationCondition,
-  buildExecutiveBrief,
-  calculateCustomerImpact,
-  evaluateRestorationOptions,
-  getIncidentContext,
-  traceAffectedNetwork,
-  validateRecommendation,
+  assessAirportPressure,
+  assessCargo,
+  assessMobility,
+  assessReadiness,
+  buildActionPlan,
+  forecastRisk,
+  getSituationContext,
+  n0,
+  pct,
+  studyInterventions,
+  validatePlan,
   type ToolResult,
+  type ValidationResult,
 } from './tools'
-import { SNAPSHOT } from '../data/snapshot'
 
-export const STEP_ORDER: AgentStepId[] = ['orchestrator', 'topology', 'diagnostics', 'customer', 'planning', 'validation', 'briefing']
+/**
+ * The agent team. An orchestrator scopes the question and dispatches four domain specialists in parallel
+ * (airports, SAR and MoTLS mobility, SAL cargo, Matarat readiness). Their results feed the predictive-risk agent,
+ * then the decision-simulation agent, a governance check and the briefing agent. Each step calls a real tool on
+ * the synthetic data; pacing only makes the work visible.
+ */
+
+export const STEP_ORDER: AgentStepId[] = ['orchestrator', 'airports', 'mobility', 'cargo', 'readiness', 'forecast', 'simulation', 'validation', 'briefing']
 
 export const STEP_DEPS: Record<AgentStepId, AgentStepId[]> = {
   orchestrator: [],
-  topology: ['orchestrator'],
-  diagnostics: ['orchestrator'],
-  customer: ['orchestrator'],
-  planning: ['topology', 'diagnostics', 'customer'],
-  validation: ['planning'],
+  airports: ['orchestrator'],
+  mobility: ['orchestrator'],
+  cargo: ['orchestrator'],
+  readiness: ['orchestrator'],
+  forecast: ['airports', 'mobility', 'cargo', 'readiness'],
+  simulation: ['forecast'],
+  validation: ['simulation'],
   briefing: ['validation'],
 }
 
 export const STEP_TOOL: Record<AgentStepId, string> = {
-  orchestrator: 'getIncidentContext',
-  topology: 'traceAffectedNetwork',
-  diagnostics: 'assessSubstationCondition',
-  customer: 'calculateCustomerImpact',
-  planning: 'evaluateRestorationOptions',
-  validation: 'validateRecommendation',
-  briefing: 'buildExecutiveBrief',
+  orchestrator: 'get_situation_context',
+  airports: 'assess_airport_pressure',
+  mobility: 'assess_rail_and_ground_mobility',
+  cargo: 'assess_cargo_and_ground_handling',
+  readiness: 'assess_infrastructure_readiness',
+  forecast: 'forecast_cross_entity_risk',
+  simulation: 'simulate_interventions',
+  validation: 'validate_plan',
+  briefing: 'build_action_plan',
 }
 
-/** Step durations in units of `paceMs` (seconds at the default pace of 1000 ms). */
+/** Which organisation's data each specialist reads. */
+export const STEP_ORG: Record<AgentStepId, string> = {
+  orchestrator: 'GACA',
+  airports: 'Airports',
+  mobility: 'SAR · MoTLS',
+  cargo: 'SAL',
+  readiness: 'Matarat',
+  forecast: 'GACA · ML',
+  simulation: 'GACA · ML',
+  validation: 'GACA',
+  briefing: 'GACA',
+}
+
 export const STEP_SECONDS: Record<AgentStepId, number> = {
   orchestrator: 2.5,
-  topology: 4,
-  diagnostics: 5.5,
-  customer: 3.5,
-  planning: 4.5,
+  airports: 4,
+  mobility: 4.5,
+  cargo: 3.5,
+  readiness: 3.5,
+  forecast: 4,
+  simulation: 5,
   validation: 3,
   briefing: 3.5,
 }
 
-/** Longest dependency chain, used for the overall progress estimate. */
 export const CRITICAL_PATH_SECONDS = (() => {
   const memo = new Map<AgentStepId, number>()
   const finish = (id: AgentStepId): number => {
@@ -55,7 +84,6 @@ export const CRITICAL_PATH_SECONDS = (() => {
   return Math.max(...STEP_ORDER.map(finish))
 })()
 
-/** Expected duration of a run in pace units, for its own steps and pacing. */
 export function runEstimateSeconds(run: Pick<AgentRun, 'steps' | 'quick'>) {
   const memo = new Map<AgentStepId, number>()
   const finish = (st: AgentRun['steps'][number]): number => {
@@ -67,13 +95,15 @@ export function runEstimateSeconds(run: Pick<AgentRun, 'steps' | 'quick'>) {
 
 const A = (en: string, ar: string): Bilingual => ({ en, ar })
 export const STEP_ACTIVITIES: Record<AgentStepId, Bilingual[]> = {
-  orchestrator: [A('Reading the incident record and scope', 'قراءة سجل الحادثة والنطاق'), A('Locating the substation in the snapshot', 'تحديد المحطة في اللقطة'), A('Dispatching three specialists', 'توزيع المهام على ثلاثة مختصين')],
-  topology: [A('Reading feeder states from the snapshot', 'قراءة حالة المغذيات من اللقطة'), A('Tracing downstream feeders', 'تتبع المغذيات اللاحقة'), A('Checking declared ties for transfer headroom', 'فحص الروابط المعلنة وهامش النقل')],
-  diagnostics: [A('Reading transformer loading against rating', 'مقارنة تحميل المحولات بالقدرة الاسمية'), A('Comparing top-oil with alarm and trip settings', 'مقارنة حرارة الزيت بحدود الإنذار والفصل'), A('Scoring the health index', 'احتساب مؤشر الصحة'), A('Checking N-1 security', 'فحص أمان N-1')],
-  customer: [A('Matching feeders to customer groups', 'ربط المغذيات بمجموعات العملاء'), A('De-duplicating customer groups', 'إزالة تكرار مجموعات العملاء'), A('Flagging critical facilities on backup', 'تحديد المنشآت الحرجة على الاحتياطي')],
-  planning: [A('Listing restoration options in scope', 'حصر خيارات الاستعادة ضمن النطاق'), A('Testing combinations within the budget', 'اختبار التركيبات ضمن الميزانية'), A('Ranking by connections restored in the window', 'الترتيب حسب التوصيلات المستعادة خلال النافذة')],
-  validation: [A('Checking transfer limits and power factor', 'فحص حدود النقل ومعامل القدرة'), A('Confirming critical facilities are covered', 'التأكد من تغطية المنشآت الحرجة'), A('Recording warnings for the brief', 'تسجيل التنبيهات للملخص')],
-  briefing: [A('Drafting the Arabic brief', 'صياغة الملخص بالعربية'), A('Drafting the English brief', 'صياغة الملخص بالإنجليزية'), A('Attaching evidence references', 'إرفاق مراجع الأدلة')],
+  orchestrator: [A('Reading the question and the national picture', 'قراءة السؤال والصورة الوطنية'), A('Comparing today’s report with the 7-day outlook', 'مقارنة تقرير اليوم بتوقعات 7 أيام'), A('Dispatching four domain specialists', 'توزيع المهام على أربعة مختصين')],
+  airports: [A('Reading flight schedules and seat loads', 'قراءة جداول الرحلات وأحمال المقاعد'), A('Projecting hourly demand at Jeddah', 'إسقاط الطلب كل ساعة في جدة'), A('Running the processing queue model', 'تشغيل نموذج طوابير المعالجة')],
+  mobility: [A('Reading Haramain seat inventory at the airport station', 'قراءة مخزون مقاعد قطار الحرمين في محطة المطار'), A('Matching arrivals to onward rail and bus demand', 'مطابقة القادمين مع الطلب على القطار والحافلات'), A('Checking the MoTLS bus dispatch plan', 'فحص خطة تشغيل الحافلات لدى وزارة النقل')],
+  cargo: [A('Reading SAL air waybills for Jeddah', 'قراءة بوالص شحن سال لجدة'), A('Loading shared ground equipment by hour', 'تحميل المعدات الأرضية المشتركة لكل ساعة'), A('Flagging overlap with baggage peaks', 'تحديد التداخل مع ذروة الأمتعة')],
+  readiness: [A('Reading Matarat maintenance windows', 'قراءة نوافذ صيانة مطارات'), A('Separating deferrable from safety-critical works', 'فصل الأعمال القابلة للتأجيل عن الحرجة للسلامة'), A('Checking capital projects in the window', 'فحص المشاريع الرأسمالية في النافذة')],
+  forecast: [A('Scoring seven risk factors per airport', 'احتساب سبعة عوامل خطر لكل مطار'), A('Computing the P10–P90 demand band', 'حساب نطاق الطلب P10–P90'), A('Ranking airports by emerging risk', 'ترتيب المطارات حسب الخطر الناشئ')],
+  simulation: [A('Simulating no intervention', 'محاكاة عدم التدخل'), A('Simulating airport-only and rail-only responses', 'محاكاة استجابة المطار فقط والقطار فقط'), A('Searching feasible coordinated packages', 'البحث في الحزم المنسقة الممكنة')],
+  validation: [A('Checking each lever against its constraints', 'فحص كل رافعة مقابل قيودها'), A('Checking lead times against the breach', 'مقارنة المهل بموعد التجاوز'), A('Listing approvals required', 'حصر الموافقات المطلوبة')],
+  briefing: [A('Drafting the Arabic action plan', 'صياغة خطة العمل بالعربية'), A('Drafting the English action plan', 'صياغة خطة العمل بالإنجليزية'), A('Attaching evidence and KPIs', 'إرفاق الأدلة ومؤشرات الأداء')],
 }
 
 export interface FailureInjection {
@@ -112,16 +142,20 @@ function clone(run: AgentRun): AgentRun {
   return { ...run, steps: run.steps.map((s) => ({ ...s, toolCalls: [...s.toolCalls] })), events: [...run.events], outputs: { ...run.outputs } }
 }
 
+
 const STEP_LABEL: Record<AgentStepId, Bilingual> = {
-  orchestrator: L('Orchestrator', 'المنسق'),
-  topology: L('Network Topology', 'طوبولوجيا الشبكة'),
-  diagnostics: L('Asset Diagnostics', 'تشخيص الأصول'),
-  customer: L('Customer Impact', 'أثر العملاء'),
-  planning: L('Restoration Planning', 'تخطيط الاستعادة'),
-  validation: L('Recommendation Validation', 'التحقق من التوصية'),
+  orchestrator: L('Executive Orchestrator', 'المنسق التنفيذي'),
+  airports: L('Airport Operations', 'عمليات المطارات'),
+  mobility: L('Rail & Ground Mobility', 'التنقل بالقطار والنقل البري'),
+  cargo: L('Cargo & Logistics', 'الشحن والخدمات اللوجستية'),
+  readiness: L('Infrastructure Readiness', 'جاهزية البنية التحتية'),
+  forecast: L('Predictive Risk', 'المخاطر التنبؤية'),
+  simulation: L('Decision Simulation', 'محاكاة القرار'),
+  validation: L('Governance & Validation', 'الحوكمة والتحقق'),
   briefing: L('Executive Briefing', 'الإحاطة التنفيذية'),
 }
 export const stepLabel = (id: AgentStepId) => STEP_LABEL[id]
+
 
 export class AgentRunner {
   readonly runId: string
@@ -139,7 +173,7 @@ export class AgentRunner {
     const steps: StepRun[] = only.map((id) => ({ id, state: 'queued', dependsOn: nearestDeps(id, only), attempts: 0, toolCalls: [], assumptions: [] }))
     const run: AgentRun = { id: runId, question, scope, state: 'running', startedAtMs: this.now(), steps, events: [], outputs: {}, quick: opts.quick || undefined }
     sink.put(run)
-    this.emit({ type: 'run.started', message: L(`Investigation started for ${scope.incidentId}`, `بدء التحقيق في ${scope.incidentId}`) })
+    this.emit({ type: 'run.started', message: L(`Investigation started: ${question}`, `بدء التحقيق: ${question}`) })
   }
 
   private run() {
@@ -189,35 +223,27 @@ export class AgentRunner {
   }
 
   private toolFor(id: AgentStepId): () => ToolResult<unknown> {
-    const scope = this.run()!.scope
-    const out = this.run()!.outputs as ToolOutputs
+    const run = this.run()!
+    const scope = run.scope
     switch (id) {
       case 'orchestrator':
-        return () => getIncidentContext(scope)
-      case 'topology':
-        return () => traceAffectedNetwork(scope)
-      case 'diagnostics':
-        return () => assessSubstationCondition(scope)
-      case 'customer':
-        return () => calculateCustomerImpact(scope)
-      case 'planning':
-        return () => evaluateRestorationOptions(scope)
+        return () => getSituationContext(scope, run.question)
+      case 'airports':
+        return () => assessAirportPressure(scope)
+      case 'mobility':
+        return () => assessMobility()
+      case 'cargo':
+        return () => assessCargo()
+      case 'readiness':
+        return () => assessReadiness()
+      case 'forecast':
+        return () => forecastRisk()
+      case 'simulation':
+        return () => studyInterventions()
       case 'validation':
-        return () => validateRecommendation(scope, out.planning ?? evaluateRestorationOptions(scope).data, out.diagnostics ?? assessSubstationCondition(scope).data)
+        return () => validatePlan(optimize().levers)
       case 'briefing':
-        return () => {
-          const planning = out.planning ?? evaluateRestorationOptions(scope).data
-          const diagnostics = out.diagnostics ?? assessSubstationCondition(scope).data
-          return buildExecutiveBrief(
-            scope,
-            out.context ?? getIncidentContext(scope).data,
-            out.customer ?? calculateCustomerImpact(scope).data,
-            diagnostics,
-            planning,
-            out.validation ?? validateRecommendation(scope, planning, diagnostics).data,
-            this.runId,
-          )
-        }
+        return () => buildActionPlan(this.runId, scope.clockUtc)
     }
   }
 
@@ -238,14 +264,14 @@ export class AgentRunner {
         if (f && f.stepId === id && (f.mode === 'permanent' || !this.attemptsFailed.has(id))) {
           this.attemptsFailed.add(id)
           if (delay) await sleep(delay * 0.6)
-          throw new Error(f.mode === 'permanent' ? 'Data source unavailable for this asset' : 'Timed out reading snapshot partition')
+          throw new Error(f.mode === 'permanent' ? 'Data source unavailable for this table' : 'Timed out reading lakehouse partition')
         }
         const fn = this.toolFor(id)
         const [r] = await Promise.all([Promise.resolve().then(fn), delay ? this.paced(id, delay) : Promise.resolve()])
         result = r
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
-        error = L(msg, msg === 'Data source unavailable for this asset' ? 'مصدر البيانات غير متاح لهذا الأصل' : 'انتهت مهلة قراءة جزء اللقطة')
+        error = L(msg, msg === 'Data source unavailable for this table' ? 'مصدر البيانات غير متاح لهذا الجدول' : 'انتهت مهلة قراءة جزء من المستودع')
       }
       if (!this.alive()) return
 
@@ -260,7 +286,7 @@ export class AgentRunner {
                   finishedAtMs: this.now(),
                   toolCalls: [...s.toolCalls, { tool: STEP_TOOL[id], startedAtMs: callStart, finishedAtMs: this.now(), attempt, inputs: result!.inputs, findings: result!.findings, evidenceRefs: result!.evidenceRefs }],
                   summary: summarise(id, result!.data),
-                  assumptions: assumptionsFor(id, result!.data),
+                  assumptions: assumptionsFor(id),
                 }
               : s,
           )
@@ -318,8 +344,8 @@ export class AgentRunner {
       const out = this.run()!.outputs as ToolOutputs
       if (out.validation.passed) {
         this.mutate((r) => {
-          r.recommendation = buildRecommendation(out.planning, out.validation.warnings)
-          r.events.push({ type: 'recommendation.ready', atMs: this.now(), stepId: id, message: L('Recommendation validated and ready', 'التوصية جاهزة بعد التحقق') })
+          r.recommendation = buildRecommendation(out.validation)
+          r.events.push({ type: 'recommendation.ready', atMs: this.now(), stepId: id, message: L('Coordinated package validated and ready', 'الحزمة المنسقة جاهزة بعد التحقق') })
         })
       } else {
         this.emit({ type: 'recommendation.withheld', stepId: id, message: L('Recommendation withheld: validation failed', 'حُجبت التوصية: فشل التحقق') })
@@ -381,66 +407,65 @@ export function descendants(id: AgentStepId): AgentStepId[] {
 }
 
 function outputKey(id: AgentStepId): keyof ToolOutputs {
-  return ({ orchestrator: 'context', topology: 'topology', diagnostics: 'diagnostics', customer: 'customer', planning: 'planning', validation: 'validation', briefing: 'brief' } as const)[id]
+  return ({ orchestrator: 'context', airports: 'airports', mobility: 'mobility', cargo: 'cargo', readiness: 'readiness', forecast: 'forecast', simulation: 'simulation', validation: 'validation', briefing: 'brief' } as const)[id]
 }
 
-const n0 = (v: number) => Math.round(v).toLocaleString('en-US')
-
 function summarise(id: AgentStepId, data: unknown): Bilingual {
-  const d = data as Record<string, unknown>
   switch (id) {
     case 'orchestrator': {
       const c = data as ToolOutputs['context']
-      return L(`Scoped to ${c.incidentId} at ${c.substationId}; ${c.driverConfirmed ? 'cause confirmed' : 'cause unconfirmed'}. Dispatched topology, diagnostics and customer specialists in parallel.`, `تحديد النطاق ${c.incidentId} في ${c.substationId}؛ ${c.driverConfirmed ? 'السبب مؤكد' : 'السبب غير مؤكد'}. توزيع المهام على الطوبولوجيا والتشخيص وأثر العملاء بالتوازي.`)
+      return L(`Today's delays lead at ${c.conventionalTop}; the 7-day risk leads at ${c.predictiveTop}. Four specialists dispatched in parallel.`, `يتصدر ${c.conventionalTop} تأخيرات اليوم؛ ويتصدر ${c.predictiveTop} مخاطر الأيام السبعة. توزيع المهام على أربعة مختصين بالتوازي.`)
     }
-    case 'topology': {
-      const t = data as ToolOutputs['topology']
-      const out = t.feeders.filter((f) => f.status !== 'energised').length
-      return L(`${out} of ${t.feeders.length} feeders interrupted; ${t.ties.length} declared ties identified.`, `${out} من ${t.feeders.length} مغذيات منقطعة؛ تم تحديد ${t.ties.length} ربط معلن.`)
+    case 'airports': {
+      const a = data as ToolOutputs['airports']
+      return L(`Jeddah peaks at ${pct(a.peakUtilisation)} of declared capacity (gap ${n0(a.peakGap)}/day); waits pass 60 min in about ${a.firstBreachInHours} h.`, `تبلغ جدة ذروة ${pct(a.peakUtilisation)} من الطاقة المعلنة (فجوة ${n0(a.peakGap)}/يوم)؛ ويتجاوز الانتظار 60 دقيقة خلال نحو ${a.firstBreachInHours} ساعة.`)
     }
-    case 'diagnostics': {
-      const c = data as ToolOutputs['diagnostics']
-      return c.secondTripRisk
-        ? L(`${c.secondTripRisk.transformerId} at ${c.secondTripRisk.loadPct}% with top-oil ${c.secondTripRisk.topOilC} °C — second-trip exposure. N-1 ${c.nMinus1 ? 'secure' : 'not secure'}.`, `${c.secondTripRisk.transformerId} عند ${c.secondTripRisk.loadPct}% وحرارة زيت ${c.secondTripRisk.topOilC} °م — تعرض لفصل ثانٍ. أمان N-1 ${c.nMinus1 ? 'متوفر' : 'غير متوفر'}.`)
-        : L(`Condition ${c.status}; N-1 ${c.nMinus1 ? 'secure' : 'not secure'}.`, `الحالة ${c.status}؛ أمان N-1 ${c.nMinus1 ? 'متوفر' : 'غير متوفر'}.`)
+    case 'mobility': {
+      const m = data as ToolOutputs['mobility']
+      return L(`Rail short by ${n0(m.railGapPeak)} seats and buses by ${n0(m.busGapPeak)} seats on the peak day; onward waits reach ${m.maxOnwardWaitMin} min.`, `نقص القطار ${n0(m.railGapPeak)} مقعد والحافلات ${n0(m.busGapPeak)} مقعد في يوم الذروة؛ ويصل انتظار النقل إلى ${m.maxOnwardWaitMin} دقيقة.`)
     }
-    case 'customer': {
-      const c = data as ToolOutputs['customer']
-      return L(`${n0(c.connections)} connections interrupted after removing ${c.rawRecordConnections - c.connections} duplicate; ${c.facilities.filter((f) => f.onBackup).length} critical facility on backup.`, `${n0(c.connections)} توصيلة منقطعة بعد إزالة ${c.rawRecordConnections - c.connections} مكرر؛ ${c.facilities.filter((f) => f.onBackup).length} منشأة حرجة على الاحتياطي.`)
+    case 'cargo': {
+      const c = data as ToolOutputs['cargo']
+      return L(`SAL cargo peaks at ${n0(c.peakCargoT)} t/day; shared ground equipment reaches ${pct(c.peakGseUtil)} at the busiest hour.`, `يبلغ شحن سال ذروة ${n0(c.peakCargoT)} طن/يوم؛ وتصل المعدات المشتركة إلى ${pct(c.peakGseUtil)} في ساعة الذروة.`)
     }
-    case 'planning': {
-      const p = data as PlanEvaluation
-      return L(`Best plan within SAR ${p.inputs.budgetSarM}M costs SAR ${p.plan.costSarM}M and restores ${n0(p.plan.restoredInWindow)} of ${n0(p.totalInterrupted)} within ${p.inputs.windowHours} h.`, `أفضل خطة ضمن ${p.inputs.budgetSarM} مليون ريال تكلف ${p.plan.costSarM} مليون وتستعيد ${n0(p.plan.restoredInWindow)} من ${n0(p.totalInterrupted)} خلال ${p.inputs.windowHours} ساعة.`)
+    case 'readiness': {
+      const r = data as ToolOutputs['readiness']
+      return L(`${r.works.length} planned works remove capacity in the window; ${n0(r.deferrableLoss)} passengers/day can be recovered by deferral.`, `${r.works.length} أعمال مخططة تخفض الطاقة في النافذة؛ ويمكن استعادة ${n0(r.deferrableLoss)} مسافر/يوم بالتأجيل.`)
+    }
+    case 'forecast': {
+      const f = data as ToolOutputs['forecast']
+      return L(`${f.top.airportId} scores ${f.top.score}/100 with ${f.top.entities.length} organisations contributing; ${f.conventionalTop.airportId} leads today's delays but scores ${f.conventionalTop.score}.`, `يسجل ${f.top.airportId} ${f.top.score}/100 بمساهمة ${f.top.entities.length} جهات؛ ويتصدر ${f.conventionalTop.airportId} تأخيرات اليوم لكنه يسجل ${f.conventionalTop.score}.`)
+    }
+    case 'simulation': {
+      const s = data as ToolOutputs['simulation']
+      const o = s.scenarios.find((x) => x.id === 'optimized')!.result
+      return L(`${s.scenarios.length} scenarios compared; the optimised package (${n0(s.evaluated)} searched) holds waits at ${o.maxWaitMin} min for SAR ${o.costSarM}M.`, `قورنت ${s.scenarios.length} سيناريوهات؛ الحزمة المحسنة (بحث ${n0(s.evaluated)}) تبقي الانتظار عند ${o.maxWaitMin} دقيقة بتكلفة ${o.costSarM} مليون ريال.`)
     }
     case 'validation': {
-      const v = data as ToolOutputs['validation']
-      return v.passed ? L(`All ${v.checks.length} checks passed; ${v.warnings.length} warnings carried to the brief.`, `اجتازت جميع الفحوص (${v.checks.length})؛ ${v.warnings.length} تنبيهات منقولة للملخص.`) : L(`${v.blocking.length} blocking issue(s); recommendation withheld.`, `${v.blocking.length} مشكلة مانعة؛ حُجبت التوصية.`)
+      const v = data as ValidationResult
+      return v.passed ? L(`All ${v.checks.length} checks passed; ${v.approvals.length} approvals needed from ${new Set(v.approvals.map((a) => a.owner)).size} organisations.`, `اجتازت جميع الفحوص (${v.checks.length})؛ تلزم ${v.approvals.length} موافقات من ${new Set(v.approvals.map((a) => a.owner)).size} جهات.`) : L(`${v.checks.filter((c) => !c.ok).length} check(s) failed; recommendation withheld.`, `فشل ${v.checks.filter((c) => !c.ok).length} فحص؛ حُجبت التوصية.`)
     }
-    case 'briefing':
-      return L(`Brief ${String(d.id)} drafted in Arabic and English.`, `تمت صياغة الملخص ${String(d.id)} بالعربية والإنجليزية.`)
+    case 'briefing': {
+      const b = data as ToolOutputs['brief']
+      return L(`Action plan ${b.id} drafted in Arabic and English with ${b.actions.length} measures.`, `تمت صياغة خطة العمل ${b.id} بالعربية والإنجليزية مع ${b.actions.length} إجراءات.`)
+    }
   }
 }
 
-function assumptionsFor(id: AgentStepId, data: unknown): Bilingual[] {
-  if (id === 'planning') return [(data as PlanEvaluation).loadBasis, L('Transfer checks are indicative, not an AC power-flow study', 'فحوص النقل استرشادية وليست دراسة تدفق أحمال')]
-  if (id === 'diagnostics') return [L('Health index is a weighted heuristic, not a failure probability', 'مؤشر الصحة تقدير مرجح وليس احتمال عطل')]
-  if (id === 'customer') return [L('Connections counted once per customer group across feeders', 'تُحتسب التوصيلات مرة واحدة لكل مجموعة عبر المغذيات'), L('Energy not served = pre-fault MW × hours interrupted', 'الطاقة غير المخدومة = الحمل قبل العطل × ساعات الانقطاع')]
+function assumptionsFor(id: AgentStepId): Bilingual[] {
+  if (id === 'forecast') return [L('The risk score is a transparent weighted sum for prioritisation, not a probability', 'مؤشر الخطر مجموع مرجح شفاف لتحديد الأولويات وليس احتمالاً')]
+  if (id === 'simulation') return [L('Coefficients are planning assumptions on synthetic data', 'المعاملات افتراضات تخطيطية على بيانات مصطنعة')]
+  if (id === 'airports') return [L('Demand = scheduled seats × forecast load factor', 'الطلب = المقاعد المجدولة × معامل الإشغال المتوقع')]
   return []
 }
 
-function buildRecommendation(plan: PlanEvaluation, warnings: Bilingual[]) {
-  const opts = plan.plan.optionIds.map((id) => SNAPSHOT.options.find((o) => o.id === id)!)
+function buildRecommendation(v: ValidationResult) {
+  const o = optimize()
+  const owners = [...new Set(v.approvals.map((a) => a.owner))]
   return {
-    planOptionIds: plan.plan.optionIds,
-    headline: L(
-      `Restore ${n0(plan.plan.restoredInWindow)} connections within ${plan.inputs.windowHours} h for SAR ${plan.plan.costSarM}M`,
-      `استعادة ${n0(plan.plan.restoredInWindow)} توصيلة خلال ${plan.inputs.windowHours} ساعة بتكلفة ${plan.plan.costSarM} مليون ريال`,
-    ),
-    narrative: L(opts.map((o) => o.title.en).join(' · '), opts.map((o) => o.title.ar).join(' · ')),
-    alternatives: plan.excluded.map((e) => {
-      const o = SNAPSHOT.options.find((x) => x.id === e.optionId)!
-      return L(`${o.title.en}: ${e.detail.en}`, `${o.title.ar}: ${e.detail.ar}`)
-    }),
-    unresolved: warnings,
+    headline: L(`${SCENARIO_LABEL.optimized.en}: waits held at ${o.result.maxWaitMin} min for SAR ${o.result.costSarM}M`, `${SCENARIO_LABEL.optimized.ar}: الانتظار عند ${o.result.maxWaitMin} دقيقة بتكلفة ${o.result.costSarM} مليون ريال`),
+    narrative: L(v.approvals.map((a) => a.lever.en).join(' · '), v.approvals.map((a) => a.lever.ar).join(' · ')),
+    alternatives: [L('Airport-only and rail-only responses each leave the other bottleneck in place', 'استجابة المطار فقط أو القطار فقط تترك عنق الزجاجة الآخر قائماً')],
+    unresolved: [...v.warnings, L(`Approvals: ${owners.map((x) => orgById(x).short.en).join(', ')}`, `الموافقات: ${owners.map((x) => orgById(x).short.ar).join('، ')}`)],
   }
 }

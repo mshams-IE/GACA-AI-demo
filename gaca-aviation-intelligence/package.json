@@ -1,5 +1,5 @@
 {
-  "name": "se-executive-grid-intelligence",
+  "name": "gaca-aviation-intelligence",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "build:offline": "tsc -b && vite build --mode offline"
+    "build:offline": "tsc -b && vite build --mode offline",
+    "data:export": "jiti scripts/export-data.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",

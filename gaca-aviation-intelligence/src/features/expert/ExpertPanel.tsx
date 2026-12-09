@@ -1,60 +1,55 @@
 import { Maximize2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
-import { SNAPSHOT } from '../../data/snapshot'
-import { FOLLOW_UPS, SUGGESTED_PROMPTS } from '../../services/expert'
+import { airportById } from '../../data/aviation/master'
+import type { Bilingual } from '../../domain/types'
 import { go } from '../../app/controllers'
 import { useT } from '../../app/i18n'
 import { useApp } from '../../app/store'
 import { expertById } from '../experts/catalog'
 import { ChatThread, Composer, ExpertAvatar, REPORT_BOT, ReportBotAvatar, useLastFollowUps } from './chat'
-import { REPORT_PROMPTS } from '../../services/reportAnswers'
-import { useSlicePrompts } from '../report/ReportViews'
-import { OFFICE_STARTERS } from '../../services/officeAnswers'
 
-const SP = SUGGESTED_PROMPTS
-const ROUTE_PROMPTS: Record<string, number[]> = {
-  '/overview': [0, 1, 2, 7, 12],
-  '/outages': [3, 4, 5, 6, 7, 8],
-  '/planning': [7, 9, 10, 11, 8],
-  '/briefs': [12, 0, 10],
-  '/architecture': [13, 0, 3],
+const L = (en: string, ar: string): Bilingual => ({ en, ar })
+
+export const REPORT_PROMPTS: Bilingual[] = [
+  L('Which airport has the most delays today?', 'أي مطار لديه أكثر تأخير اليوم؟'),
+  L('How is Jeddah today?', 'ما وضع جدة اليوم؟'),
+  L('How many flights are there across the Kingdom today?', 'كم عدد الرحلات في المملكة اليوم؟'),
+  L('Will Jeddah run out of capacity this week?', 'هل ستتجاوز جدة طاقتها هذا الأسبوع؟'),
+]
+
+/** Questions that fit each page; the current expert's own starters lead. */
+const ROUTE_PROMPTS: Record<string, Bilingual[]> = {
+  '/predict': [L('Why should we prioritise Jeddah over Riyadh?', 'لماذا يجب إعطاء الأولوية لمطار جدة مقارنة بمطار الرياض؟'), L('How accurate is the forecast?', 'ما دقة التوقعات؟'), L('What are the main risks in the coming Hajj season?', 'ما المخاطر الرئيسية في موسم الحج القادم؟')],
+  '/ecosystem': [L('How is rail availability affecting airport congestion?', 'كيف يؤثر توفر القطارات على ازدحام المطار؟'), L('How will cargo operations affect passenger operations?', 'كيف ستؤثر عمليات الشحن على عمليات المسافرين؟')],
+  '/simulator': [L('Compare airport-only, rail-only and coordinated interventions', 'قارن بين التدخل في المطار فقط والقطار فقط والتدخل المنسق'), L('What is the best combination of feasible interventions?', 'ما أفضل مزيج من التدخلات الممكنة؟'), L('What happens if rail capacity increases by 20%?', 'ماذا يحدث إذا زادت سعة القطار بنسبة 20%؟')],
+  '/strategy': [L('Are we on track to achieve Vision 2030 aviation targets?', 'هل نحن على المسار الصحيح لتحقيق مستهدفات الطيران في رؤية 2030؟'), L('Which projects should we accelerate?', 'ما المشاريع التي يجب تسريعها؟'), L('Which airport looks fine but gives passengers a poor journey?', 'أي مطار يبدو جيداً لكن رحلة المسافر فيه ضعيفة؟')],
+  '/briefs': [L('Prepare a coordinated national action plan', 'أعد خطة تنفيذية وطنية متكاملة'), L('Prepare a board-level report', 'أعد تقريراً لمجلس الإدارة')],
 }
 
 function useContextPrompts(followUp: boolean) {
   const { pathname } = useLocation()
-  const regionId = useApp((s) => s.regionId)
-  const substationId = useApp((s) => s.substationId)
+  const airportId = useApp((s) => s.airportId)
   const last = useLastFollowUps()
   const report = useApp((s) => s.view === 'report')
   const expertId = useApp((s) => s.expertId)
-  const slice = useSlicePrompts()
   return useMemo(() => {
-    if (report) return [...slice, ...(followUp ? last : []), ...REPORT_PROMPTS].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
-    const idx = ROUTE_PROMPTS[pathname] ?? ROUTE_PROMPTS['/overview']
-    let list = idx.map((i) => SP[i])
-    if (pathname === '/overview' && !substationId && !regionId) list = [...list.slice(0, 3), ...(OFFICE_STARTERS[expertId] ?? OFFICE_STARTERS.grid), ...list.slice(3)]
-    if (pathname === '/overview' && substationId) list = [SP[3], SP[5], SP[7], ...list.filter((x) => x !== SP[3] && x !== SP[5] && x !== SP[7])]
-    else if (pathname === '/overview' && regionId) {
-      const r = SNAPSHOT.regions.find((x) => x.id === regionId)!
-      list = [{ en: `Which substations need attention in ${r.name.en}?`, ar: `أي المحطات تحتاج انتباهاً في ${r.name.ar}؟` }, ...list.filter((x) => x !== SP[2])]
-    }
-    const rest = SP.filter((x) => !list.includes(x))
-    if (!followUp) return [...list, ...rest].slice(0, 9)
-    const lead = last.length ? last : FOLLOW_UPS
-    return [...lead, ...list, ...rest].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
-  }, [pathname, regionId, substationId, followUp, last, report, expertId, slice])
+    if (report) return [...(followUp ? last : []), ...REPORT_PROMPTS].filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 6)
+    const e = expertById(expertId)
+    const a = airportId ? airportById(airportId) : undefined
+    const local = a ? [L(`How is ${a.name.en} doing?`, `ما وضع ${a.name.ar}؟`)] : []
+    const list = [...(followUp ? last : []), ...local, ...(ROUTE_PROMPTS[pathname] ?? []), ...e.starters]
+    return list.filter((q, i, all) => all.findIndex((x) => x.en === q.en) === i).slice(0, 8)
+  }, [pathname, airportId, followUp, last, report, expertId])
 }
 
 export function ExpertPanel() {
   const { t, p, locale } = useT()
   const chatCount = useApp((s) => s.chat.length)
-  const substationId = useApp((s) => s.substationId)
-  const regionId = useApp((s) => s.regionId)
+  const airportId = useApp((s) => s.airportId)
   const mode = useApp((s) => s.expertMode)
   const expert = expertById(useApp((s) => s.expertId))
-  const ss = SNAPSHOT.substations.find((s) => s.id === substationId)
-  const region = SNAPSHOT.regions.find((r) => r.id === regionId)
+  const ap = airportId ? airportById(airportId) : undefined
   const prompts = useContextPrompts(chatCount > 0)
   const report = useApp((s) => s.view === 'report')
   if (report) return <ReportChatPanel prompts={prompts} />
@@ -67,7 +62,7 @@ export function ExpertPanel() {
             {p(expert.persona)} · {p(expert.name)}
           </h2>
           <div className="truncate text-[0.72rem] text-muted">
-            {t('scope')}: {report ? (locale === 'ar' ? 'التقرير الحالي' : "Today's report") : ss ? p(ss.name) : region ? p(region.name) : t('national')}
+            {t('scope')}: {report ? (locale === 'ar' ? 'التقرير الحالي' : "Today's report") : ap ? p(ap.name) : t('national')}
             {mode.kind === 'model' && mode.model && (
               <span className="ms-1.5" data-testid="expert-model" dir="ltr">
                 · {mode.model}
@@ -110,8 +105,8 @@ function ReportChatPanel({ prompts }: { prompts: { en: string; ar: string }[] })
         welcome={
           <div className="rounded-2xl bg-se-surface p-4 text-[0.88rem] leading-relaxed text-[#33476E]" data-testid="report-bot-intro">
             {p({
-              en: 'Ask about the outages, substations and feeders in this report, by region, department and office, for yesterday and today. Customers, causes, durations, history and costs are not in this report; switch to With Digital Experts for those.',
-              ar: 'اسأل عن الانقطاعات والمحطات والمغذيات في هذا التقرير، حسب المنطقة والإدارة والمكتب، لأمس واليوم. العملاء والأسباب والمدد والسجل والتكاليف ليست في هذا التقرير؛ انتقل إلى الخبراء الرقميين لذلك.',
+              en: "Ask about today's flights, delays, cancellations and passengers by airport. Forecasts, capacity, rail, cargo and causes are not in this report; switch to With Digital Experts for those.",
+              ar: 'اسأل عن رحلات اليوم وتأخيراتها وإلغاءاتها ومسافريها حسب المطار. التوقعات والطاقة والقطار والشحن والأسباب ليست في هذا التقرير؛ انتقل إلى الخبراء الرقميين لذلك.',
             })}
           </div>
         }

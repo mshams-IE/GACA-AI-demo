@@ -1,7 +1,7 @@
 import { Handle, Position, ReactFlow, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
 import {
   Activity, AlertTriangle, BookOpen, Bot, Building2, CheckCircle2, Cloud, Cog, Database, FileText, Gauge, Layers, MapIcon, MessageSquare,
-  Pause, Play, RadioTower, Route, Server, ShieldCheck, Sparkles, Sun, Table2, Waypoints, Workflow, Wrench, X, Zap,
+  Bus, Landmark, Package, Pause, Plane, Play, RadioTower, TrainFront, Route, Server, ShieldCheck, Sparkles, Sun, Table2, Waypoints, Workflow, Wrench, X, Zap,
 } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../app/i18n'
@@ -9,17 +9,18 @@ import { CountUp } from '../features/shared/CountUp'
 import { activeRun, useApp } from '../app/store'
 import { go } from '../app/controllers'
 import type { Bilingual } from '../domain/types'
-import { SUGGESTED_PROMPTS } from '../services/expert'
+import { EXPERTS } from '../features/experts/catalog'
 import {
   COMPONENTS, DEPLOYMENT, FLOWS, FLOW_COLOR, FLOW_LABEL, LANES, LANE_H, LANE_W, NODE_W, SDX_Y, STATUS_LABEL, TOTAL_W, VALUES, laneX,
   type ArchComponent, type Deployment, type FlowKind,
 } from '../features/architecture/archModel'
 import { FlowEdge, type FlowEdgeData } from '../features/architecture/FlowEdge'
-import { incidentTrace, lineageChain, questionTrace, type Trace } from '../features/architecture/traces'
+import { hajjTrace, lineageChain, questionTrace, type Trace } from '../features/architecture/traces'
 import { prefersReducedMotion } from '../features/shared/motion'
 import { PageHeader } from './OverviewPage'
 
 const ICONS: Record<string, typeof Bot> = {
+  plane: Plane, train: TrainFront, bus: Bus, package: Package, landmark: Landmark,
   radio: RadioTower, alert: AlertTriangle, map: MapIcon, gauge: Gauge, wrench: Wrench, sun: Sun, workflow: Workflow, layers: Layers, zap: Zap,
   cog: Cog, database: Database, table: Table2, sparkles: Sparkles, bot: Bot, activity: Activity, book: BookOpen, message: MessageSquare,
   file: FileText, shield: ShieldCheck,
@@ -112,7 +113,11 @@ function Legend({ locale }: { locale: 'en' | 'ar' }) {
         <span className="inline-block h-3 w-5 rounded border-2 border-dashed border-se-line" />
         {STATUS_LABEL.target[locale]}
       </span>
-      <span className="flex items-center gap-1.5 text-muted">
+      <span className="flex items-center gap-1.5 text-muted" data-testid="legend-existing">
+        <span className="inline-block h-3 w-3 rounded bg-se-pale ring-1 ring-se-blue/40" />
+        {STATUS_LABEL.reference[locale]}
+      </span>
+      <span className="flex items-center gap-1.5 text-muted" data-testid="legend-proposed">
         <span className="inline-block h-3 w-3 rounded bg-[#E3F7F0] ring-1 ring-[#0E8A66]/40" />
         {STATUS_LABEL.inBuild[locale]}
       </span>
@@ -257,7 +262,7 @@ export function ArchitecturePage() {
 
   useEffect(() => {
     if (!traceRequest) return
-    if (traceRequest.kind === 'incident') start(incidentTrace())
+    if (traceRequest.kind === 'hajj') start(hajjTrace())
     useApp.setState({ archTraceRequest: undefined })
   }, [traceRequest])
 
@@ -326,13 +331,13 @@ export function ArchitecturePage() {
   )
 
   const selectedComp = COMPONENTS.find((c) => c.id === selected)
-  const prompts = SUGGESTED_PROMPTS.slice(0, 6)
+  const prompts = EXPERTS[0].starters.slice(0, 6)
 
   return (
     <div className="flex min-h-full flex-col gap-4 p-6" data-testid="page-architecture">
       <PageHeader
         title={locale === 'ar' ? 'البنية التقنية' : 'Technology Architecture'}
-        subtitle={locale === 'ar' ? 'من القاطع في المحطة إلى إجابة الخبير — على منصة Cloudera من البداية إلى النهاية' : 'From the substation breaker to the expert’s answer — on Cloudera, end to end'}
+        subtitle={locale === 'ar' ? 'من بيانات الجهات الخمس إلى قرار تنفيذي: مستودع كلاوديرا القائم مع قدرات الذكاء الاصطناعي المقترحة' : 'From five providers’ data to an executive decision: the existing Cloudera lakehouse plus the proposed AI capabilities'}
       >
         <div className="flex flex-wrap items-center gap-2">
           <div className="seg" role="group" aria-label="deployment">
@@ -350,8 +355,8 @@ export function ArchitecturePage() {
       </PageHeader>
 
       <div className="flex flex-wrap items-center gap-2" data-testid="arch-controls">
-        <button type="button" className="btn btn-primary" onClick={() => start(incidentTrace())} data-testid="trace-incident">
-          <Zap size={16} /> {locale === 'ar' ? 'تتبع حادث 13:05' : 'Trace the 13:05 incident'}
+        <button type="button" className="btn btn-primary" onClick={() => start(hajjTrace())} data-testid="trace-hajj">
+          <Zap size={16} /> {locale === 'ar' ? 'تتبع إنذار جدة' : 'Trace the Jeddah warning'}
         </button>
         <div className="flex items-center gap-1.5 rounded-full border border-se-line bg-white p-1 ps-3">
           <Waypoints size={16} className="text-se-blue" />

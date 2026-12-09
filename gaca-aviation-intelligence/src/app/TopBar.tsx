@@ -2,11 +2,9 @@ import { Clapperboard, Palette, Maximize, Minimize, MonitorPlay, Pause, Play, Ro
 import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { BRANDS, useBrand, useBrandStore, type BrandId } from './brand'
-import { SNAPSHOT } from '../data/snapshot'
-import { formatDate, formatTime, toMs, type TimeWindow } from '../domain/time'
-import { Segmented } from '../features/shared/ui'
+import { formatDate, formatTime } from '../domain/time'
 import { useT } from './i18n'
-import { useApp } from './store'
+import { DEFAULT_CLOCK, REPLAY_END, useApp } from './store'
 import { ViewSwitch } from '../features/report/ReportViews'
 
 function ClockControl() {
@@ -19,9 +17,9 @@ function ClockControl() {
   const setSpeed = useApp((s) => s.setClockSpeed)
   const live = useApp((s) => s.clockLive)
   const setLive = useApp((s) => s.setClockLive)
-  const start = toMs(SNAPSHOT.replayStartUtc)
-  const end = toMs(SNAPSHOT.replayEndUtc)
-  const atDefault = Math.abs(clockMs - toMs(SNAPSHOT.defaultClockUtc)) < 60_000
+  const start = DEFAULT_CLOCK
+  const end = REPLAY_END
+  const atDefault = Math.abs(clockMs - DEFAULT_CLOCK) < 60_000
   return (
     <div className="flex items-center gap-2 rounded-2xl border border-se-line bg-se-surface px-2 py-1.5 sm:gap-3 sm:px-3" data-testid="clock">
       <button
@@ -56,7 +54,7 @@ function ClockControl() {
         dir="ltr"
       />
       <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="hidden rounded-md bg-transparent text-[0.8rem] text-muted xl:block" aria-label="replay speed">
-        {[60, 120, 300, 600].map((s) => (
+        {[600, 1800, 3600, 7200].map((s) => (
           <option key={s} value={s}>
             ×{s}
           </option>
@@ -71,7 +69,7 @@ function ClockControl() {
         </button>
       </div>
       {!atDefault && !live && (
-        <button type="button" onClick={() => { setPlaying(false); setClock(toMs(SNAPSHOT.defaultClockUtc)) }} className="text-muted hover:text-se-blue" aria-label={t('resetClock')} title={t('resetClock')}>
+        <button type="button" onClick={() => { setPlaying(false); setClock(DEFAULT_CLOCK) }} className="text-muted hover:text-se-blue" aria-label={t('resetClock')} title={t('resetClock')}>
           <RotateCcw size={16} />
         </button>
       )}
@@ -86,7 +84,7 @@ export function BrandLogo({ className = '', wordmarkClassName = 'h-[1.2rem] w-au
   return <img src={brand.logo[locale]} alt={brand.name[locale]} data-shape={brand.logoShape} className={brand.logoShape === 'wordmark' ? wordmarkClassName : className} data-testid="brand-logo" />
 }
 
-/** One tap switches between Cloudera and the original SE branding; the choice is remembered on this screen. */
+/** One tap switches between Cloudera and the provisional GACA palette; the choice is remembered on this screen. */
 function BrandSwitch() {
   const brand = useBrandStore((s) => s.brand)
   const setBrand = useBrandStore((s) => s.setBrand)
@@ -106,8 +104,6 @@ export function TopBar() {
   const { t, locale } = useT()
   const brand = useBrand()
   const setLocale = useApp((s) => s.setLocale)
-  const window = useApp((s) => s.window)
-  const setWindow = useApp((s) => s.setWindow)
   const scale = useApp((s) => s.scale)
   const setScale = useApp((s) => s.setScale)
   const presenterOpen = useApp((s) => s.presenterOpen)
@@ -129,22 +125,15 @@ export function TopBar() {
       {/* A wide wordmark leaves little room: the title then shows only on wide screens. */}
       <div className={`me-auto hidden min-w-0 border-s border-se-line ps-4 leading-tight ${brand.logoShape === 'wordmark' ? 'min-[1760px]:block' : 'sm:block'}`}>
         <h1 className="truncate text-[1.45rem] font-semibold tracking-tight text-se-navy">{t('appTitle')}</h1>
-        <div className="truncate text-[0.85rem] text-muted">{t('expertName')}</div>
+        <div className="truncate text-[0.85rem] text-muted">{t('appOwner')} · {t('synthetic')}</div>
       </div>
       {brand.logoShape === 'wordmark' && <span className="me-auto min-[1760px]:hidden" aria-hidden />}
       <ViewSwitch />
-      <div className={report ? 'hidden' : 'hidden whitespace-nowrap min-[1700px]:block'}>
-        <Segmented<TimeWindow>
-          ariaLabel="time window"
-          value={window}
-          onChange={setWindow}
-          options={[
-            { value: 'today', label: t('windowToday') },
-            { value: '6h', label: t('window6h') },
-            { value: '24h', label: t('window24h') },
-          ]}
-        />
-      </div>
+      {brand.provisional && (
+        <span className="chip hidden bg-sev-amber-soft !text-[0.68rem] text-[#7a4d00] lg:inline-flex" title={t('provisional')} data-testid="provisional-brand">
+          {t('provisional')}
+        </span>
+      )}
       <ClockControl />
       <div className="flex items-center gap-1.5">
         <BrandSwitch />

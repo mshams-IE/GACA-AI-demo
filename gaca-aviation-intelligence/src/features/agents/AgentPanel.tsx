@@ -1,7 +1,8 @@
 import { Background, Handle, Position, ReactFlow, useReactFlow, useStore, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { Bot, Maximize2, Play, Square, Timer, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
-import { SNAPSHOT } from '../../data/snapshot'
+import { airportById } from '../../data/aviation/master'
+import { SCENARIO_LABEL, type ScenarioId } from '../../domain/models/hajjModel'
 import type { AgentRun, AgentStepId, StepRun } from '../../domain/types'
 import { runEstimateSeconds, STEP_DEPS, STEP_ORDER, STEP_TOOL, stepLabel } from '../../services/orchestrator'
 import { cancelInvestigation, go, startInvestigation } from '../../app/controllers'
@@ -12,10 +13,12 @@ import { ROBOT_STATUS, RobotAvatar } from './RobotAvatar'
 
 const SHORT: Record<AgentStepId, { en: string; ar: string }> = {
   orchestrator: { en: 'Orchestrator', ar: 'المنسق' },
-  topology: { en: 'Topology', ar: 'الطوبولوجيا' },
-  diagnostics: { en: 'Diagnostics', ar: 'التشخيص' },
-  customer: { en: 'Customers', ar: 'العملاء' },
-  planning: { en: 'Planning', ar: 'التخطيط' },
+  airports: { en: 'Airports', ar: 'المطارات' },
+  mobility: { en: 'Rail & ground', ar: 'القطار والنقل' },
+  cargo: { en: 'Cargo', ar: 'الشحن' },
+  readiness: { en: 'Readiness', ar: 'الجاهزية' },
+  forecast: { en: 'Predictive risk', ar: 'التنبؤ' },
+  simulation: { en: 'Simulation', ar: 'المحاكاة' },
   validation: { en: 'Validation', ar: 'التحقق' },
   briefing: { en: 'Briefing', ar: 'الإحاطة' },
 }
@@ -72,31 +75,36 @@ const nodeTypes = { step: StepNode }
 function layout(compact: boolean, rtl: boolean): Record<AgentStepId, { x: number; y: number }> {
   const m = rtl ? -1 : 1
   if (compact) {
-    const dx = 196
+    const dx = 188
+    const row = (i: number) => (i - 1.5) * dx * m
     return {
-      orchestrator: { x: 0, y: 0 },
-      topology: { x: -dx * m, y: 118 },
-      diagnostics: { x: 0, y: 118 },
-      customer: { x: dx * m, y: 118 },
-      planning: { x: -dx * m, y: 246 },
-      validation: { x: 0, y: 246 },
-      briefing: { x: dx * m, y: 246 },
+      orchestrator: { x: row(1.5), y: 0 },
+      airports: { x: row(0), y: 118 },
+      mobility: { x: row(1), y: 118 },
+      cargo: { x: row(2), y: 118 },
+      readiness: { x: row(3), y: 118 },
+      forecast: { x: row(0), y: 246 },
+      simulation: { x: row(1), y: 246 },
+      validation: { x: row(2), y: 246 },
+      briefing: { x: row(3), y: 246 },
     }
   }
-  const col = (i: number) => (rtl ? (4 - i) * 300 : i * 300)
+  const col = (i: number) => (rtl ? (5 - i) * 290 : i * 290)
   return {
-    orchestrator: { x: col(0), y: 150 },
-    topology: { x: col(1), y: 0 },
-    diagnostics: { x: col(1), y: 150 },
-    customer: { x: col(1), y: 300 },
-    planning: { x: col(2), y: 150 },
-    validation: { x: col(3), y: 150 },
-    briefing: { x: col(4), y: 150 },
+    orchestrator: { x: col(0), y: 195 },
+    airports: { x: col(1), y: 0 },
+    mobility: { x: col(1), y: 130 },
+    cargo: { x: col(1), y: 260 },
+    readiness: { x: col(1), y: 390 },
+    forecast: { x: col(2), y: 195 },
+    simulation: { x: col(3), y: 195 },
+    validation: { x: col(4), y: 195 },
+    briefing: { x: col(5), y: 195 },
   }
 }
 
-/** In the compact layout the last three steps run along one row and connect side to side. */
-const SIDE_EDGES = new Set(['planning-validation', 'validation-briefing'])
+/** In the compact layout the last four steps run along one row and connect side to side. */
+const SIDE_EDGES = new Set(['forecast-simulation', 'simulation-validation', 'validation-briefing'])
 
 function emptySteps(): StepRun[] {
   return STEP_ORDER.map((id) => ({ id, state: 'queued', dependsOn: STEP_DEPS[id], attempts: 0, toolCalls: [], assumptions: [] }))
@@ -190,7 +198,7 @@ function RunHeader({ run }: { run?: AgentRun }) {
           <h2 className="truncate text-[1.02rem] font-semibold">{t('opsTeam')}</h2>
         </div>
         <div className="num truncate text-[0.72rem] text-muted" data-testid="run-meta">
-          {run ? `${run.id} · ${done}/7 · ${run.scope.incidentId}` : locale === 'ar' ? 'جاهز' : 'Ready'}
+          {run ? `${run.id} · ${done}/${run.steps.length} · ${run.scope.airportId}` : locale === 'ar' ? 'جاهز' : 'Ready'}
           {runState && <span className="ms-1">· {STEP_STATE_STYLE[runState][locale]}</span>}
         </div>
       </div>
@@ -213,10 +221,11 @@ function RunHeader({ run }: { run?: AgentRun }) {
 }
 
 const PHASE: { steps: AgentStepId[]; label: { en: string; ar: string } }[] = [
-  { steps: ['briefing'], label: { en: 'Executive briefing', ar: 'الإحاطة التنفيذية' } },
-  { steps: ['validation'], label: { en: 'Validating the recommendation', ar: 'التحقق من التوصية' } },
-  { steps: ['planning'], label: { en: 'Response planning', ar: 'تخطيط الاستجابة' } },
-  { steps: ['topology', 'diagnostics', 'customer'], label: { en: 'Three specialists in parallel', ar: 'ثلاثة مختصين بالتوازي' } },
+  { steps: ['briefing'], label: { en: 'Drafting the action plan', ar: 'إعداد خطة العمل' } },
+  { steps: ['validation'], label: { en: 'Validating against standards', ar: 'التحقق مقابل المعايير' } },
+  { steps: ['simulation'], label: { en: 'Simulating interventions', ar: 'محاكاة التدخلات' } },
+  { steps: ['forecast'], label: { en: 'Forecasting risk', ar: 'التنبؤ بالمخاطر' } },
+  { steps: ['airports', 'mobility', 'cargo', 'readiness'], label: { en: 'Four specialists in parallel', ar: 'أربعة مختصين بالتوازي' } },
   { steps: ['orchestrator'], label: { en: 'Gathering context', ar: 'جمع السياق' } },
 ]
 
@@ -288,8 +297,8 @@ function RunBanner({ run }: { run?: AgentRun }) {
       <div className="fade-up rounded-xl bg-[#E3F7F0] px-3 py-2 text-[0.82rem] text-[#0B5E47]" data-testid="recommendation-ready">
         <div className="font-semibold">{p(run.recommendation.headline)}</div>
         <div className="mt-1 flex gap-3 text-[0.78rem]">
-          <button type="button" className="font-semibold underline" onClick={() => go('/planning')}>
-            {t('navPlanning')}
+          <button type="button" className="font-semibold underline" onClick={() => go('/simulator')}>
+            {t('navSimulator')}
           </button>
           <button type="button" className="font-semibold underline" onClick={() => go('/briefs')}>
             {t('navBriefs')}
@@ -422,8 +431,8 @@ export function AgentExpanded() {
   const setFailure = useApp((s) => s.setFailure)
   const scopeLine = useMemo(() => {
     if (!run) return ''
-    const ss = SNAPSHOT.substations.find((s) => s.id === run.scope.substationId)
-    return `${ss ? p(ss.name) : ''} · ${run.scope.incidentId} · SAR ${run.scope.budgetSarM}M · ${run.scope.windowHours} h · +${run.scope.demandGrowthPct}%`
+    const a = airportById(run.scope.airportId)
+    return `${a ? p(a.name) : run.scope.airportId} · ${p(SCENARIO_LABEL[run.scope.scenarioId as ScenarioId] ?? SCENARIO_LABEL.none)} · ${run.scope.snapshotVersion}`
   }, [run, p])
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-se-surface/95 p-6 backdrop-blur-sm" role="dialog" aria-modal="true" data-testid="agents-expanded">
@@ -450,7 +459,7 @@ export function AgentExpanded() {
               data-testid="failure-select"
             >
               <option value="">{t('none')}</option>
-              {(['topology', 'diagnostics', 'customer', 'planning'] as AgentStepId[]).flatMap((s) =>
+              {(['airports', 'mobility', 'cargo', 'readiness', 'simulation'] as AgentStepId[]).flatMap((s) =>
                 (['transient', 'permanent'] as const).map((m) => (
                   <option key={`${s}:${m}`} value={`${s}:${m}`}>
                     {p(stepLabel(s))} · {t(m)}

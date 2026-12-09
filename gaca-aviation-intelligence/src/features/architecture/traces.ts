@@ -1,7 +1,4 @@
-import { SNAPSHOT } from '../../data/snapshot'
-import { interruptedCustomers } from '../../domain/analytics'
-import { IDX, feederStatus, telemetryAt } from '../../domain/network'
-import { formatTime, toMs } from '../../domain/time'
+import { storyFacts } from '../../domain/facts'
 import type { AgentRun, AgentStepId, Bilingual } from '../../domain/types'
 import { classify } from '../../services/expert'
 import { STEP_TOOL } from '../../services/orchestrator'
@@ -20,91 +17,65 @@ export interface TraceHop {
 }
 
 export interface Trace {
-  id: 'incident' | 'question'
+  id: 'hajj' | 'question'
   title: Bilingual
   hops: TraceHop[]
   finale?: { label: Bilingual; value: number }
 }
 
-const INCIDENT_ID = 'INC-RYD-0812-01'
-const SS = 'SS-RYD-247'
-const TX = 'TX-RYD-247-A'
-
-export function incidentTrace(): Trace {
-  const tx = IDX.transformer.get(TX)!
-  const trip = toMs(tx.trippedAtUtc!)
-  const after = trip + 60_000
-  const tel = telemetryAt(TX, trip)
-  const cust = interruptedCustomers(after, { substationId: SS }, INCIDENT_ID)
-  const ss = IDX.substation.get(SS)!
-  const feedersOut = ss.feederIds.filter((f) => feederStatus(f, after) !== 'energised').length
-  const at = (l: 'en' | 'ar') => formatTime(trip, l)
+/** From five providers' records to the Jeddah warning, hop by hop; every figure comes from the models. */
+export function hajjTrace(): Trace {
+  const f = storyFacts()
   return {
-    id: 'incident',
-    title: L('Trace the 13:05 transformer trip', 'تتبع فصل المحول الساعة 13:05'),
-    finale: { label: L('connections interrupted, deduplicated', 'توصيلة منقطعة دون تكرار'), value: cust.connections },
+    id: 'hajj',
+    title: L('Trace the Jeddah early warning', 'تتبع الإنذار المبكر لجدة'),
+    finale: { label: L('hours of warning before the breach', 'ساعة إنذار قبل التجاوز'), value: f.breachInHours },
     hops: [
       {
-        nodes: ['scada'],
+        nodes: ['airports', 'sar', 'motls', 'sal', 'matarat'],
         edges: [],
-        title: L('Breaker opens at North Riyadh 247', 'فتح القاطع في شمال الرياض 247'),
-        detail: L(`${TX} overtemperature protection at ${at('en')}; top-oil ${tel.topOilC.toFixed(1)} °C.`, `حماية الحرارة للمحول ${TX} الساعة ${at('ar')}؛ الزيت العلوي ${tel.topOilC.toFixed(1)} °م.`),
-        code: `52-${TX} OPEN`,
-        ms: 1500,
+        title: L('Five organisations, five datasets', 'خمس جهات وخمس مجموعات بيانات'),
+        detail: L('Schedules, Haramain seats, the bus plan, cargo handling and maintenance windows arrive separately.', 'تصل الجداول ومقاعد الحرمين وخطة الحافلات ومناولة الشحن ونوافذ الصيانة بشكل منفصل.'),
+        code: 'airports · sar · motls · sal · matarat',
+        ms: 1600,
       },
       {
         nodes: ['nifi'],
-        edges: ['scada-nifi'],
+        edges: ['airports-nifi', 'sar-nifi', 'motls-nifi', 'sal-nifi', 'matarat-nifi'],
         title: L('Ingested with provenance', 'استيعاب مع تتبع المصدر'),
-        detail: L('The SCADA flow normalises the event and stamps its source and time.', 'يوحد تدفق سكادا الحدث ويختمه بمصدره ووقته.'),
-        code: 'flow: scada-events',
+        detail: L('DataFlow stamps each record with its source and time, under SDX policies.', 'يختم تدفق البيانات كل سجل بمصدره ووقته ضمن سياسات SDX.'),
+        code: 'flow: provider-feeds',
         ms: 1300,
       },
       {
-        nodes: ['kafka'],
-        edges: ['nifi-kafka'],
-        title: L('Published to the event backbone', 'نشر إلى عمود الأحداث'),
-        detail: L('Ordered and durable, so the investigation can replay it exactly.', 'مرتب ومتين لتتمكن عملية التحقيق من إعادة تشغيله بدقة.'),
-        code: 'topic: grid.scada.events',
-        ms: 1300,
-      },
-      {
-        nodes: ['flink'],
-        edges: ['kafka-flink'],
-        title: L('Streaming rule opens the incident', 'قاعدة التدفق تفتح الحادث'),
-        detail: L(`Breaker open + top-oil above trip setting → ${INCIDENT_ID}, critical.`, `قاطع مفتوح + زيت علوي فوق حد الفصل ← ${INCIDENT_ID}، حرج.`),
-        code: 'rule: transformer_thermal_trip',
+        nodes: ['cde', 'iceberg'],
+        edges: ['nifi-cde', 'cde-iceberg', 'nifi-kafka', 'kafka-iceberg'],
+        title: L('Joined on airport, date and hour', 'الربط بالمطار والتاريخ والساعة'),
+        detail: L('One hourly Jeddah table across all five providers, versioned in Iceberg.', 'جدول ساعي واحد لجدة عبر الجهات الخمس، بإصدارات في Iceberg.'),
+        code: 'iceberg: jed_hourly_joined',
         ms: 1600,
       },
       {
-        nodes: ['oms', 'iceberg'],
-        edges: ['flink-iceberg', 'oms-nifi', 'kafka-iceberg'],
-        title: L('Incident and interruptions recorded', 'تسجيل الحادث والانقطاعات'),
-        detail: L(`${feedersOut} feeders interrupted; OMS records joined to the incident in Iceberg.`, `انقطاع ${feedersOut} مغذيات؛ دمج سجلات إدارة الانقطاعات مع الحادث في Iceberg.`),
-        code: 'ops.incidents · ops.interruptions',
-        ms: 1600,
-      },
-      {
-        nodes: ['gis', 'cdw'],
-        edges: ['gis-nifi', 'iceberg-cdw'],
-        title: L('Customer impact calculated', 'حساب أثر العملاء'),
-        detail: L(`Feeder-to-customer mapping from GIS; ${cust.groups} customer groups, ${cust.critical} critical, counted once each.`, `ربط المغذيات بالعملاء من نظم المعلومات الجغرافية؛ ${cust.groups} مجموعات عملاء، ${cust.critical} حرجة، تُحسب مرة واحدة.`),
-        code: 'view: customer_impact',
-        ms: 1600,
-      },
-      {
-        nodes: ['agents', 'models', 'rag'],
-        edges: ['flink-agents', 'cdw-agents', 'models-agents', 'rag-agents'],
-        title: L('Operations agents start investigating', 'وكلاء العمليات يبدأون التحقيق'),
-        detail: L('Topology, diagnostics and customer agents work in parallel with the thermal model and procedures.', 'يعمل وكلاء الطوبولوجيا والتشخيص والعملاء بالتوازي مع النموذج الحراري والإجراءات.'),
-        code: 'getIncidentContext → 3 specialists',
+        nodes: ['models'],
+        edges: ['iceberg-models'],
+        title: L('Forecast and simulate', 'التنبؤ والمحاكاة'),
+        detail: L(`Demand reaches ${Math.round(f.peakUtil * 100)}% of declared capacity on ${f.peakDate}; waits pass 60 minutes in ${f.breachInHours} hours.`, `يصل الطلب إلى ${Math.round(f.peakUtil * 100)}% من الطاقة المعلنة في ${f.peakDate}؛ ويتجاوز الانتظار 60 دقيقة بعد ${f.breachInHours} ساعة.`),
+        code: 'simulate(levers=none) · 216 hours',
         ms: 1800,
       },
       {
-        nodes: ['inference', 'expert'],
-        edges: ['agents-inference', 'agents-expert'],
-        title: L('Executive screen updates', 'تحديث الشاشة التنفيذية'),
-        detail: L('The incident, KPIs and map update; the expert is ready to answer.', 'تتحدث بيانات الحادث والمؤشرات والخريطة؛ والخبير جاهز للإجابة.'),
+        nodes: ['agents', 'rag'],
+        edges: ['models-agents', 'rag-agents', 'cdw-agents', 'iceberg-cdw'],
+        title: L('Specialists build the case', 'المختصون يبنون الحالة'),
+        detail: L(`Nine agents compare five scenarios and ${f.optimizedEvaluated.toLocaleString('en-US')} lever packages, then validate the cheapest that meets both thresholds.`, `يقارن تسعة وكلاء خمسة سيناريوهات و${f.optimizedEvaluated.toLocaleString('en-US')} حزمة روافع، ثم يتحققون من أقلها تكلفة مع الوفاء بالحدين.`),
+        code: 'forecast → simulation → validation',
+        ms: 1800,
+      },
+      {
+        nodes: ['inference', 'expert', 'briefs'],
+        edges: ['agents-inference', 'agents-expert', 'agents-briefs'],
+        title: L('Warning and plan, for human approval', 'إنذار وخطة للاعتماد البشري'),
+        detail: L(`The executive sees the Jeddah warning and a SAR ${f.scenarios.optimized.costSarM}M action plan with an owner for every measure.`, `يرى التنفيذي إنذار جدة وخطة عمل بتكلفة ${f.scenarios.optimized.costSarM} مليون ريال مع مسؤول لكل إجراء.`),
         ms: 1600,
       },
     ],
@@ -113,28 +84,14 @@ export function incidentTrace(): Trace {
 
 const TOOL_NODES: Record<AgentStepId, string[]> = {
   orchestrator: ['flink', 'iceberg'],
-  topology: ['iceberg'],
-  diagnostics: ['iceberg', 'models'],
-  customer: ['cdw'],
-  planning: ['models'],
-  validation: ['sdx'],
+  airports: ['cdw'],
+  mobility: ['iceberg'],
+  cargo: ['iceberg'],
+  readiness: ['cdw'],
+  forecast: ['models'],
+  simulation: ['models'],
+  validation: ['sdx', 'rag'],
   briefing: ['inference', 'briefs'],
-}
-
-const INTENT_LABEL: Partial<Record<ReturnType<typeof classify>, Bilingual>> = {
-  concern_now: L('current concerns', 'المخاوف الحالية'),
-  region_impact: L('regional impact', 'الأثر الإقليمي'),
-  attention: L('substations needing attention', 'المحطات التي تحتاج انتباهاً'),
-  substation_status: L('substation status', 'حالة المحطة'),
-  cause: L('cause analysis', 'تحليل السبب'),
-  customers: L('customer impact', 'أثر العملاء'),
-  critical_facility: L('critical facilities', 'المنشآت الحرجة'),
-  second_trip: L('second-trip risk', 'خطر الفصل الثاني'),
-  restoration_eta: L('restoration time', 'وقت الاستعادة'),
-  compare_options: L('option comparison', 'مقارنة الخيارات'),
-  budget_change: L('budget change', 'تغيير الميزانية'),
-  demand_scenario: L('demand scenario', 'سيناريو الطلب'),
-  brief: L('executive brief', 'الملخص التنفيذي'),
 }
 
 function stepMs(run: AgentRun | undefined, ids: AgentStepId[]) {
@@ -149,85 +106,52 @@ function stepMs(run: AgentRun | undefined, ids: AgentStepId[]) {
 
 export function questionTrace(question: string, run?: AgentRun): Trace {
   const intent = classify(question)
-  const il = INTENT_LABEL[intent] ?? L('general question', 'سؤال عام')
   const tools = (ids: AgentStepId[]) => ids.map((id) => STEP_TOOL[id]).join(' · ')
   const usable = run && run.state === 'completed' ? run : undefined
   return {
     id: 'question',
     title: L('Trace a question', 'تتبع سؤال'),
     hops: [
+      { nodes: ['expert'], edges: [], title: L('The question arrives', 'وصول السؤال'), detail: L(question, question), ms: 1300 },
+      { nodes: ['agents', 'inference'], edges: ['agents-expert', 'agents-inference'], title: L('Understood and routed', 'الفهم والتوجيه'), detail: L('The orchestrator recognises the question type and picks the specialists it needs.', 'يتعرف المنسق على نوع السؤال ويختار المختصين اللازمين.'), code: `intent: ${intent}`, ms: 1500 },
+      { nodes: ['agents', ...TOOL_NODES.orchestrator], edges: ['flink-agents'], title: L('Context', 'السياق'), detail: L('Clock, data snapshot and airport in scope.', 'الوقت ولقطة البيانات والمطار ضمن النطاق.'), code: tools(['orchestrator']), ms: 1300, measuredMs: stepMs(usable, ['orchestrator']) },
       {
-        nodes: ['expert'],
-        edges: [],
-        title: L('Question asked', 'طرح السؤال'),
-        detail: L(`“${question}” with the current screen scope.`, `«${question}» مع نطاق الشاشة الحالي.`),
-        ms: 1300,
-      },
-      {
-        nodes: ['agents', 'inference'],
-        edges: ['agents-expert', 'agents-inference'],
-        title: L('Understood and planned', 'الفهم والتخطيط'),
-        detail: L(`Intent: ${il.en}. The model chooses which tools to call; it does not produce numbers itself.`, `الغرض: ${il.ar}. يختار النموذج الأدوات المطلوبة ولا ينتج الأرقام بنفسه.`),
-        code: `intent: ${intent}`,
-        ms: 1500,
-      },
-      {
-        nodes: ['agents', ...TOOL_NODES.orchestrator],
-        edges: ['flink-agents'],
-        title: L('Incident context', 'سياق الحادث'),
-        detail: L('Live incident state and its timeline.', 'حالة الحادث الحية وجدوله الزمني.'),
-        code: tools(['orchestrator']),
-        ms: 1300,
-        measuredMs: stepMs(usable, ['orchestrator']),
-      },
-      {
-        nodes: ['agents', 'iceberg', 'models', 'cdw'],
-        edges: ['cdw-agents', 'models-agents', 'iceberg-cdw', 'iceberg-models'],
-        title: L('Specialists in parallel', 'المتخصصون بالتوازي'),
-        detail: L('Network topology, transformer condition and customer impact from governed tables.', 'طوبولوجيا الشبكة وحالة المحولات وأثر العملاء من الجداول المحكومة.'),
-        code: tools(['topology', 'diagnostics', 'customer']),
+        nodes: ['agents', 'iceberg', 'cdw'],
+        edges: ['cdw-agents', 'iceberg-cdw'],
+        title: L('Four specialists read provider data', 'أربعة مختصين يقرؤون بيانات الجهات'),
+        detail: L('Airports, rail and ground, cargo and readiness run in parallel.', 'تعمل المطارات والقطار والنقل والشحن والجاهزية بالتوازي.'),
+        code: tools(['airports', 'mobility', 'cargo', 'readiness']),
         ms: 1800,
-        measuredMs: stepMs(usable, ['topology', 'diagnostics', 'customer']),
+        measuredMs: stepMs(usable, ['airports', 'mobility', 'cargo', 'readiness']),
       },
       {
-        nodes: ['agents', ...TOOL_NODES.planning, 'sdx'],
-        edges: ['models-agents', 'sdx-rag'],
-        title: L('Options checked against policy', 'فحص الخيارات مقابل السياسة'),
-        detail: L('Budget, window and limits; prerequisites and evidence validated before anything is recommended.', 'الميزانية والنافذة والحدود؛ والتحقق من الشروط والأدلة قبل أي توصية.'),
-        code: tools(['planning', 'validation']),
+        nodes: ['agents', 'models', 'sdx'],
+        edges: ['models-agents', 'iceberg-models', 'sdx-rag'],
+        title: L('Forecast, simulate and validate', 'التنبؤ والمحاكاة والتحقق'),
+        detail: L('Models give timing and options; validation checks thresholds and constraints.', 'تعطي النماذج التوقيت والخيارات؛ ويتحقق التحقق من الحدود والقيود.'),
+        code: tools(['forecast', 'simulation', 'validation']),
         ms: 1600,
-        measuredMs: stepMs(usable, ['planning', 'validation']),
+        measuredMs: stepMs(usable, ['forecast', 'simulation', 'validation']),
       },
-      {
-        nodes: ['inference', 'expert', 'briefs'],
-        edges: ['agents-inference', 'agents-expert', 'agents-briefs'],
-        title: L('Answer composed from tool results', 'صياغة الإجابة من نتائج الأدوات'),
-        detail: L('Every number in the answer is checked against the tool outputs, with evidence references.', 'يُطابق كل رقم في الإجابة مع مخرجات الأدوات، مع مراجع الأدلة.'),
-        code: tools(['briefing']),
-        ms: 1600,
-        measuredMs: stepMs(usable, ['briefing']),
-      },
+      { nodes: ['inference', 'expert', 'briefs'], edges: ['agents-inference', 'agents-expert', 'agents-briefs'], title: L('Grounded answer', 'إجابة مُسندة'), detail: L('Every figure in the answer is checked against tool results before it is shown.', 'يُطابق كل رقم في الإجابة مع نتائج الأدوات قبل عرضه.'), ms: 1600 },
     ],
   }
 }
 
 export interface LineageItem {
+  node: string
   label: Bilingual
   detail: Bilingual
-  node: string
 }
 
-export function lineageChain(clockMs: number): LineageItem[] {
-  const cust = interruptedCustomers(clockMs, { substationId: SS }, INCIDENT_ID)
-  const ss = IDX.substation.get(SS)!
-  const feedersOut = ss.feederIds.filter((f) => feederStatus(f, clockMs) !== 'energised').length
-  const tx = IDX.transformer.get(TX)!
+/** Where the headline figure in the action plan comes from, back to the provider records. */
+export function lineageChain(_clockMs?: number): LineageItem[] {
+  const f = storyFacts()
   return [
-    { node: 'briefs', label: L(`${cust.connections.toLocaleString('en-US')} connections in the executive brief`, `${cust.connections.toLocaleString('en-US')} توصيلة في الملخص التنفيذي`), detail: L('Brief section “Impact”', 'قسم «الأثر» في الملخص') },
-    { node: 'agents', label: L('calculateCustomerImpact', 'calculateCustomerImpact'), detail: L(`Deduplicated ${cust.rawRecordConnections.toLocaleString('en-US')} record-connections to ${cust.connections.toLocaleString('en-US')}`, `إزالة التكرار من ${cust.rawRecordConnections.toLocaleString('en-US')} إلى ${cust.connections.toLocaleString('en-US')}`) },
-    { node: 'cdw', label: L('view customer_impact', 'العرض customer_impact'), detail: L(`${cust.groups} customer groups, ${cust.critical} critical`, `${cust.groups} مجموعات عملاء، ${cust.critical} حرجة`) },
-    { node: 'iceberg', label: L('ops.interruptions', 'ops.interruptions'), detail: L(`${cust.records} interruption records on ${feedersOut} feeders`, `${cust.records} سجلات انقطاع على ${feedersOut} مغذيات`) },
-    { node: 'oms', label: L(`OMS ${INCIDENT_ID}`, `إدارة الانقطاعات ${INCIDENT_ID}`), detail: L('Interruption records per feeder', 'سجلات الانقطاع لكل مغذٍ') },
-    { node: 'scada', label: L(`Breaker event ${TX}`, `حدث القاطع ${TX}`), detail: L(`${formatTime(toMs(tx.trippedAtUtc!), 'en')} · ${SNAPSHOT.version}`, `${formatTime(toMs(tx.trippedAtUtc!), 'ar')} · ${SNAPSHOT.version}`) },
+    { node: 'briefs', label: L(`Breach in ${f.breachInHours} h in the action plan`, `تجاوز خلال ${f.breachInHours} ساعة في خطة العمل`), detail: L('Plan section “Risks”', 'قسم «المخاطر» في الخطة') },
+    { node: 'agents', label: L('forecast_risk · study_interventions', 'forecast_risk · study_interventions'), detail: L('Predictive and simulation specialists', 'مختصا التنبؤ والمحاكاة') },
+    { node: 'models', label: L('Hourly capacity model', 'نموذج الطاقة الساعي'), detail: L(`Peak ${Math.round(f.peakUtil * 100)}% on ${f.peakDate}`, `الذروة ${Math.round(f.peakUtil * 100)}% في ${f.peakDate}`) },
+    { node: 'iceberg', label: L('airports.passenger_processing ⋈ sar.haramain_seats ⋈ motls.hajj_bus_plan', 'airports.passenger_processing ⋈ sar.haramain_seats ⋈ motls.hajj_bus_plan'), detail: L('Joined on airport, date and hour', 'مربوطة بالمطار والتاريخ والساعة') },
+    { node: 'airports', label: L('Jeddah schedule and processing', 'جدول جدة والمعالجة'), detail: L('Provider record', 'سجل الجهة المزودة') },
   ]
 }

@@ -17,9 +17,9 @@ const DEFAULT_AZURE_API_VERSION = '2024-10-21'
 const ALLOWED_ROLES = new Set(['system', 'user', 'assistant', 'tool'])
 
 const GUARD = [
-  'Operate strictly as a Digital Expert for an electricity utility executive workspace.',
-  'Decline anything unrelated to grid operations, outages, substations, customer impact, restoration planning or how this solution works.',
-  'Never claim to operate equipment, switch, dispatch crews or contact customers.',
+  'Operate strictly as a Digital Expert for the GACA executive aviation intelligence workspace.',
+  'Decline anything unrelated to airport operations, Hajj readiness, rail and ground mobility, cargo, passenger experience, Vision 2030 aviation strategy, regulatory monitoring or how this solution works.',
+  'Never claim to instruct any entity, approve actions or make regulatory determinations; recommendations go to people for approval.',
 ].join(' ')
 
 function isAzureHost(base: string) {

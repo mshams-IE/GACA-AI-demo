@@ -1,56 +1,38 @@
-import { currentBrand } from '../../app/brand'
 import type { Bilingual, Locale } from '../../domain/types'
-import { formatDateTime } from '../../domain/time'
-import type { BriefDraft } from '../../services/tools'
-import { translate, type DictKey } from '../../app/i18n'
+import { orgById } from '../../data/aviation/master'
+import type { ActionPlan } from '../../services/tools'
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-export const BRIEF_SECTIONS: { key: DictKey; get: (b: BriefDraft) => Bilingual | Bilingual[] }[] = [
-  { key: 'situation', get: (b) => b.situation },
-  { key: 'impact', get: (b) => b.impact },
-  { key: 'cause', get: (b) => b.cause },
-  { key: 'recommendation', get: (b) => b.recommendation },
-  { key: 'decisions', get: (b) => b.decisions },
-  { key: 'risks', get: (b) => b.risks },
-  { key: 'assumptions', get: (b) => b.assumptions },
+export const PLAN_SECTIONS: { key: string; title: Bilingual; get: (b: ActionPlan) => Bilingual | Bilingual[] }[] = [
+  { key: 'summary', title: { en: 'Executive summary', ar: 'الملخص التنفيذي' }, get: (b) => b.summary },
+  { key: 'risks', title: { en: 'Risks', ar: 'المخاطر' }, get: (b) => b.risks },
+  { key: 'factors', title: { en: 'Contributing factors by organisation', ar: 'العوامل المساهمة حسب الجهة' }, get: (b) => b.factors },
+  { key: 'impact', title: { en: 'Impact without intervention', ar: 'الأثر دون تدخل' }, get: (b) => b.impact },
+  { key: 'benefits', title: { en: 'Expected benefits', ar: 'الفوائد المتوقعة' }, get: (b) => b.benefits },
+  { key: 'uncertainties', title: { en: 'Uncertainties', ar: 'عدم اليقين' }, get: (b) => b.uncertainties },
+  { key: 'kpis', title: { en: 'KPIs to monitor', ar: 'مؤشرات المتابعة' }, get: (b) => b.kpis },
 ]
 
-function column(b: BriefDraft, locale: Locale) {
-  const dir = locale === 'ar' ? 'rtl' : 'ltr'
-  const parts = BRIEF_SECTIONS.map(({ key, get }) => {
+function column(b: ActionPlan, l: Locale) {
+  const sec = PLAN_SECTIONS.map(({ title, get }) => {
     const v = get(b)
-    const body = Array.isArray(v) ? `<ul>${v.map((x) => `<li>${esc(x[locale])}</li>`).join('')}</ul>` : `<p>${esc(v[locale])}</p>`
-    return `<section><h2>${esc(translate(locale, key))}</h2>${body}</section>`
+    const body = Array.isArray(v) ? `<ul>${v.map((x) => `<li>${esc(x[l])}</li>`).join('')}</ul>` : `<p>${esc(v[l])}</p>`
+    return `<h3>${esc(title[l])}</h3>${body}`
   }).join('')
-  return `<article dir="${dir}" lang="${locale}"><h1>${esc(b.title[locale])}</h1><div class="meta">${esc(formatDateTime(b.createdUtc, locale))} · ${esc(b.id)} · ${esc(b.scope.incidentId ?? '')}</div>${parts}<footer>${esc(translate(locale, 'sources'))}: ${b.sources.map(esc).join(', ')}</footer></article>`
+  const rows = b.actions.map((a) => `<tr><td>${a.priority}</td><td>${esc(orgById(a.owner).short[l])}</td><td>${esc(a.action[l])}</td><td>${a.byHours} h</td></tr>`).join('')
+  return `<article dir="${l === 'ar' ? 'rtl' : 'ltr'}" lang="${l}"><h2>${esc(b.title[l])}</h2><div class="meta">${b.id} · ${b.dataVersion}</div>${sec}<h3>${l === 'ar' ? 'الإجراءات' : 'Actions'}</h3><table>${rows}</table><p class="note">${l === 'ar' ? 'توصية للاعتماد البشري. البيانات التشغيلية مصطنعة.' : 'Recommendation for human approval. Operational data is synthetic.'}</p></article>`
 }
 
-export function briefToHtml(b: BriefDraft) {
-  const { hex } = currentBrand()
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(b.title.en)}</title><style>
-body{font-family:'IBM Plex Sans Arabic','Segoe UI',system-ui,sans-serif;color:${hex.navy};margin:32px;background:#fff}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:40px}
-article{border-top:4px solid ${hex.primary};padding-top:16px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:${hex.primary};margin:18px 0 4px}
-[dir=rtl] h2{letter-spacing:0}
-p,li{font-size:14px;line-height:1.6;margin:0}ul{margin:0;padding-inline-start:20px}
-.meta{font-size:12px;color:#5B6B8C}footer{margin-top:20px;font-size:11px;color:#5B6B8C}
-.note{margin-top:28px;font-size:11px;color:#5B6B8C;border-top:1px solid #E6E9EF;padding-top:8px}
-@media print{body{margin:0}}
-</style></head><body><div class="grid">${column(b, 'ar')}${column(b, 'en')}</div>
-<div class="note">Load-transfer figures are indicative and require operational review. This brief does not authorise switching, crew dispatch or customer communications. · أرقام نقل الأحمال استرشادية وتتطلب مراجعة تشغيلية، ولا يفوّض هذا الملخص أي تحويل أو إرسال فرق أو تواصل مع العملاء.</div>
-</body></html>`
+export function planHtml(b: ActionPlan) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(b.id)}</title><style>body{font-family:'Plus Jakarta Sans','IBM Plex Sans Arabic',system-ui,sans-serif;color:#0B2A4A;margin:32px;display:grid;grid-template-columns:1fr 1fr;gap:40px}h2{font-size:22px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#0F7C7A;margin-top:18px}table{border-collapse:collapse;width:100%;font-size:13px}td{border-bottom:1px solid #e1e8ec;padding:4px 6px;vertical-align:top}.meta,.note{color:#566a7c;font-size:12px}</style></head><body>${column(b, 'en')}${column(b, 'ar')}</body></html>`
 }
 
-export function downloadBrief(b: BriefDraft) {
-  const blob = new Blob([briefToHtml(b)], { type: 'text/html;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
+export function downloadPlan(b: ActionPlan) {
+  const blob = new Blob([planHtml(b)], { type: 'text/html' })
   const a = document.createElement('a')
-  a.href = url
+  a.href = URL.createObjectURL(blob)
   a.download = `${b.id}.html`
-  document.body.appendChild(a)
   a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 2000)
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }

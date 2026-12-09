@@ -9,10 +9,12 @@ interface Look {
 
 const LOOK: Record<AgentStepId, Look> = {
   orchestrator: { body: 'var(--color-se-navy)', accent: '#1FBC8E', headRadius: 9, antenna: 'twin' },
-  topology: { body: 'var(--color-se-blue)', accent: '#7FD3FF', headRadius: 15, antenna: 'fork' },
-  diagnostics: { body: '#0B6E8A', accent: '#8AF0E0', headRadius: 4, antenna: 'dish' },
-  customer: { body: '#2E5BA8', accent: '#A9C8FF', headRadius: 13, antenna: 'ball' },
-  planning: { body: '#0E8A66', accent: '#B8F5DE', headRadius: 6, antenna: 'ball' },
+  airports: { body: 'var(--color-se-blue)', accent: '#7FD3FF', headRadius: 15, antenna: 'fork' },
+  mobility: { body: '#2E7D32', accent: '#B9F0BC', headRadius: 13, antenna: 'ball' },
+  cargo: { body: '#8A5A00', accent: '#FFE1A6', headRadius: 4, antenna: 'dish' },
+  readiness: { body: '#0B6E8A', accent: '#8AF0E0', headRadius: 6, antenna: 'fork' },
+  forecast: { body: '#5B3FA8', accent: '#D7C9FF', headRadius: 11, antenna: 'dish' },
+  simulation: { body: '#0E8A66', accent: '#B8F5DE', headRadius: 6, antenna: 'ball' },
   validation: { body: '#3B4F86', accent: '#C9D6FF', headRadius: 11, antenna: 'dish' },
   briefing: { body: '#1A3F7A', accent: '#FFE1A6', headRadius: 7, antenna: 'twin' },
 }
@@ -67,27 +69,33 @@ function Emblem({ id, color }: { id: AgentStepId; color: string }) {
           <path d="M32 50 L25 53 M32 50 V53.5 M32 50 L39 53" />
         </g>
       )
-    case 'topology':
-      return <path {...s} d="M24 54 H29 V48 H35 V54 H40 M32 48 V45" />
-    case 'diagnostics':
+    case 'airports':
+      return <path {...s} d="M24 52 L40 47 L36 55 L33 52 L30 54 Z" />
+    case 'mobility':
       return (
         <g {...s}>
-          <path d="M25 55 A7 7 0 0 1 39 55" />
-          <path d="M32 55 L36 50" />
+          <rect x="27" y="45.5" width="10" height="9" rx="2" />
+          <path d="M28 57 L30 54.5 M36 57 L34 54.5 M27 50 H37" />
         </g>
       )
-    case 'customer':
+    case 'cargo':
       return (
         <g {...s}>
-          <circle cx="32" cy="48" r="2.6" />
-          <path d="M26.5 56 Q32 50 37.5 56" />
+          <rect x="26.5" y="47" width="11" height="9" rx="1" />
+          <path d="M26.5 50 H37.5 M32 47 V50" />
         </g>
       )
-    case 'planning':
+    case 'readiness':
+      return <path {...s} d="M27 56 L33 50 M33 50 A3.5 3.5 0 1 0 36 46 L34 48 L35.5 49.5 L37.5 47.5 A3.5 3.5 0 0 1 33 50" />
+    case 'forecast':
+      return <path {...s} d="M25 55 L29.5 50.5 L33 53 L39 46.5 M35.5 46.5 H39 V50" />
+    case 'simulation':
       return (
         <g {...s}>
-          <rect x="27" y="46" width="10" height="11" rx="1.5" />
-          <path d="M29.5 50 H34.5 M29.5 53 H33" />
+          <path d="M26 48 H38 M26 52.5 H38 M26 57 H38" />
+          <circle cx="30" cy="48" r="1.6" fill={color} />
+          <circle cx="35" cy="52.5" r="1.6" fill={color} />
+          <circle cx="29" cy="57" r="1.6" fill={color} />
         </g>
       )
     case 'validation':
@@ -140,7 +148,7 @@ export function RobotAvatar({ id, state, size = 48 }: { id: AgentStepId; state: 
           <rect x="53" y="20" width="5" height="10" rx="2" fill={look.body} opacity="0.75" />
           <rect x="10" y="12" width="44" height="28" rx={look.headRadius} fill={look.body} />
           <rect x="15" y="17" width="34" height="16" rx="8" fill="#0B1A3A" />
-          {id === 'diagnostics' ? (
+          {id === 'forecast' ? (
             <g>
               <circle className="robot-eye" cx="32" cy="25" r="5.5" fill="none" stroke={look.accent} strokeWidth="2" />
               <path className="robot-needle" d="M32 25 L35.5 21.5" stroke={look.accent} strokeWidth="2" strokeLinecap="round" />

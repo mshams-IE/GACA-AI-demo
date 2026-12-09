@@ -4,16 +4,16 @@ This note covers the machine behind an unattended exhibition screen running the 
 
 ## 1. Choose what to serve
 
-- **Offline file (recommended for a stand).** Run `npm run build:offline` and copy `dist-offline/index.html` to the machine, for example `C:\exhibition\grid.html` or `/opt/exhibition/grid.html`. It needs no network and no server. The experts answer with the local engine.
+- **Offline file (recommended for a stand).** Run `npm run build:offline` and copy `dist-offline/index.html` to the machine, for example `C:\exhibition\gaca.html` or `/opt/exhibition/gaca.html`. It needs no network and no server. The experts answer with the local engine.
 - **Hosted app.** Serve `dist/` (`npm run build`). Use this only if the stand has a reliable network, or if a language model is configured (see *Connecting a language model*).
 
 The address to open is the file or URL with the kiosk flag after `#/`, for example:
 
 ```
-file:///C:/exhibition/grid.html#/?kiosk=1&stories=riyadh,khobar&langs=ar,en
+file:///C:/exhibition/gaca.html#/?kiosk=1&stories=hajj,vision&langs=ar,en
 ```
 
-The screen shows Cloudera branding; add `&brand=se` for the original SE branding.
+The screen shows Cloudera branding; add `&brand=gaca` for the provisional GACA wordmark.
 
 ## 2. Start Chrome in kiosk mode
 
@@ -23,7 +23,7 @@ Kiosk mode opens one full-screen window with no address bar, tabs or exit button
 chrome --kiosk --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
   --autoplay-policy=no-user-gesture-required \
   --user-data-dir=/opt/exhibition/chrome-profile \
-  "file:///opt/exhibition/grid.html#/?kiosk=1"
+  "file:///opt/exhibition/gaca.html#/?kiosk=1"
 ```
 
 - `--autoplay-policy=no-user-gesture-required` is needed only with `voice=1`, so narration can play without a click.
