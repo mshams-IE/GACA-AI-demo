@@ -37,19 +37,19 @@ const AIRPORT_WORDS: [string, RegExp][] = [
   ['JED', /\b(jeddah|jedda|jed|king abdulaziz|kaia)\b|جده|جدة/],
   ['RUH', /\b(riyadh|ruh|king khalid|kkia)\b|الرياض/],
   ['DMM', /\b(dammam|dmm|king fahd)\b|الدمام/],
-  ['MED', /\b(madinah|medina|madina|med)\b|المدينه|المدينة/],
+  ['MED', /\b(madinah|medina|madina)\b|المدينه|المدينة/],
   ['AHB', /\b(abha|ahb)\b|ابها/],
-  ['TIF', /\b(taif|tif)\b|الطايف|الطائف/],
+  ['TIF', /\btaif\b|الطايف|الطائف/],
   ['YNB', /\b(yanbu|ynb)\b|ينبع/],
   ['TUU', /\b(tabuk|tuu)\b|تبوك/],
-  ['ELQ', /\b(qassim|elq|buraydah)\b|القصيم/],
+  ['ELQ', /\b(qassim|buraydah)\b|القصيم/],
   ['GIZ', /\b(jazan|jizan|giz)\b|جازان|جيزان/],
-  ['HAS', /\b(hail|has)\b|حايل|حائل/],
+  ['HAS', /\bhail\b|حايل|حائل/],
   ['HOF', /\b(ahsa|hofuf|hof)\b|الاحساء/],
-  ['ULH', /\b(alula|al-ula|ula|ulh)\b|العلا/],
+  ['ULH', /\b(alula|al-ula|al ula)\b|العلا/],
   ['EAM', /\b(najran|eam)\b|نجران/],
   ['RSI', /\b(red sea international|rsi)\b|البحر الاحمر/],
-  ['NUM', /\b(neom|num)\b|نيوم/],
+  ['NUM', /\bneom\b|نيوم/],
 ]
 
 /** Airports named in the question, in order of mention. */
@@ -57,7 +57,12 @@ export function parseAirports(q: string): string[] {
   const s = fold(q)
   const hits = AIRPORT_WORDS.map(([id, re]) => ({ id, i: s.search(re) })).filter((x) => x.i >= 0)
   for (const a of AIRPORTS) {
-    const i = q.indexOf(a.id)
+    if (hits.some((h) => h.id === a.id)) continue
+    const byName = [fold(a.name.en), fold(a.name.ar), fold(a.city.en), fold(a.city.ar)].map((n) => (n.length >= 4 ? s.indexOf(n) : -1)).find((i) => i >= 0)
+    if (byName !== undefined) hits.push({ id: a.id, i: byName })
+  }
+  for (const a of AIRPORTS) {
+    const i = q.search(new RegExp(`\\b${a.id}\\b`))
     if (i >= 0 && !hits.some((h) => h.id === a.id)) hits.push({ id: a.id, i })
   }
   return hits.sort((a, b) => a.i - b.i).map((h) => h.id)
@@ -94,10 +99,16 @@ export function classify(question: string, previous?: ExpertTurnMemory): Intent 
   const rail = has(s, RAIL)
 
   if (/^(why|why\?|and why|لماذا|ولماذا|ليه)\??$/.test(s)) return previous ? 'why' : 'unknown'
+  if (has(s, /real data|synthetic|is (this|the|your) data|what data|which data|fake|بيانات حقيقيه|بيانات حقيقية|مصطنعه|مصطنعة|ما البيانات|اي بيانات|البيانات حقيقيه|البيانات حقيقية/)) return 'data_source'
   if (has(s, /\b(cloudera|architecture|lakehouse|iceberg|data platform|how (does|do) (this|it|you) work|where does (the|your) data come|data sources?)\b|كلاوديرا|البنيه التقنيه|البنية التقنية|مصادر البيانات|كيف تعمل|المنصه|المنصة/)) return 'architecture'
-  if (has(s, /\b(board|board-level)\b|executive report|report summari|تقرير تنفيذي|تقريرا تنفيذيا|مجلس الاداره|مجلس الإدارة/)) return 'board_report'
+  if (has(s, /\b(board|board-level)\b|executive report|report summari|تقرير تنفيذي|تقريرا تنفيذيا|مجلس الاداره|مجلس الادارة|مجلس الإدارة/)) return 'board_report'
   if (has(s, /\bcompare\b|\bversus\b|\bvs\.?\b|airport-only|airport only|قارن|مقارنه بين|مقارنة بين/) && has(s, /interven|respons|option|scenario|تدخل|استجابه|استجابة|سيناريو|خيار/)) return 'compare_interventions'
   if (has(s, /action plan|national plan|coordinated (national )?(plan|action)|responsible stakeholders|خطه عمل|خطة عمل|خطه تنفيذيه|خطة تنفيذية|خطه وطنيه|خطة وطنية|الجهات المعنيه|الجهات المعنية/)) return 'action_plan'
+  if (has(s, /cost of (the )?plan|plan cost|how much (will|does|would) (it|the plan)|who (needs to|must|should|has to) approve|approv|كم تكلف|تكلفه الخطه|تكلفة الخطة|من يعتمد|من يوافق|يعتمد الخطه|يعتمد الخطة|اعتماد/)) return 'action_plan'
+  if (has(s, /\bwhen\b.*\b(breach|exceed|run out|overflow|hit capacity)|how (soon|long until)|متي.*(تتجاوز|تنفد|يتجاوز)|كم ساعه|كم ساعة/) && !has(s, /2030|year|سنه|سنة|عام/)) return 'hajj_risks'
+  if (has(s, /what if|what happens if|ماذا لو|ماذا يحدث (اذا|لو)/) && (has(s, /demand|passengers|pilgrims|الطلب|المسافرين|الحجاج/) || has(s, /\b(bus|buses)\b|حافل/)) && !cargo && !rail) return 'what_if'
+  if (has(s, /\b(add|more|extra)\b.*\b(bus|buses)\b|\d+\s*(bus|buses)|حافلات اضافيه|حافلات إضافية|اضافه.*حافل/)) return 'what_if'
+  if (has(s, /delay|delayed|late|on.?time|otp|punctual|cancel|تاخير|تأخير|متاخر|التاخيرات|التأخيرات|الغاء|الغاءات|الالتزام بالمواعيد/) && !airports.length && !has(s, /hajj|الحج|why|لماذا/)) return 'delays_today'
   if (has(s, /\bwhy\b.*\bjeddah\b|\bjeddah\b.*\bover\b.*\briyadh\b|prioriti[sz]e jeddah|jeddah (rather|instead)|لماذا.*(جده|جدة)|(جده|جدة).*مقارنه|(جده|جدة).*مقارنة|اولويه لمطار (جده|جدة)/)) return 'why_jeddah'
   if (has(s, /best (combination|package|mix|set)|optimi[sz]|feasible interventions?|what (can|should) we do|how (can|do) we prevent|prevent this|mitigat|افضل (مزيج|حزمه|حزمة|توليفه|توليفة)|ماذا (يمكن|يجب) ان (نفعل|نعمل)|كيف نمنع|نتفادي|نتجنب/)) return 'best_combo'
   if (cargo && (pctv !== undefined || has(s, /what if|ماذا لو/)) && has(s, INCREASE)) return 'cargo_scenario'

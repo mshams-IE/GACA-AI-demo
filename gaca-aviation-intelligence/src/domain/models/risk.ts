@@ -2,6 +2,7 @@ import { AIRPORTS, MAINTENANCE, SIM_TODAY } from '../../data/aviation/master'
 import { addDays, opsDay } from '../../data/aviation/operations'
 import { CARGO_CAPACITY_T, simulate } from './hajjModel'
 import type { Bilingual, OrgId } from '../types'
+import { dayLabel } from '../dates'
 
 /**
  * Two rankings of the same airports.
@@ -72,7 +73,7 @@ export function riskRanking(): AirportRisk[] {
     const maint = MAINTENANCE.filter((m) => m.airportId === a.id && m.fromDate <= addDays(SIM_TODAY, HORIZON - 1) && m.toDate >= SIM_TODAY)
     const lossShare = maint.reduce((s, m) => s + m.capacityLoss, 0) / Math.max(1, days[peakIdx].capacity + maint.reduce((s, m) => s + m.capacityLoss, 0))
     const c: Record<FactorId, { v: number; detail: Bilingual }> = {
-      capacity: { v: clamp01((peak - 0.85) / 0.35), detail: L(`Peak ${fmtPct(peak)} of declared capacity on ${days[peakIdx].date}`, `الذروة ${fmtPct(peak)} من الطاقة المعلنة في ${days[peakIdx].date}`) },
+      capacity: { v: clamp01((peak - 0.85) / 0.35), detail: L(`Peak ${fmtPct(peak)} of declared capacity on ${dayLabel(days[peakIdx].date).en}`, `الذروة ${fmtPct(peak)} من الطاقة المعلنة في ${dayLabel(days[peakIdx].date).ar}`) },
       trend: { v: clamp01((peak - todayUtil) / 0.3), detail: L(`From ${fmtPct(todayUtil)} today to ${fmtPct(peak)}`, `من ${fmtPct(todayUtil)} اليوم إلى ${fmtPct(peak)}`) },
       maintenance: { v: clamp01(lossShare / 0.08), detail: maint.length ? L(`${maint.length} work orders remove ${n(maint.reduce((s, m) => s + m.capacityLoss, 0))} passengers a day`, `${maint.length} أوامر عمل تخفض ${n(maint.reduce((s, m) => s + m.capacityLoss, 0))} مسافر يومياً`) : L('No planned works in the window', 'لا أعمال مخططة في النافذة') },
       rail: { v: 0, detail: L('No direct rail link at the terminal', 'لا يوجد ربط مباشر بالقطار في الصالة') },

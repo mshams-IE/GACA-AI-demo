@@ -2,6 +2,7 @@ import { storyFacts } from '../../domain/facts'
 import type { AgentRun, AgentStepId, Bilingual } from '../../domain/types'
 import { classify } from '../../services/expert'
 import { STEP_TOOL } from '../../services/orchestrator'
+import { dayLabel } from '../../domain/dates'
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 
@@ -59,7 +60,7 @@ export function hajjTrace(): Trace {
         nodes: ['models'],
         edges: ['iceberg-models'],
         title: L('Forecast and simulate', 'التنبؤ والمحاكاة'),
-        detail: L(`Demand reaches ${Math.round(f.peakUtil * 100)}% of declared capacity on ${f.peakDate}; waits pass 60 minutes in ${f.breachInHours} hours.`, `يصل الطلب إلى ${Math.round(f.peakUtil * 100)}% من الطاقة المعلنة في ${f.peakDate}؛ ويتجاوز الانتظار 60 دقيقة بعد ${f.breachInHours} ساعة.`),
+        detail: L(`Demand reaches ${Math.round(f.peakUtil * 100)}% of declared capacity on ${dayLabel(f.peakDate).en}; waits pass 60 minutes in ${f.breachInHours} hours.`, `يصل الطلب إلى ${Math.round(f.peakUtil * 100)}% من الطاقة المعلنة في ${dayLabel(f.peakDate).ar}؛ ويتجاوز الانتظار 60 دقيقة بعد ${f.breachInHours} ساعة.`),
         code: 'simulate(levers=none) · 216 hours',
         ms: 1800,
       },
@@ -150,7 +151,7 @@ export function lineageChain(_clockMs?: number): LineageItem[] {
   return [
     { node: 'briefs', label: L(`Breach in ${f.breachInHours} h in the action plan`, `تجاوز خلال ${f.breachInHours} ساعة في خطة العمل`), detail: L('Plan section “Risks”', 'قسم «المخاطر» في الخطة') },
     { node: 'agents', label: L('forecast_risk · study_interventions', 'forecast_risk · study_interventions'), detail: L('Predictive and simulation specialists', 'مختصا التنبؤ والمحاكاة') },
-    { node: 'models', label: L('Hourly capacity model', 'نموذج الطاقة الساعي'), detail: L(`Peak ${Math.round(f.peakUtil * 100)}% on ${f.peakDate}`, `الذروة ${Math.round(f.peakUtil * 100)}% في ${f.peakDate}`) },
+    { node: 'models', label: L('Hourly capacity model', 'نموذج الطاقة الساعي'), detail: L(`Peak ${Math.round(f.peakUtil * 100)}% on ${dayLabel(f.peakDate).en}`, `الذروة ${Math.round(f.peakUtil * 100)}% في ${dayLabel(f.peakDate).ar}`) },
     { node: 'iceberg', label: L('airports.passenger_processing ⋈ sar.haramain_seats ⋈ motls.hajj_bus_plan', 'airports.passenger_processing ⋈ sar.haramain_seats ⋈ motls.hajj_bus_plan'), detail: L('Joined on airport, date and hour', 'مربوطة بالمطار والتاريخ والساعة') },
     { node: 'airports', label: L('Jeddah schedule and processing', 'جدول جدة والمعالجة'), detail: L('Provider record', 'سجل الجهة المزودة') },
   ]

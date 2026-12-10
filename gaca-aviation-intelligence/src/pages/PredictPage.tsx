@@ -11,6 +11,7 @@ import { fmtInt, useT } from '../app/i18n'
 import { useApp } from '../app/store'
 import { BandChip, Card, SourceTag } from '../features/shared/ui'
 import { PageHeader } from './OverviewPage'
+import { dayLabel } from '../domain/dates'
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 
@@ -93,8 +94,8 @@ export function PredictPage() {
           </div>
           <p className="mt-2 text-[0.82rem] text-[#33476E]" data-testid="breach-window">
             {ar
-              ? `أول تجاوز متوقع بعد ${f.breachInHours} ساعة (${f.breachDate}، ${f.breachHourLocal}:00). ضمن نطاق عدم اليقين: بين ${u.breachEarliest ?? '—'} و${u.breachLatest ?? '—'} ساعة.`
-              : `First breach expected in ${f.breachInHours} hours (${f.breachDate}, ${f.breachHourLocal}:00). Within the uncertainty band: between ${u.breachEarliest ?? '—'} and ${u.breachLatest ?? '—'} hours.`}
+              ? `أول تجاوز متوقع بعد ${f.breachInHours} ساعة (${dayLabel(f.breachDate).ar}، ${String(f.breachHourLocal).padStart(2, '0')}:00). ضمن نطاق عدم اليقين: بين ${u.breachEarliest ?? '—'} و${u.breachLatest ?? '—'} ساعة.`
+              : `First breach expected in ${f.breachInHours} hours (${dayLabel(f.breachDate).en}, ${String(f.breachHourLocal).padStart(2, '0')}:00). Within the uncertainty band: between ${u.breachEarliest ?? '—'} and ${u.breachLatest ?? '—'} hours.`}
           </p>
         </Card>
       </div>

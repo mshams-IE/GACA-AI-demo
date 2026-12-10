@@ -19,7 +19,7 @@ export const REPORT_PROMPTS: Bilingual[] = [
 ]
 
 /** Questions that fit each page; the current expert's own starters lead. */
-const ROUTE_PROMPTS: Record<string, Bilingual[]> = {
+export const ROUTE_PROMPTS: Record<string, Bilingual[]> = {
   '/predict': [L('Why should we prioritise Jeddah over Riyadh?', 'لماذا يجب إعطاء الأولوية لمطار جدة مقارنة بمطار الرياض؟'), L('How accurate is the forecast?', 'ما دقة التوقعات؟'), L('What are the main risks in the coming Hajj season?', 'ما المخاطر الرئيسية في موسم الحج القادم؟')],
   '/ecosystem': [L('How is rail availability affecting airport congestion?', 'كيف يؤثر توفر القطارات على ازدحام المطار؟'), L('How will cargo operations affect passenger operations?', 'كيف ستؤثر عمليات الشحن على عمليات المسافرين؟')],
   '/simulator': [L('Compare airport-only, rail-only and coordinated interventions', 'قارن بين التدخل في المطار فقط والقطار فقط والتدخل المنسق'), L('What is the best combination of feasible interventions?', 'ما أفضل مزيج من التدخلات الممكنة؟'), L('What happens if rail capacity increases by 20%?', 'ماذا يحدث إذا زادت سعة القطار بنسبة 20%؟')],

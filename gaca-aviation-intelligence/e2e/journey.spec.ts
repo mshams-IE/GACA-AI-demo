@@ -60,3 +60,14 @@ test('presenter: the flagship story steps through every page without errors', as
   await expect(page.getByTestId('arch-diagram')).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('report assistant: the most-delayed airport matches the top of the table', async ({ page }) => {
+  await page.goto('/#/overview?lang=en&view=report')
+  const firstRow = page.getByTestId('report-table').locator('tbody tr').first()
+  await expect(firstRow).toContainText('Riyadh')
+  await page.getByTestId('expert-input').fill('most delays airports')
+  await page.getByTestId('expert-input').press('Enter')
+  const answer = page.getByTestId('expert-answer').last()
+  await expect(answer).toContainText('Riyadh', { timeout: 20_000 })
+  await expect(answer).not.toContainText('Hail')
+})

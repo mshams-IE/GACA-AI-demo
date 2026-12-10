@@ -42,6 +42,9 @@ export type Intent =
   | 'resilience'
   | 'regulatory'
   | 'airport_status'
+  | 'delays_today'
+  | 'what_if'
+  | 'data_source'
   | 'forecast'
   | 'explain_model'
   | 'architecture'
@@ -170,7 +173,9 @@ const LEADS: Record<ExpertId, Bilingual[]> = {
 
 export function withLead(a: Pick<ExpertAnswer, 'lead' | 'conclusion'>): Bilingual {
   if (!a.lead || !a.lead.en) return a.conclusion
-  const en = a.lead.en.endsWith(',') ? a.conclusion.en[0].toLowerCase() + a.conclusion.en.slice(1) : a.conclusion.en
+  const first = a.conclusion.en.split(/[\s,:]/)[0]
+  const common = /^(The|A|An|It|Its|Without|Because|Not|No|Yes|Adding|Bringing|Two|Three|Four|Five|Six|Seven|Prioritise|Moving|This|These|They|Board|Demand|Across|Year|All|Every|Each|Most|Only|Rail|Buses|Air|Passenger|Passengers|Capacity|Forecast|Waits|If|When|Over|Today|Today's|Doing|Of|Coordinated|Cargo|Matarat's|On)$/.test(first)
+  const en = a.lead.en.endsWith(',') && common ? a.conclusion.en[0].toLowerCase() + a.conclusion.en.slice(1) : a.conclusion.en
   return L(`${a.lead.en} ${en}`, `${a.lead.ar} ${a.conclusion.ar}`)
 }
 
@@ -238,7 +243,7 @@ function attention(ctx: ExpertContext): ExpertAnswer {
       ...ranked.slice(0, 3).map((r, i) =>
         L(
           `${i + 1}. ${city(r.airportId).en} · ${r.score}/100: ${[...r.contributions].sort((a, b) => b.points - a.points)[0].detail.en}${r.entities.length > 1 ? ` (${r.entities.length} organisations' data)` : ''}.`,
-          `${i + 1}. ${city(r.airportId).ar} · ${r.score}/100: ${[...r.contributions].sort((a, b) => b.points - a.points)[0].detail.ar}${r.entities.length > 1 ? ` (بيانات ${r.entities.length} جهات)` : ''}.`,
+          `${i + 1}. ${city(r.airportId).ar} · ${r.score}/100: ${[...r.contributions].sort((a, b) => b.points - a.points)[0].detail.ar}${r.entities.length > 1 ? ` (بيانات ${r.entities.length === 2 ? 'جهتين' : `${r.entities.length} جهات`})` : ''}.`,
         ),
       ),
       L(`${city(conv.airportId).en} leads today's delays (${conv.todayDelayed}) but ranks lower on emerging risk (${conv.score}/100).`, `يتصدر ${city(conv.airportId).ar} تأخيرات اليوم (${conv.todayDelayed}) لكنه أقل في الخطر الناشئ (${conv.score}/100).`),
@@ -521,8 +526,8 @@ function bestCombo(): ExpertAnswer {
   return answer(
     'best_combo',
     L(
-      `The best feasible package combines ${leverLines(o.levers).length} measures from ${o.result.stakeholders.length - 1} organisations. It keeps the worst processing wait at ${o.result.maxWaitMin} minutes and onward waits at ${o.result.maxOnwardWaitMin} minutes for an estimated SAR ${o.result.costSarM}M, cheaper than the hand-built coordinated plan (SAR ${coord.costSarM}M), which still leaves ${coord.hoursOverStandard} hours above the threshold.`,
-      `أفضل حزمة ممكنة تجمع ${leverLines(o.levers).length} إجراءات من ${o.result.stakeholders.length - 1} جهات. تبقي أسوأ انتظار للمعالجة عند ${o.result.maxWaitMin} دقيقة وانتظار النقل عند ${o.result.maxOnwardWaitMin} دقيقة بتكلفة تقديرية ${o.result.costSarM} مليون ريال، أقل من الخطة المنسقة المعدة يدوياً (${coord.costSarM} مليون ريال) التي تترك ${coord.hoursOverStandard} ساعة فوق الحد.`,
+      `The best feasible package combines ${leverLines(o.levers).length} measures from ${o.result.stakeholders.length} organisations. It keeps the worst processing wait at ${o.result.maxWaitMin} minutes and onward waits at ${o.result.maxOnwardWaitMin} minutes for an estimated SAR ${o.result.costSarM}M, cheaper than the hand-built coordinated plan (SAR ${coord.costSarM}M), which still leaves ${coord.hoursOverStandard} hours above the threshold.`,
+      `أفضل حزمة ممكنة تجمع ${leverLines(o.levers).length} إجراءات من ${o.result.stakeholders.length} جهات. تبقي أسوأ انتظار للمعالجة عند ${o.result.maxWaitMin} دقيقة وانتظار النقل عند ${o.result.maxOnwardWaitMin} دقيقة بتكلفة تقديرية ${o.result.costSarM} مليون ريال، أقل من الخطة المنسقة المعدة يدوياً (${coord.costSarM} مليون ريال) التي تترك ${coord.hoursOverStandard} ساعة فوق الحد.`,
     ),
     [...leverLines(o.levers), L(`Searched ${n0(o.evaluated)} feasible combinations against every lever's range, lead time and cost.`, `بحثت ${n0(o.evaluated)} تركيبة ممكنة مقابل نطاق كل رافعة ومهلتها وتكلفتها.`)],
     {
@@ -558,7 +563,7 @@ function actionPlan(run: AgentRun | undefined, intent: 'action_plan' | 'board_re
           `ملخص لمجلس الإدارة: تُظهر التقارير التقليدية يوماً طبيعياً، لكن البيانات المتكاملة تُظهر جدة متجهة إلى ذروة ${pct(base.peakUtilisation)} من طاقتها مع انتظار يتجاوز الساعة. حزمة تم التحقق منها تضم ${owners.length} جهات تمنع ذلك بنحو ${o.result.costSarM} مليون ريال. التقرير الكامل جاهز في مركز الإحاطات بالعربية والإنجليزية.`,
         )
       : L(
-          `The coordinated national action plan${plan ? ` ${plan.id}` : ''} is ready: ${(plan?.actions.length ?? leverLines(o.levers).length + 1)} measures across ${owners.length} organisations, each with an owner, priority and deadline, validated against every constraint. It keeps Jeddah within the 60-minute thresholds through the peak for about SAR ${o.result.costSarM}M.`,
+          `The coordinated national action plan${plan ? ` ${plan.id}` : ''} is ready: ${(plan?.actions.length ?? leverLines(o.levers).length + 1)} actions across ${owners.length} organisations, each with an owner, priority and deadline, validated against every constraint. It keeps Jeddah within the 60-minute thresholds through the peak for about SAR ${o.result.costSarM}M.`,
           `خطة العمل الوطنية المنسقة${plan ? ` ${plan.id}` : ''} جاهزة: ${(plan?.actions.length ?? leverLines(o.levers).length + 1)} إجراءات بين ${owners.length} جهات، لكل منها مسؤول وأولوية وموعد، وتم التحقق منها مقابل جميع القيود. وتبقي جدة ضمن حد الستين دقيقة خلال الذروة بنحو ${o.result.costSarM} مليون ريال.`,
         ),
     plan ? plan.actions.slice(0, 6).map((a) => L(`${a.priority} · ${orgById(a.owner).short.en} · ${a.action.en} (within ${a.byHours} h)`, `${a.priority} · ${orgById(a.owner).short.ar} · ${a.action.ar} (خلال ${a.byHours} ساعة)`)) : leverLines(o.levers),
@@ -569,7 +574,7 @@ function actionPlan(run: AgentRun | undefined, intent: 'action_plan' | 'board_re
         { label: L('Worst wait', 'أسوأ انتظار'), value: `${base.maxWaitMin} → ${o.result.maxWaitMin} min`, tone: 'positive' },
       ],
       actions: [{ kind: 'open_page', path: '/briefs', label: L('Open the Briefing Center', 'فتح مركز الإحاطات') }],
-      followUps: [q('Which KPIs should we monitor?', 'ما المؤشرات التي يجب متابعتها؟'), q('How does this work on Cloudera?', 'كيف يعمل هذا على كلاوديرا؟')],
+      followUps: [q('Who needs to approve?', 'من يجب أن يعتمد الخطة؟'), q('How does this work on Cloudera?', 'كيف يعمل هذا على كلاوديرا؟')],
       specialists: ['orchestrator', 'airports', 'mobility', 'cargo', 'readiness', 'forecast', 'simulation', 'validation', 'briefing'],
       tools: ['build_action_plan', 'validate_plan'],
       evidence: plan?.evidence ?? ds('airports.passenger_processing', 'sar.haramain_seats', 'motls.hajj_bus_plan', 'sal.gse_pool', 'matarat.maintenance_plan'),
@@ -637,7 +642,7 @@ function capacityLimits(): ExpertAnswer {
       `${already.length} major airports are already above design capacity: ${already.map((a) => city(a.airportId).en).join(', ')}. ${soon.length ? `${soon.map((a) => `${city(a.airportId).en} (${a.breachYear})`).join(', ')} reach it before 2030.` : ''} The most stretched in 2030 even after planned projects is ${city(top[0].airportId).en} at ${pct(top[0].utilisation2030)}.`,
       `${already.length} مطارات رئيسية تعمل بالفعل فوق طاقتها التصميمية: ${already.map((a) => city(a.airportId).ar).join('، ')}. ${soon.length ? `وتصل إليها قبل 2030: ${soon.map((a) => `${city(a.airportId).ar} (${a.breachYear})`).join('، ')}.` : ''} والأكثر ضغطاً في 2030 حتى بعد المشاريع المخططة ${city(top[0].airportId).ar} عند ${pct(top[0].utilisation2030)}.`,
     ),
-    top.slice(0, 4).map((a) => L(`${city(a.airportId).en}: ${pct(a.utilisation2026)} today → ${pct(a.utilisation2030)} in 2030 (growth ${(a.growth * 100).toFixed(1)}% a year)`, `${city(a.airportId).ar}: ${pct(a.utilisation2026)} اليوم ← ${pct(a.utilisation2030)} في 2030 (نمو ${(a.growth * 100).toFixed(1)}% سنوياً)`)),
+    top.slice(0, 4).map((a) => L(`${city(a.airportId).en}: ${pct(a.utilisation2026)} of annual design capacity in 2026 → ${pct(a.utilisation2030)} in 2030 (growth ${(a.growth * 100).toFixed(1)}% a year)`, `${city(a.airportId).ar}: ${pct(a.utilisation2026)} من الطاقة التصميمية السنوية في 2026 ← ${pct(a.utilisation2030)} في 2030 (نمو ${(a.growth * 100).toFixed(1)}% سنوياً)`)),
     {
       chart: {
         kind: 'bar',
@@ -812,14 +817,20 @@ function cargoImpact(): ExpertAnswer {
   )
 }
 
-function cargoGrowth(): ExpertAnswer {
+function cargoGrowth(question = ''): ExpertAnswer {
   const c = cargoProjection()
   const target = PUBLISHED.targets2030.cargoMt
   const yrs = c.years.filter((y) => y.year >= 2022)
   const hubs = [...CARGO_HUBS].sort((a, b) => b.volume2026T / b.capacityT - a.volume2026T / a.capacityT)
+  const hubFirst = /bottleneck|constraint|congest|where|اختناق|قيود|اين/.test(fold(question))
+  const h0 = hubs[0]
+  const hubLead = L(
+    `The emerging bottleneck is ${city(h0.airportId).en}: ${pct(h0.volume2026T / h0.capacityT)} of handling capacity, warehouses at ${pct(h0.warehouseUtil)}, and its constraint is ${h0.bottleneck.en.charAt(0).toLowerCase() + h0.bottleneck.en.slice(1)}. Nationally, cargo reaches about ${(c.p50_2030 / 1e6).toFixed(2)}M tonnes in 2030 on the current trend, against the ${target}M tonne target.`,
+    `الاختناق الناشئ في ${city(h0.airportId).ar}: ${pct(h0.volume2026T / h0.capacityT)} من طاقة المناولة، والمستودعات عند ${pct(h0.warehouseUtil)}، والقيد هو ${h0.bottleneck.ar}. وعلى المستوى الوطني يصل الشحن إلى نحو ${(c.p50_2030 / 1e6).toFixed(2)} مليون طن في 2030 على الاتجاه الحالي، مقابل مستهدف ${target} مليون طن.`,
+  )
   return answer(
     'cargo_growth',
-    L(
+    hubFirst ? hubLead : L(
       `No: on the current ${(c.growth * 100).toFixed(1)}% trend, air cargo reaches about ${(c.p50_2030 / 1e6).toFixed(2)}M tonnes in 2030 against the ${target}M tonne target, which would need about ${(c.requiredCagr * 100).toFixed(0)}% growth a year. Closing that gap takes a step change: dedicated freighter connectivity, new hub capacity and faster clearance, not organic growth.`,
       `لا: على الاتجاه الحالي البالغ ${(c.growth * 100).toFixed(1)}% يصل الشحن الجوي إلى نحو ${(c.p50_2030 / 1e6).toFixed(2)} مليون طن في 2030 مقابل مستهدف ${target} مليون طن، الذي يتطلب نمواً سنوياً بنحو ${(c.requiredCagr * 100).toFixed(0)}%. وسد الفجوة يحتاج إلى قفزة نوعية: ربط بطائرات الشحن المخصصة وطاقة محاور جديدة وتخليص أسرع، لا النمو الطبيعي.`,
     ),
@@ -854,12 +865,13 @@ function cargoScenarioAns(question: string, prev?: ExpertTurnMemory): ExpertAnsw
   const base = cargoScenario({ demandPct: 0, shiftsPct: 0, preclearancePct: 0, rerouteDmmPct: 0 })
   const up = cargoScenario({ demandPct: p, shiftsPct: 0, preclearancePct: 0, rerouteDmmPct: 0 })
   const fix = cargoScenario({ demandPct: p, shiftsPct: 10, preclearancePct: 20, rerouteDmmPct: 30 })
-  const over = up.hubs.filter((h) => h.util > 1)
+  const over = up.hubs.filter((h) => Math.round(h.util * 100) > 100)
+  const listEn = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0])
   return answer(
     'cargo_scenario',
     L(
-      `A ${p}% rise in cargo demand would push ${over.length ? over.map((h) => city(h.airportId).en).join(' and ') : 'no hub'} past handling capacity; ${city(up.worst.airportId).en} would run at ${pct(up.worst.util)}. A package of extra shifts, digital pre-clearance and routing freighter growth through Dammam's spare capacity brings the worst hub back to ${pct(fix.worst.util)} for about SAR ${fix.costSarM}M a year.`,
-      `ارتفاع الطلب على الشحن ${p}% سيدفع ${over.length ? over.map((h) => city(h.airportId).ar).join(' و') : 'لا محور'} إلى تجاوز طاقة المناولة؛ وسيعمل ${city(up.worst.airportId).ar} عند ${pct(up.worst.util)}. وحزمة من نوبات إضافية وتخليص مسبق رقمي وتوجيه نمو طائرات الشحن عبر طاقة الدمام الفائضة تعيد أسوأ محور إلى ${pct(fix.worst.util)} بنحو ${fix.costSarM} مليون ريال سنوياً.`,
+      `A ${p}% rise in cargo demand would push ${over.length ? listEn(over.map((h) => city(h.airportId).en)) : 'no hub'} past handling capacity; ${city(up.worst.airportId).en} would run at ${pct(up.worst.util)}. A package of extra shifts, digital pre-clearance and routing freighter growth through Dammam's spare capacity brings the worst hub back to ${pct(fix.worst.util)} for about SAR ${fix.costSarM}M a year.`,
+      `ارتفاع الطلب على الشحن ${p}% سيدفع ${over.length ? over.map((h) => city(h.airportId).ar).join('، ') : 'لا محور'} إلى تجاوز طاقة المناولة؛ وسيعمل ${city(up.worst.airportId).ar} عند ${pct(up.worst.util)}. وحزمة من نوبات إضافية وتخليص مسبق رقمي وتوجيه نمو طائرات الشحن عبر طاقة الدمام الفائضة تعيد أسوأ محور إلى ${pct(fix.worst.util)} بنحو ${fix.costSarM} مليون ريال سنوياً.`,
     ),
     up.hubs.map((h) => L(`${city(h.airportId).en}: ${pct(base.hubs.find((b) => b.airportId === h.airportId)!.util)} → ${pct(h.util)} (with the package ${pct(fix.hubs.find((b) => b.airportId === h.airportId)!.util)})`, `${city(h.airportId).ar}: ${pct(base.hubs.find((b) => b.airportId === h.airportId)!.util)} ← ${pct(h.util)} (مع الحزمة ${pct(fix.hubs.find((b) => b.airportId === h.airportId)!.util)})`)),
     {
@@ -1012,6 +1024,79 @@ function resilience(): ExpertAnswer {
   )
 }
 
+function delaysToday(): ExpertAnswer {
+  const ops = opsOn(SIM_TODAY)
+  const r = [...ops].sort((a, b) => b.delayedDepartures - a.delayedDepartures).slice(0, 3)
+  const top = r[0]
+  const jed = opsDay('JED', SIM_TODAY)!
+  const base = runScenario('none')
+  const others = r.slice(1)
+  return answer(
+    'delays_today',
+    L(
+      `${city(top.airportId).en} has the most delayed departures today: ${top.delayedDepartures}, with ${pct(top.otp)} on time, after this morning's dust event. ${others.length ? `Next come ${others.map((o) => `${city(o.airportId).en} (${o.delayedDepartures})`).join(' and ')}.` : ''} Today's delays are not where the risk is: Jeddah, on time today at ${pct(jed.otp)}, is heading for a capacity breach in about ${base.firstBreachInHours} hours.`,
+      `لدى ${city(top.airportId).ar} أكثر الرحلات المغادرة تأخيراً اليوم: ${top.delayedDepartures}، و${pct(top.otp)} في الموعد، بعد موجة الغبار صباح اليوم. ${others.length ? `ويليه ${others.map((o) => `${city(o.airportId).ar} (${o.delayedDepartures})`).join(' ثم ')}.` : ''} لكن تأخيرات اليوم ليست موضع الخطر: جدة الملتزمة بالمواعيد اليوم بنسبة ${pct(jed.otp)} تتجه إلى تجاوز طاقتها خلال نحو ${base.firstBreachInHours} ساعة.`,
+    ),
+    [],
+    {
+      metrics: [{ label: L(`${city(top.airportId).en} delays today`, `تأخيرات ${city(top.airportId).ar} اليوم`), value: String(top.delayedDepartures) }],
+      followUps: [q('Why should we prioritise Jeddah over Riyadh?', 'لماذا يجب إعطاء الأولوية لمطار جدة مقارنة بمطار الرياض؟'), q('Which airports require my immediate attention?', 'أي المطارات تتطلب انتباهي الفوري؟')],
+      specialists: ['orchestrator', 'airports'],
+      tools: ['get_situation_context'],
+      evidence: ds('airports.ops_daily'),
+      memory: { intent: 'delays_today', airportId: top.airportId },
+    },
+  )
+}
+
+function whatIf(question: string): ExpertAnswer {
+  const s = fold(question)
+  const p = parsePercent(question)
+  const busN = Number(s.match(/(\d[\d,]*)\s*(more |extra |additional )?(bus|buses|حافل)/)?.[1]?.replace(/,/g, '') ?? NaN)
+  const base = runScenario('none')
+  const opt = optimize()
+  if (/demand|passengers|pilgrims|الطلب|المسافرين|الحجاج/.test(s) && p !== undefined) {
+    const shocked = simulate({ ...NO_LEVERS, demandShockPct: p })
+    const shockedOpt = simulate({ ...opt.levers, demandShockPct: p })
+    const ok = shockedOpt.maxWaitMin <= WAIT_STANDARD_MIN && shockedOpt.maxOnwardWaitMin <= ONWARD_STANDARD_MIN
+    return answer(
+      'what_if',
+      L(
+        `If Hajj demand runs ${p}% above forecast, Jeddah's first breach comes after about ${shocked.firstBreachInHours ?? '—'} hours instead of ${base.firstBreachInHours}, and processing waits peak at ${shocked.maxWaitMin} minutes without action. The AI-optimised package then reaches ${shockedOpt.maxWaitMin} and ${shockedOpt.maxOnwardWaitMin} minutes: ${ok ? 'still within both 60-minute standards' : 'no longer within both 60-minute standards, so it would need strengthening'}.`,
+        `إذا زاد طلب الحج ${p}% عن المتوقع، يأتي أول تجاوز في جدة بعد نحو ${shocked.firstBreachInHours ?? '—'} ساعة بدلاً من ${base.firstBreachInHours}، ويصل انتظار المعالجة إلى ${shocked.maxWaitMin} دقيقة دون تدخل. وتصل الحزمة المحسّنة عندها إلى ${shockedOpt.maxWaitMin} و${shockedOpt.maxOnwardWaitMin} دقيقة: ${ok ? 'ما زالت ضمن حدّي الستين دقيقة' : 'لم تعد ضمن حدّي الستين دقيقة، فتحتاج إلى تعزيز'}.`,
+      ),
+      [],
+      { actions: [{ kind: 'open_simulator', scenarioId: 'optimized', levers: { demandShockPct: p }, label: L('Open the simulator', 'فتح المحاكي') }], specialists: ['orchestrator', 'airports', 'simulation'], tools: ['study_interventions'], evidence: ds('airports.passenger_processing', 'airports.flight_schedule'), memory: { intent: 'what_if', pct: p } },
+    )
+  }
+  if (Number.isFinite(busN) || /bus|حافل/.test(s)) {
+    const extra = Number.isFinite(busN) ? Math.min(busN, LEVERS.extraBuses.max) : 600
+    const r = simulate({ ...NO_LEVERS, extraBuses: extra })
+    return answer(
+      'what_if',
+      L(
+        `Adding ${n0(extra)} Hajj bus departures a day on their own brings the longest onward wait from ${base.maxOnwardWaitMin} to ${r.maxOnwardWaitMin} minutes, but processing waits still peak at ${r.maxWaitMin} minutes, because the terminal is the main bottleneck. Buses work as part of the optimised package, which adds ${n0(opt.levers.extraBuses)} a day alongside staff, rail and slot changes.`,
+        `إضافة ${n0(extra)} رحلة حافلات حج يومياً وحدها تخفض أطول انتظار للنقل من ${base.maxOnwardWaitMin} إلى ${r.maxOnwardWaitMin} دقيقة، لكن انتظار المعالجة يبقى عند ${r.maxWaitMin} دقيقة لأن الصالة هي عنق الزجاجة الرئيسي. وتنجح الحافلات ضمن الحزمة المحسّنة التي تضيف ${n0(opt.levers.extraBuses)} يومياً مع الموظفين والقطار وتعديل الفتحات.`,
+      ),
+      Number.isFinite(busN) && busN > LEVERS.extraBuses.max ? [L(`MoTLS can add at most about ${n0(LEVERS.extraBuses.max)} departures a day (licensed drivers).`, `يمكن لوزارة النقل إضافة نحو ${n0(LEVERS.extraBuses.max)} رحلة يومياً كحد أقصى (السائقون المرخصون).`)] : [],
+      { actions: [{ kind: 'open_simulator', levers: { extraBuses: extra }, label: L('Open the simulator', 'فتح المحاكي') }], specialists: ['orchestrator', 'mobility', 'simulation'], tools: ['study_interventions'], evidence: ds('motls.hajj_bus_plan'), memory: { intent: 'what_if' } },
+    )
+  }
+  return compareInterventions()
+}
+
+function dataSource(): ExpertAnswer {
+  return answer(
+    'data_source',
+    L(
+      `All operational figures in this demonstration are synthetic: generated, deterministic data shaped like what the airport operators, Matarat, SAR, SAL and the Ministry of Transport hold. Only the national targets (330M passengers, 250 destinations, 4.5M tonnes of cargo), the 2025 results and the Hajj 1446 figures are published by GACA, and they are marked Published on screen.`,
+      `جميع الأرقام التشغيلية في هذا العرض مصطنعة: بيانات مولدة وثابتة على غرار ما تملكه مشغلو المطارات ومطارات وسار وسال ووزارة النقل. والأرقام المنشورة من الهيئة هي فقط المستهدفات الوطنية (330 مليون مسافر و250 وجهة و4.5 مليون طن شحن) ونتائج 2025 وأرقام حج 1446، وتظهر بعلامة منشور على الشاشة.`,
+    ),
+    [L(`Connected to the enterprise, the same tools would read ${DATASETS.length} governed tables in the Cloudera lakehouse instead.`, `وعند الربط بالمؤسسة تقرأ الأدوات نفسها ${DATASETS.length} جدولاً محكوماً في مستودع Cloudera.`)],
+    { actions: [{ kind: 'open_architecture', label: L('Open the architecture', 'فتح البنية التقنية') }], memory: { intent: 'data_source' } },
+  )
+}
+
 function airportStatus(id: string): ExpertAnswer {
   const a = ap(id)
   const r = riskOf(id)
@@ -1020,7 +1105,7 @@ function airportStatus(id: string): ExpertAnswer {
   return answer(
     'airport_status',
     L(
-      `${a.city.en} (${a.id}) today: ${n0(today.scheduledFlights)} flights, about ${n0(today.pax)} passengers at ${pct(r.todayUtil)} of declared capacity, ${pct(today.otp)} of departures on time. Over the next seven days it peaks at ${pct(r.peakUtil)} on ${fmtDay(r.peakDate)}; its emerging-risk score is ${r.score}/100${r.score >= 20 ? `, led by ${lead.detail.en.toLowerCase()}` : ''}.`,
+      `${a.city.en} (${a.id}) today: ${n0(today.scheduledFlights)} flights, about ${n0(today.pax)} passengers at ${pct(r.todayUtil)} of declared capacity, ${pct(today.otp)} of departures on time. Over the next seven days it peaks at ${pct(r.peakUtil)} on ${fmtDay(r.peakDate)}; its emerging-risk score is ${r.score}/100${r.score >= 20 ? `, led by ${lead.detail.en[0].toLowerCase() + lead.detail.en.slice(1)}` : ''}.`,
       `${a.city.ar} (${a.id}) اليوم: ${n0(today.scheduledFlights)} رحلة، ونحو ${n0(today.pax)} مسافر عند ${pct(r.todayUtil)} من الطاقة المعلنة، و${pct(today.otp)} من المغادرة في موعدها. وخلال الأيام السبعة القادمة تبلغ الذروة ${pct(r.peakUtil)} في ${fmtDay(r.peakDate, true)}؛ ومؤشر الخطر الناشئ ${r.score}/100${r.score >= 20 ? `، ويتصدره: ${lead.detail.ar}` : ''}.`,
     ),
     [
@@ -1184,7 +1269,7 @@ function family(intent: Intent, req: ExpertRequest): ExpertAnswer {
     case 'connectivity':
       return connectivity()
     case 'cargo_growth':
-      return cargoGrowth()
+      return cargoGrowth(question)
     case 'cargo_scenario':
       return cargoScenarioAns(question, previous)
     case 'passenger_experience':
@@ -1193,6 +1278,12 @@ function family(intent: Intent, req: ExpertRequest): ExpertAnswer {
       return resilience()
     case 'regulatory':
       return regulatory()
+    case 'delays_today':
+      return delaysToday()
+    case 'what_if':
+      return whatIf(question)
+    case 'data_source':
+      return dataSource()
     case 'airport_status':
       return airportStatus(parseAirports(question)[0] ?? previous?.airportId ?? ctx.airportId ?? 'JED')
     case 'forecast':
@@ -1254,15 +1345,28 @@ export class LocalExpertProvider implements ExpertProvider {
 /* Today's report assistant                                            */
 /* ------------------------------------------------------------------ */
 
-export type ReportIntent = 'report_rank' | 'report_airport' | 'report_total' | 'report_limit'
+export type ReportIntent = 'report_rank' | 'report_airport' | 'report_compare' | 'report_total' | 'report_limit'
 
 export function classifyReport(question: string): ReportIntent {
   const s = fold(question)
-  if (/forecast|predict|tomorrow|next|risk|why|hajj|capacity|rail|cargo|2030|توقع|غدا|القادم|خطر|لماذا|الحج|الطاقه|القطار|الشحن/.test(s)) return 'report_limit'
-  if (parseAirports(question).length) return 'report_airport'
-  if (/most|highest|worst|rank|top|which airport|attention|اكثر|اعلي|الاسوا|ترتيب|اي المطارات|انتباه/.test(s)) return 'report_rank'
-  if (/total|how many|national|كم|اجمالي|المملكه|المملكة/.test(s)) return 'report_total'
+  if (/forecast|predict|tomorrow|this week|next week|coming|risk|why|cause|hajj|capacity|rail|train|bus|cargo|2030|توقع|غدا|القادم|هذا الاسبوع|خطر|لماذا|سبب|الحج|الطاقه|الطاقة|طاقت|ستتجاوز|القطار|الحافلات|الشحن/.test(s)) return 'report_limit'
+  const airports = parseAirports(question)
+  if (airports.length > 1) return 'report_compare'
+  const ranks = /most|highest|lowest|worst|best|least|fewest|rank|top|busiest|which airport|which airports|attention|اكثر|اعلي|اقل|ادني|اسوا|افضل|ترتيب|اي مطار|اي المطارات|انتباه|ازحم/.test(s)
+  if (airports.length === 1 && !/which airport|اي مطار|اي المطارات/.test(s)) return 'report_airport'
+  if (ranks) return 'report_rank'
+  if (/total|how many|national|overall|kingdom|كم|اجمالي|المملكه|عدد/.test(s)) return 'report_total'
   return 'report_limit'
+}
+
+type ReportMetric = 'delayed' | 'otp' | 'cancellations' | 'pax' | 'flights'
+function reportMetric(question: string): ReportMetric {
+  const s = fold(question)
+  if (/on.?time|otp|punctual|الالتزام|بالمواعيد|في الموعد|الانضباط/.test(s)) return 'otp'
+  if (/cancel|الغاء|الغاءات|ملغا/.test(s)) return 'cancellations'
+  if (/passenger|pax|busiest|traffic|مسافر|المسافرين|ازحم|حركه/.test(s)) return 'pax'
+  if (/flights|movements|رحلات|الرحلات/.test(s) && !/delay|late|تاخير|متاخر/.test(s)) return 'flights'
+  return 'delayed'
 }
 
 /** Today's report answers only what its table holds: flights, delays, cancellations, on-time and passengers today. */
@@ -1271,22 +1375,62 @@ export function answerReport(req: ExpertRequest): ExpertAnswer {
   const day = HAJJ_DATES[Math.min(HAJJ_DATES.length - 1, Math.max(0, Math.floor((req.context.clockMs - Date.parse('2027-05-01T21:00:00Z')) / 86_400_000)))]
   const ops = opsOn(day)
   const base = (conclusion: Bilingual, points: Bilingual[] = []): ExpertAnswer => ({ intent: 'unknown', conclusion, points, metrics: [], actions: [], basis: L("Today's report", 'التقرير الحالي'), memory: { intent: 'unknown' }, source: 'local', layer: 'report' })
+  const cancels = (v: number) => L(`${v} ${v === 1 ? 'cancellation' : 'cancellations'}`, `${v} ${v === 1 ? 'إلغاء' : 'إلغاءات'}`)
+  const line = (o: (typeof ops)[number]): Bilingual => {
+    const c = cancels(o.cancellations)
+    return L(
+      `${city(o.airportId).en}: ${n0(o.scheduledFlights)} flights, ${o.delayedDepartures} delayed departures, ${c.en}, ${pct(o.otp)} on time, about ${n0(o.pax)} passengers`,
+      `${city(o.airportId).ar}: ${n0(o.scheduledFlights)} رحلة، و${o.delayedDepartures} مغادرة متأخرة، و${c.ar}، و${pct(o.otp)} في الموعد، ونحو ${n0(o.pax)} مسافر`,
+    )
+  }
   if (intent === 'report_rank') {
-    const r = [...ops].sort((a, b) => b.delayedDepartures - a.delayedDepartures).slice(0, 3)
+    const metric = reportMetric(req.question)
+    const s = fold(req.question)
+    const asc = metric === 'otp' ? !/best|highest|افضل|اعلي/.test(s) : /lowest|least|fewest|اقل|ادني/.test(s)
+    const val = (o: (typeof ops)[number]) => (metric === 'delayed' ? o.delayedDepartures : metric === 'otp' ? o.otp : metric === 'cancellations' ? o.cancellations : metric === 'pax' ? o.pax : o.scheduledFlights)
+    const pool = metric === 'otp' ? ops.filter((o) => o.scheduledFlights >= 50) : ops
+    const r = [...pool].sort((a, b) => (asc ? val(a) - val(b) : val(b) - val(a)) || b.scheduledFlights - a.scheduledFlights).slice(0, 3)
+    const fig = (o: (typeof ops)[number]): Bilingual =>
+      metric === 'delayed' ? L(`${o.delayedDepartures} delayed departures, ${pct(o.otp)} on time`, `${o.delayedDepartures} مغادرة متأخرة، و${pct(o.otp)} في الموعد`)
+      : metric === 'otp' ? L(`${pct(o.otp)} on time, ${o.delayedDepartures} delayed departures`, `${pct(o.otp)} في الموعد، و${o.delayedDepartures} مغادرة متأخرة`)
+      : metric === 'cancellations' ? cancels(o.cancellations)
+      : metric === 'pax' ? L(`about ${n0(o.pax)} passengers`, `نحو ${n0(o.pax)} مسافر`)
+      : L(`${n0(o.scheduledFlights)} flights`, `${n0(o.scheduledFlights)} رحلة`)
+    const what: Record<ReportMetric, Bilingual> = {
+      delayed: asc ? L('the fewest delayed departures', 'أقل عدد من الرحلات المتأخرة') : L('the most delayed departures', 'أكثر الرحلات المغادرة تأخيراً'),
+      otp: asc ? L('the lowest on-time performance (airports with 50+ flights)', 'أدنى التزام بالمواعيد (المطارات التي لديها 50 رحلة أو أكثر)') : L('the highest on-time performance (airports with 50+ flights)', 'أعلى التزام بالمواعيد (المطارات التي لديها 50 رحلة أو أكثر)'),
+      cancellations: asc ? L('the fewest cancellations', 'أقل الإلغاءات') : L('the most cancellations', 'أكثر الإلغاءات'),
+      pax: asc ? L('the fewest passengers', 'أقل عدد من المسافرين') : L('the most passengers', 'أكثر عدد من المسافرين'),
+      flights: asc ? L('the fewest flights', 'أقل عدد من الرحلات') : L('the most flights', 'أكثر عدد من الرحلات'),
+    }
+    const top = fig(r[0])
     return base(
-      L(`${city(r[0].airportId).en} has the most delayed departures today: ${r[0].delayedDepartures}, with ${pct(r[0].otp)} on time.`, `يسجل ${city(r[0].airportId).ar} أكثر الرحلات المغادرة تأخيراً اليوم: ${r[0].delayedDepartures}، و${pct(r[0].otp)} في الموعد.`),
-      r.slice(1).map((o) => L(`${city(o.airportId).en}: ${o.delayedDepartures} delayed, ${pct(o.otp)} on time`, `${city(o.airportId).ar}: ${o.delayedDepartures} متأخرة، ${pct(o.otp)} في الموعد`)),
+      L(`${city(r[0].airportId).en} has ${what[metric].en} today: ${top.en}.`, `يسجل ${city(r[0].airportId).ar} ${what[metric].ar} اليوم: ${top.ar}.`),
+      r.slice(1).map((o) => L(`${city(o.airportId).en}: ${fig(o).en}`, `${city(o.airportId).ar}: ${fig(o).ar}`)),
+    )
+  }
+  if (intent === 'report_compare') {
+    const ids = parseAirports(req.question).slice(0, 3)
+    const rows = ids.map((id) => ops.find((x) => x.airportId === id)).filter((o): o is (typeof ops)[number] => !!o)
+    const worst = [...rows].sort((a, b) => b.delayedDepartures - a.delayedDepartures)[0]
+    return base(
+      L(`Of these, ${city(worst.airportId).en} has more delayed departures today (${worst.delayedDepartures}).`, `من بينها يسجل ${city(worst.airportId).ar} أكثر الرحلات المتأخرة اليوم (${worst.delayedDepartures}).`),
+      rows.map(line),
     )
   }
   if (intent === 'report_airport') {
     const id = parseAirports(req.question)[0]
-    const o = ops.find((x) => x.airportId === id)!
-    return base(L(`${city(id).en} today: ${n0(o.scheduledFlights)} flights, ${o.delayedDepartures} delayed departures, ${o.cancellations} cancellations, ${pct(o.otp)} on time, about ${n0(o.pax)} passengers.`, `${city(id).ar} اليوم: ${n0(o.scheduledFlights)} رحلة، و${o.delayedDepartures} مغادرة متأخرة، و${o.cancellations} إلغاء، و${pct(o.otp)} في الموعد، ونحو ${n0(o.pax)} مسافر.`))
+    const o = ops.find((x) => x.airportId === id)
+    if (!o) return base(L(`${city(id).en} is not in today's report.`, `${city(id).ar} ليس في تقرير اليوم.`))
+    const l = line(o)
+    return base(L(`${l.en.replace(':', ' today:')}.`, `${l.ar.replace(':', ' اليوم:')}.`))
   }
   if (intent === 'report_total') {
     const f = ops.reduce((s, o) => s + o.scheduledFlights, 0)
     const d = ops.reduce((s, o) => s + o.delayedDepartures, 0)
-    return base(L(`Across the Kingdom today: ${n0(f)} flights and ${n0(d)} delayed departures.`, `على مستوى المملكة اليوم: ${n0(f)} رحلة و${n0(d)} مغادرة متأخرة.`))
+    const c = ops.reduce((s, o) => s + o.cancellations, 0)
+    const p = ops.reduce((s, o) => s + o.pax, 0)
+    return base(L(`Across the Kingdom today: ${n0(f)} flights, ${n0(d)} delayed departures, ${n0(c)} cancellations and about ${n0(p)} passengers.`, `على مستوى المملكة اليوم: ${n0(f)} رحلة، و${n0(d)} مغادرة متأخرة، و${n0(c)} إلغاء، ونحو ${n0(p)} مسافر.`))
   }
   return base(L("This report only counts today's flights, delays, cancellations and passengers. It holds no forecasts, capacity, rail, cargo or causes. The digital experts can answer that.", 'يحصي هذا التقرير رحلات اليوم وتأخيراتها وإلغاءاتها ومسافريها فقط. ولا يحتوي على توقعات أو طاقة أو قطارات أو شحن أو أسباب. يمكن للخبراء الرقميين الإجابة عن ذلك.'))
 }

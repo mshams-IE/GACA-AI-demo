@@ -7,6 +7,7 @@ import { clockHour, useApp } from '../../app/store'
 import { CountUp } from '../shared/CountUp'
 import { InfoPopover } from '../shared/ui'
 import { useReportDay } from '../report/ReportViews'
+import { dayLabel } from '../../domain/dates'
 
 /** The Command Center's headline tiles once the Digital Experts read the same data. */
 export function KpiRow() {
@@ -48,7 +49,7 @@ export function KpiRow() {
       label: ar ? 'ذروة استخدام جدة' : 'Jeddah peak utilisation',
       value: Math.round(f.peakUtil * 100),
       fmt: (n: number) => `${Math.round(n)}%`,
-      sub: ar ? `في ${f.peakDate} · فجوة ${fmtInt(f.peakGap)} مسافر يومياً` : `on ${f.peakDate} · gap ${fmtInt(f.peakGap)} passengers a day`,
+      sub: ar ? `في ${dayLabel(f.peakDate).ar} · فجوة ${fmtInt(f.peakGap)} مسافر يومياً` : `on ${dayLabel(f.peakDate).en} · gap ${fmtInt(f.peakGap)} passengers a day`,
       def: ar ? 'الطلب مقابل الطاقة المعلنة بعد الصيانة المخططة.' : 'Demand against declared capacity after planned maintenance.',
     },
     {

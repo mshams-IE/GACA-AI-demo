@@ -47,7 +47,7 @@ export function SimulatorPage() {
   const kpis = [
     { id: 'wait', label: L('Max processing wait', 'أقصى انتظار للمعالجة'), value: `${r.maxWaitMin} ${ar ? 'د' : 'min'}`, ok: r.maxWaitMin <= WAIT_STANDARD_MIN, was: base.maxWaitMin },
     { id: 'onward', label: L('Max onward-transport wait', 'أقصى انتظار للنقل اللاحق'), value: `${r.maxOnwardWaitMin} ${ar ? 'د' : 'min'}`, ok: r.maxOnwardWaitMin <= ONWARD_STANDARD_MIN, was: base.maxOnwardWaitMin },
-    { id: 'affected', label: L('Passengers above threshold', 'مسافرون فوق الحد'), value: fmtInt(r.paxAffected), ok: r.paxAffected === 0, was: base.paxAffected },
+    { id: 'affected', label: L('Passengers waiting over 60 min', 'مسافرون بانتظار يتجاوز 60 دقيقة'), value: fmtInt(r.paxAffected), ok: r.paxAffected === 0, was: base.paxAffected },
     { id: 'cost', label: L('Estimated cost', 'التكلفة التقديرية'), value: `SAR ${r.costSarM}M`, ok: true, was: undefined },
   ]
   const opt = optimize()

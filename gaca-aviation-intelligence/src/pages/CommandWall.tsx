@@ -13,6 +13,7 @@ import { CountUp } from '../features/shared/CountUp'
 import { fmtInt, useT } from '../app/i18n'
 import { clockHour, useApp } from '../app/store'
 import { useReportDay } from '../features/report/ReportViews'
+import { dayLabel } from '../domain/dates'
 
 const TOUR_MS = 14_000
 
@@ -41,7 +42,7 @@ function Ticker() {
   const L = (en: string, ar: string): Bilingual => ({ en, ar })
   const items: Bilingual[] = [
     L(`Jeddah processing waits forecast above 60 min in ${f.breachInHours} h`, `يتوقع تجاوز انتظار المعالجة في جدة 60 دقيقة خلال ${f.breachInHours} ساعة`),
-    L(`Peak ${Math.round(f.peakUtil * 100)}% of declared capacity on ${f.peakDate}`, `الذروة ${Math.round(f.peakUtil * 100)}% من الطاقة المعلنة في ${f.peakDate}`),
+    L(`Peak ${Math.round(f.peakUtil * 100)}% of declared capacity on ${dayLabel(f.peakDate).en}`, `الذروة ${Math.round(f.peakUtil * 100)}% من الطاقة المعلنة في ${dayLabel(f.peakDate).ar}`),
     L(`${airportById(f.reportTop.airportId)!.city.en}: ${f.reportTop.delayed} delayed departures after dust this morning`, `${airportById(f.reportTop.airportId)!.city.ar}: ${f.reportTop.delayed} مغادرة متأخرة بعد غبار الصباح`),
     L(`AI-optimised package meets both thresholds for SAR ${f.scenarios.optimized.costSarM}M`, `الحزمة المحسنة تفي بالحدين بتكلفة ${f.scenarios.optimized.costSarM} مليون ريال`),
     L(`2030: ${f.projected2030M.toFixed(0)}M passengers projected vs ${f.target2030M}M target`, `2030: ${f.projected2030M.toFixed(0)} مليون مسافر متوقع مقابل مستهدف ${f.target2030M} مليون`),
@@ -88,7 +89,7 @@ export function CommandWall() {
   const tiles = [
     { k: ar ? 'ساعات حتى خرق جدة' : 'Hours to Jeddah breach', v: toBreach, sub: ar ? 'انتظار المعالجة فوق 60 دقيقة' : 'processing waits above 60 min', c: '#FF7A6E' },
     { k: ar ? 'مطارات بمخاطر مرتفعة' : 'Airports at elevated risk', v: f.elevatedAirports, sub: ar ? `الأعلى ${f.riskTop.airportId} · ${f.riskTop.score}` : `highest ${f.riskTop.airportId} · ${f.riskTop.score}`, c: '#FFB547' },
-    { k: ar ? 'ذروة استخدام جدة' : 'Jeddah peak utilisation', v: Math.round(f.peakUtil * 100), suffix: '%', sub: f.peakDate, c: '#FFB547' },
+    { k: ar ? 'ذروة استخدام جدة' : 'Jeddah peak utilisation', v: Math.round(f.peakUtil * 100), suffix: '%', sub: dayLabel(f.peakDate)[ar ? 'ar' : 'en'], c: '#FFB547' },
     { k: ar ? 'مسافرو اليوم' : 'Passengers today', v: r.pax, sub: ar ? `${fmtInt(r.flights)} رحلة` : `${fmtInt(r.flights)} flights`, c: '#4FD1A5' },
   ]
   return (

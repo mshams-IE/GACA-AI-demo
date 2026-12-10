@@ -8,6 +8,7 @@ import { assessCargo, assessMobility, assessReadiness } from '../services/tools'
 import { fmtInt, useT } from '../app/i18n'
 import { Card, SourceTag } from '../features/shared/ui'
 import { PageHeader } from './OverviewPage'
+import { dayLabel } from '../domain/dates'
 
 const L = (en: string, ar: string): Bilingual => ({ en, ar })
 const pct = (x: number) => `${Math.round(x * 100)}%`
@@ -40,19 +41,19 @@ export function EcosystemPage() {
       },
       {
         org: 'sar',
-        own: L(`Haramain seats at the airport station are sold at peak: ${fmtInt(m.peakRailDemand)} wanted vs ${fmtInt(m.railSeats)} seats`, `مقاعد قطار الحرمين في محطة المطار مباعة في الذروة: ${fmtInt(m.peakRailDemand)} طلب مقابل ${fmtInt(m.railSeats)} مقعد`),
+        own: L(`Trains from the airport station sell out at the peak (${fmtInt(m.peakRailDemand)} wanted for ${fmtInt(m.railSeats)} seats a day): strong demand, as every Hajj`, `قطارات محطة المطار مكتملة الحجز في الذروة (${fmtInt(m.peakRailDemand)} طلب مقابل ${fmtInt(m.railSeats)} مقعد يومياً): طلب قوي كما في كل موسم حج`),
         alarm: false,
         adds: L('Who cannot get a train falls back to buses and waits in the terminal', 'من لا يجد مقعداً في القطار يتحول إلى الحافلات وينتظر في الصالة'),
       },
       {
         org: 'motls',
-        own: L(`Bus plan covers ${fmtInt(m.busSeats)} seats a day; peak demand ${fmtInt(m.peakBusDemand)}`, `تغطي خطة الحافلات ${fmtInt(m.busSeats)} مقعداً يومياً؛ وذروة الطلب ${fmtInt(m.peakBusDemand)}`),
+        own: L(`Bus plan of ${fmtInt(m.busSeats)} seats a day against a peak of ${fmtInt(m.peakBusDemand)}; surge buses can be called with 24 hours' notice`, `خطة حافلات بـ ${fmtInt(m.busSeats)} مقعداً يومياً مقابل ذروة ${fmtInt(m.peakBusDemand)}؛ ويمكن استدعاء حافلات إضافية بإشعار 24 ساعة`),
         alarm: false,
         adds: L('Forecourt queues that spill back into arrivals', 'طوابير الساحة التي ترتد إلى صالة القادمين'),
       },
       {
         org: 'sal',
-        own: L(`Cargo at ${pct(c.peakCargoT / c.capacityT)} of handling capacity; within plan`, `الشحن عند ${pct(c.peakCargoT / c.capacityT)} من طاقة المناولة؛ ضمن الخطة`),
+        own: L(`Jeddah cargo peaks at ${pct(c.peakCargoT / c.capacityT)} of daily handling capacity; within plan`, `يبلغ شحن جدة ذروته عند ${pct(c.peakCargoT / c.capacityT)} من طاقة المناولة اليومية؛ ضمن الخطة`),
         alarm: false,
         adds: L(`The shared ground-equipment pool peaks at ${pct(c.peakGseUtil)}, slowing baggage`, `تصل المعدات الأرضية المشتركة إلى ${pct(c.peakGseUtil)} مما يبطئ الأمتعة`),
       },
@@ -80,7 +81,7 @@ export function EcosystemPage() {
               <div className="text-[0.72rem] text-muted">{p(o.name)}</div>
               <div className="mt-3 text-[0.74rem] font-semibold uppercase tracking-wide text-muted">{ar ? 'ما تراه في بياناتها' : 'What its own data shows'}</div>
               <p className="mt-1 text-[0.86rem]">{p(v.own)}</p>
-              <span className="chip mt-2 self-start bg-[#E3F7F0] !text-[0.68rem] text-[#0E8A66]">{ar ? 'يبدو تحت السيطرة' : 'Looks manageable'}</span>
+              <span className="chip mt-2 self-start bg-[#E3F7F0] !text-[0.68rem] text-[#0E8A66]">{ar ? 'يبدو تحت السيطرة بمفرده' : 'Looks manageable on its own'}</span>
               <div className="mt-3 text-[0.74rem] font-semibold uppercase tracking-wide text-muted">{ar ? 'ما تضيفه للصورة' : 'What it adds'}</div>
               <p className="mt-1 text-[0.82rem] text-[#33476E]">{p(v.adds)}</p>
             </div>
@@ -94,8 +95,8 @@ export function EcosystemPage() {
         <div className="eyebrow">{ar ? 'الصورة المشتركة · الهيئة العامة للطيران المدني' : 'Combined picture · GACA'}</div>
         <p className="mt-2 text-[1.15rem] font-semibold text-se-navy">
           {ar
-            ? `عند ربط البيانات الخمس: يتجاوز انتظار المعالجة في جدة 60 دقيقة بعد ${f.breachInHours} ساعة، ويصل الطلب إلى ${pct(f.peakUtil)} من الطاقة في ${f.peakDate}.`
-            : `Joined together, the five datasets show Jeddah processing waits passing 60 minutes in ${f.breachInHours} hours, with demand at ${pct(f.peakUtil)} of capacity on ${f.peakDate}.`}
+            ? `عند ربط البيانات الخمس: يتجاوز انتظار المعالجة في جدة 60 دقيقة بعد ${f.breachInHours} ساعة، ويصل الطلب إلى ${pct(f.peakUtil)} من الطاقة في ${dayLabel(f.peakDate).ar}.`
+            : `Joined together, the five datasets show Jeddah processing waits passing 60 minutes in ${f.breachInHours} hours, with demand at ${pct(f.peakUtil)} of capacity on ${dayLabel(f.peakDate).en}.`}
         </p>
         <p className="mt-1 text-[0.9rem] text-muted">
           {ar

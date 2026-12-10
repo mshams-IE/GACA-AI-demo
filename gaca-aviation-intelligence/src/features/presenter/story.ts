@@ -169,8 +169,8 @@ export const HAJJ_STORY: StoryStep[] = [
     narration: () => {
       const f = storyFacts()
       return {
-        en: `The digital twin shows all airports, the Haramain rail line and the Jeddah to Makkah corridor. ${n(f.elevatedAirports)} airports carry elevated risk; Jeddah leads. We play the clock forward and watch the pressure build.`,
-        ar: `يعرض التوأم الرقمي جميع المطارات وخط قطار الحرمين وممر جدة إلى مكة. ${n(f.elevatedAirports)} مطارات بمخاطر مرتفعة، وتتصدرها جدة. نشغّل الساعة إلى الأمام ونراقب تزايد الضغط.`,
+        en: `The digital twin shows all airports, the Haramain rail line and the Jeddah to Makkah corridor. ${f.elevatedAirports === 1 ? 'One airport carries' : `${n(f.elevatedAirports)} airports carry`} elevated risk, and it is Jeddah, not the airport in today's report. We play the clock forward and watch the pressure build.`,
+        ar: `يعرض التوأم الرقمي جميع المطارات وخط قطار الحرمين وممر جدة إلى مكة. ${f.elevatedAirports === 1 ? 'مطار واحد بمخاطر مرتفعة' : `${n(f.elevatedAirports)} مطارات بمخاطر مرتفعة`}، وهو جدة لا المطار الذي يتصدر تقرير اليوم. نشغّل الساعة إلى الأمام ونراقب تزايد الضغط.`,
       }
     },
     durationMs: 14000,
@@ -249,8 +249,8 @@ export const HAJJ_STORY: StoryStep[] = [
     narration: () => {
       const sc = storyFacts().scenarios
       return {
-        en: `Doing nothing, the arrival queue peaks at ${n(sc.none.maxWaitMin)} minutes. Airport measures alone cut it to ${n(sc.airport.maxWaitMin)}, but push the queue to the kerb: onward waits reach ${n(sc.airport.maxOnwardWaitMin)} minutes. Rail alone leaves the terminal at ${n(sc.rail.maxWaitMin)}, because the terminal is the bottleneck. Coordinated action brings it to ${n(sc.coordinated.maxWaitMin)} minutes.`,
-        ar: `دون تدخل يبلغ طابور الوصول ذروته عند ${n(sc.none.maxWaitMin)} دقيقة. وإجراءات المطار وحدها تخفضه إلى ${n(sc.airport.maxWaitMin)}، لكنها تنقل الطابور إلى الرصيف: يصل انتظار النقل اللاحق إلى ${n(sc.airport.maxOnwardWaitMin)} دقيقة. والقطار وحده يترك الصالة عند ${n(sc.rail.maxWaitMin)} لأن الصالة هي عنق الزجاجة. أما العمل المنسق فيخفضه إلى ${n(sc.coordinated.maxWaitMin)} دقيقة.`,
+        en: `Doing nothing, the arrival queue peaks at ${n(sc.none.maxWaitMin)} minutes. Airport measures alone cut it to ${n(sc.airport.maxWaitMin)}, but push the queue to the kerb: onward waits reach ${n(sc.airport.maxOnwardWaitMin)} minutes. Rail alone leaves the terminal at ${n(sc.rail.maxWaitMin)}, because the terminal is the bottleneck. Coordinated action brings it to ${n(sc.coordinated.maxWaitMin)} minutes, still above the hour.`,
+        ar: `دون تدخل يبلغ طابور الوصول ذروته عند ${n(sc.none.maxWaitMin)} دقيقة. وإجراءات المطار وحدها تخفضه إلى ${n(sc.airport.maxWaitMin)}، لكنها تنقل الطابور إلى الرصيف: يصل انتظار النقل اللاحق إلى ${n(sc.airport.maxOnwardWaitMin)} دقيقة. والقطار وحده يترك الصالة عند ${n(sc.rail.maxWaitMin)} لأن الصالة هي عنق الزجاجة. أما العمل المنسق فيخفضه إلى ${n(sc.coordinated.maxWaitMin)} دقيقة، وهو ما زال فوق الساعة.`,
       }
     },
     durationMs: 18000,

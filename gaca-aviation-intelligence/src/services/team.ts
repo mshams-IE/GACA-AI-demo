@@ -10,6 +10,9 @@ const O: AgentStepId = 'orchestrator'
 /** Specialist agents each kind of question needs. An empty list means the expert answers alone. */
 export const INTENT_TEAM: Record<Intent, AgentStepId[]> = {
   briefing_today: [O, 'airports', 'forecast'],
+  delays_today: [O, 'airports'],
+  what_if: [O, 'airports', 'mobility', 'simulation'],
+  data_source: [],
   attention: [O, 'airports', 'mobility', 'cargo', 'readiness', 'forecast'],
   why_jeddah: [O, 'airports', 'mobility', 'readiness', 'forecast'],
   hajj_risks: [O, 'airports', 'mobility', 'cargo', 'readiness', 'forecast'],
