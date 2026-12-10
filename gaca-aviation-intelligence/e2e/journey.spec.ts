@@ -22,7 +22,7 @@ test('predict, ecosystem and strategy render with published and synthetic labels
   await expect(page.getByTestId('vision-gap')).toBeVisible()
 })
 
-test('simulator: only coordinated and optimised plans meet the standard', async ({ page }) => {
+test('simulator: the optimised plan can be sent for approval', async ({ page }) => {
   await page.goto('/#/simulator')
   await page.getByTestId('scenario-none').click()
   await expect(page.getByTestId('sim-kpis')).toBeVisible()
